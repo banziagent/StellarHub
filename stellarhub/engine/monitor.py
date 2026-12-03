@@ -107,6 +107,16 @@ def _services():
     return _svc
 
 
+def _warm_rows():
+    """What the first processes() needs once its counters are read: System.Drawing (the icons) and the services."""
+    try:
+        from .removal import icons
+        icons._dotnet()
+    except Exception:  # noqa: BLE001
+        pass
+    _services()
+
+
 def _find_exe(name):
     """Where a process lives when Windows refuses to say (protected and system processes, normal mode)."""
     name = (name or "").lower()
@@ -285,7 +295,12 @@ def processes(known=None):
     known = set(known or [])
     with _lock:
         data = None
+        warm = None
         if _pdh is None and time.monotonic() >= _pdh_next:
+            # the first call: while the counters open (~0.5 s) and take their first reading (0.25 s), what the rows need
+            # next is loaded on another thread (.NET for the icons, ~0.3 s; the services' program files, ~0.1 s)
+            warm = threading.Thread(target=_warm_rows, daemon=True, name="monitor-warm")
+            warm.start()
             _pdh = _PdhArray(PDH_PATHS)
             if _pdh.healthy():
                 time.sleep(0.25)
@@ -312,6 +327,8 @@ def processes(known=None):
                     conns[c.pid] = conns.get(c.pid, 0) + 1
         except (psutil.AccessDenied, OSError):
             pass
+        if warm is not None:
+            warm.join(10)
         t0 = time.monotonic()
         groups = {}
         alive = {pid for _, pid in inst}
