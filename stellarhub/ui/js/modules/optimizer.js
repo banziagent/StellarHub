@@ -935,6 +935,10 @@ function renderStartup(el) {
   const DAYS = [t('Mon'), t('Tue'), t('Wed'), t('Thu'), t('Fri'), t('Sat'), t('Today')];
   let filter = 'all', q = '';
   const open = new Set();
+  /* a click on a column's header sorts the list (SH.sortable); the usual order: enabled first, heaviest first, by name */
+  const IMP_R = { high: 3, medium: 2, low: 1, none: 0 };
+  const srt = SH.sortable({ name: { get: s => s.name }, pub: { get: s => s.pub }, on: { get: s => s.on ? 0 : 1, type: 'num' },
+    imp: { get: s => IMP_R[s.impact], type: 'num' }, src: { get: s => ORIGIN[s.origin] } }, { key: 'optimizer.startup', onChange: () => draw(false) });
   el.innerHTML = `<div class="st">
     <div class="st-top">
       <div class="pan st-sum" data-asm><h4>${t('Start with Windows')} <em>${t('same as in Task Manager')}</em></h4>
@@ -952,7 +956,7 @@ function renderStartup(el) {
         <label class="field st-q">${ic('search')}<input id="stQ" placeholder="${t('Search by name or publisher')}" autocomplete="off" spellcheck="false"></label>
         <div class="seg" id="stF"><span class="ind"></span><button data-v="all" class="on">${t('All')}</button><button data-v="on">${t('Enabled')}</button><button data-v="off">${t('Disabled')}</button></div>
         <button class="btn ghost sm" id="stTm">${ic('external')}${t('Open in Task Manager')}</button></div>
-      <div class="st-cols"><span>${t('Name')}</span><span>${t('Publisher')}</span><span>${t('Status')}</span><span>${t('Impact')}</span><span>${t('Source')}</span><span></span></div>
+      <div class="st-cols">${srt.th('name', t('Name'))}${srt.th('pub', t('Publisher'))}${srt.th('on', t('Status'))}${srt.th('imp', t('Impact'))}${srt.th('src', t('Source'))}<span></span></div>
       <div class="st-rows" id="stList"></div></div></div>`;
   const list = $('#stList', el);
   const rowHTML = s => `<div class="st-it${s.on ? '' : ' off'}${open.has(s.id) ? ' open' : ''}" data-id="${s.id}">
@@ -967,8 +971,8 @@ function renderStartup(el) {
         ${s.target ? `<div class="st-path">${ic('file')}<span>${esc(s.target)}</span></div>` : ''}
         ${(s.children || []).map(c => `<div class="st-path sub">${ic('file')}<span>${esc(c)}</span></div>`).join('')}
         <button class="btn ghost sm st-loc">${ic('folder')}${t('Open location')}</button></div></div></div></div>`;
-  const items = () => DB.startup.filter(s => (filter === 'all' || (filter === 'on' ? s.on : !s.on)) && (!q || (s.name + ' ' + s.pub).toLowerCase().includes(q)))
-    .sort((a, b) => (b.on - a.on) || (IMP_O[a.impact] - IMP_O[b.impact]) || a.name.localeCompare(b.name, 'en'));
+  const items = () => srt.sort(DB.startup.filter(s => (filter === 'all' || (filter === 'on' ? s.on : !s.on)) && (!q || (s.name + ' ' + s.pub).toLowerCase().includes(q)))
+    .sort((a, b) => (b.on - a.on) || (IMP_O[a.impact] - IMP_O[b.impact]) || a.name.localeCompare(b.name, 'en')));
   const draw = anims => {
     const it = items();
     list.innerHTML = it.length ? it.map(rowHTML).join('') : SH.emptyState({ art: 'none', small: true, title: t('Nothing matches “{q}”', { q: esc(q) }), text: t('Try another name.') });
@@ -1022,6 +1026,11 @@ function renderServices(el) {
   el.classList.add('fill');
   const PROF = { none: [t('No changes'), t('Everything as Windows left it.')], bal: [t('Balanced'), t("Turns off what you surely don't use: fax, retail demo, telemetry, offline maps and remote registry. Printing only if you have no printers.")], max: [tc('Maximum'), t('Also sets indexing, app preloading, Xbox and location to manual. Read the warnings: each one has a cost.')] };
   let prof = 'none', filter = 'all', busy = false; const want = {};
+  /* a click on a column's header sorts the list (SH.sortable); the usual order is the engine's. Startup sorts by what the
+     row shows (the pending change, if any): Automatic, Manual, Disabled */
+  const START_R = { auto: 0, manual: 1, disabled: 2 };
+  const srt = SH.sortable({ name: { get: s => s.name }, run: { get: s => s.run ? 0 : 1, type: 'num' }, start: { get: s => START_R[want[s.id] || s.cur], type: 'num' } },
+    { key: 'optimizer.services', onChange: () => draw(false) });
   el.innerHTML = `<div class="sv">
     <div class="pan sv-l" data-asm><h4>${t('Profile')}</h4>
       <div class="sv-profs">${Object.entries(PROF).map(([k, [n, d]]) => `<button class="sv-pr${k === prof ? ' on' : ''}" data-v="${k}"><span class="sv-dot"></span><span><b>${n}</b><span>${d}</span></span></button>`).join('')}</div>
@@ -1030,11 +1039,11 @@ function renderServices(el) {
     <div class="pan sv-r" data-asm>
       <div class="sv-th"><h4>${t('Services')} <em>${t('{n} that can be adjusted safely', { n: DB.services.length })}</em></h4>
         <div class="seg" id="svF"><span class="ind"></span><button data-v="all" class="on">${t('All')}</button><button data-v="run">${tc('Running')}</button><button data-v="chg">${t('Changed')}</button></div></div>
-      <div class="sv-cols"><span>${t('Service')}</span><span>${t('Now')}</span><span>${tc('Startup')}</span><span></span></div>
+      <div class="sv-cols">${srt.th('name', t('Service'))}${srt.th('run', t('Now'))}${srt.th('start', tc('Startup'))}<span></span></div>
       <div class="sv-list" id="svList"></div></div></div>`;
   const list = $('#svList', el);
   const draw = anims => {
-    const rows = DB.services.filter(s => filter === 'all' || (filter === 'run' ? s.run : (want[s.id] && want[s.id] !== s.cur)));
+    const rows = srt.sort(DB.services.filter(s => filter === 'all' || (filter === 'run' ? s.run : (want[s.id] && want[s.id] !== s.cur))));
     list.innerHTML = rows.length ? rows.map(s => { const target = want[s.id] || s.cur; const changed = target !== s.cur;
       return `<div class="sv-it${changed ? ' chg' : ''}" data-id="${s.id}"><span class="ri">${ic('service')}</span>
       <span class="rt"><b>${esc(s.name)} <em class="faint">${esc(s.id)}</em>${s.delayed ? ` <span class="chip" title="${esc(t('Starts a little after Windows is ready. It is kept that way when you undo.'))}">${t('Delayed start')}</span>` : ''}</b><span>${esc(s.desc)}${s.warn ? ` <em class="warn-t">${esc(s.warn)}</em>` : ''}</span></span>

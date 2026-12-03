@@ -170,6 +170,18 @@ const vers = it => it.unknownVersion
 const ago = ts => { if (!ts) return t('not yet'); const s = (Date.now() - ts) / 1000; if (s < 60) return t('a moment ago'); if (s < 3600) return t('{n} min ago', { n: Math.round(s / 60) }); if (s < 86400) return t('{n} h ago', { n: Math.round(s / 3600) }); const d = Math.round(s / 86400); return d === 1 ? t('1 day ago') : t('{n} days ago', { n: d }); };
 const fdate = d => { const ms = Date.parse(d); return isNaN(ms) ? esc(d) : new Date(ms).toLocaleDateString(SH.i18n.locale, { day: 'numeric', month: 'short', year: 'numeric' }); };
 let ctxRef = null;
+/* sortable lists (SH.sortable, 3.1): Programs (pending, selected, ignored and pinned: one list, one order), the Store's
+   pending list and Windows' update history. Unsorted, each keeps its usual order (as the engine found them). */
+const itemCols = () => ({ name: { get: it => dn(it.name) }, ver: { get: it => cv(it.to) }, size: { get: it => it.mb, type: 'num' } });
+let srtApps = null, srtStore = null, srtHist = null;
+/* the rows move to the new order (open release notes, the focus and the checkboxes stay as they are); what is not a row
+   (an error box, an empty state) stays after them */
+function reorderRows(box, items) {
+  if (!box) return;
+  const rows = new Map($$(':scope > .u-row[data-item]', box).map(r => [r.dataset.item, r]));
+  const tail = $$(':scope > :not(.u-row)', box)[0] || null;
+  items.forEach(it => { const r = rows.get(it.id); if (r) box.insertBefore(r, tail); });
+}
 function ignoredMap() { return { ...(state.settings.updIgnored || {}) }; }
 function setItems() {
   const items = [...((S.apps && S.apps.items) || []), ...((S.win && S.win.updates) || [])];
@@ -786,13 +798,14 @@ function updateOverviewCounts(first) {
 let appsFilter = 'all', appsQuery = '';
 function renderApps(el) {
   el.classList.add('fill');
+  srtApps = SH.sortable(itemCols(), { key: 'updater.apps', onChange: () => reorderRows($(`#v-${ID} .u-applist`), srtApps.sort(appsShown())) });
   el.innerHTML = `<div class="u-apps">
     <div class="pan u-list u-fp" data-asm>
       <div class="u-ph"><label class="field u-search">${ic('search')}<input placeholder="${esc(t('Search for an app'))}" spellcheck="false"></label>
         <div class="seg u-filt"><span class="ind"></span><button data-f="all" class="on">${t('Pending')}</button><button data-f="sel">${t('Selected')}</button><button data-f="hidden">${t('Ignored and pinned')}</button></div>
         <span class="sp"></span><span class="faint u-acount"></span></div>
       ${selBar()}
-      <div class="tbl-head u-th">${groupCheck('apps', t('Apps'))}<span>${t('App')}</span><span>${t('Version')}</span><span>${t('Size')}</span><span></span></div>
+      <div class="tbl-head u-th">${groupCheck('apps', t('Apps'))}${srtApps.th('name', t('App'))}${srtApps.th('ver', t('Version'))}${srtApps.th('size', t('Size'), 'r')}<span></span></div>
       <div class="u-scroll"><div class="u-applist rows"></div></div>
     </div>
     <aside class="u-aside">
@@ -814,14 +827,20 @@ function fillUnknown(el) {
   box.innerHTML = u.length ? u.map(x => `<div class="row">${smallTile(x)}<div class="rt"><b>${esc(dn(x.name))}</b><span>${esc(x.pub ? x.pub + ', ' : '')}${t('version {v}', { v: esc(cv(x.ver) || '—') })}</span></div>${x.url ? `<button class="iconbtn" data-url="${esc(x.url)}" title="${esc(t('Open their website'))}">${ic('external')}</button>` : ''}</div>`).join('')
     : `<div class="faint u-none">${t('winget recognizes everything you have installed.')}</div>`;
 }
-function refreshAppsFilter(animate) {
-  const el = $(`#v-${ID} .tab[data-tab="apps"]`); if (!el || !S.scanned) return; const list = $('.u-applist', el); if (!list) return;
-  fillUnknown(el);
+/* what the Programs list shows with the filter and the search (in the usual order) */
+function appsShown() {
   let apps = S.items.filter(i => i.cat === 'apps');
   if (appsFilter === 'all') apps = apps.filter(i => !S.ignored.has(i.id) && !S.pinned.has(i.id));
   if (appsFilter === 'sel') apps = apps.filter(i => S.sel.has(i.id));
   if (appsFilter === 'hidden') apps = apps.filter(i => S.ignored.has(i.id) || S.pinned.has(i.id));
   if (appsQuery) apps = apps.filter(i => (i.name + ' ' + (i.pub || '')).toLowerCase().includes(appsQuery));
+  return apps;
+}
+function refreshAppsFilter(animate) {
+  const el = $(`#v-${ID} .tab[data-tab="apps"]`); if (!el || !S.scanned) return; const list = $('.u-applist', el); if (!list) return;
+  fillUnknown(el);
+  let apps = appsShown();
+  if (srtApps) apps = srtApps.sort(apps);
   const html = apps.map(it => appsFilter === 'hidden'
     ? `<div class="u-row" data-item="${esc(it.id)}">${tile(it)}<span class="u-name"><b>${esc(dn(it.name))}</b><span>${S.ignored.has(it.id) ? t('You ignore version {v}', { v: esc(it.to) }) : t('Pinned to {v}', { v: esc(it.from) })}</span></span>${vers(it)}<span class="u-size">${mb(it.mb)}</span><span class="u-act"><button class="btn sm ghost" data-unhide="${esc(it.id)}">${t('Show again')}</button></span></div>`
     : itemRow(it)).join('');
@@ -838,6 +857,7 @@ function refreshAppsFilter(animate) {
 let pauseWeeks = 1;
 function renderWindows(el) {
   el.classList.add('fill'); el.dataset.ready = '1';
+  srtHist = SH.sortable({ name: { get: x => x.t }, date: { get: x => x.d, type: 'date' } }, { key: 'updater.history', onChange: () => fillHistory($(`#v-${ID} .u-hist`)) });
   el.innerHTML = `<div class="u-win">
     <div class="pan u-wstat" data-asm>
       <span class="u-wlogo">${ic('windows')}</span>
@@ -854,7 +874,7 @@ function renderWindows(el) {
       </div>
       <div class="u-wside">
         <div class="pan u-pause" data-asm><h4>${t('Pause updates')}</h4><div class="u-pbody"></div></div>
-        <div class="pan u-fp" data-asm><h4>${t('History')} <em>${t('latest installs')}</em></h4><div class="u-scroll"><div class="rows u-hist"></div></div></div>
+        <div class="pan u-fp" data-asm><h4>${t('History')} <em>${t('latest installs')}</em></h4><div class="tbl-head u-hth">${srtHist.th('name', t('Name'))}${srtHist.th('date', t('Date'), 'r')}</div><div class="u-scroll"><div class="rows u-hist"></div></div></div>
       </div>
     </div></div>`;
   renderPause($('.u-pbody', el));
@@ -874,8 +894,13 @@ function fillWindows(el) {
   fill('windows', S.items.filter(i => i.cat === 'windows' && !i.optional));
   fill('optional', S.items.filter(i => i.optional));
   setReboot(el); renderPause($('.u-pbody', el)); syncGroupChecks();
-  const h = $('.u-hist', el);
-  h.innerHTML = (w.history || []).length ? w.history.map(x => `<div class="row"><span class="ri ${x.ok ? 'ok' : 'bad'}">${ic(x.ok ? 'check' : 'x')}</span><div class="rt"><b>${esc(x.t)}</b><span>${x.ok ? fdate(x.d) : t('{date}, failed with error {code}', { date: fdate(x.d), code: esc(x.hr || '') })}</span></div></div>`).join('') : `<div class="faint u-none">${t('Windows has no update history.')}</div>`;
+  fillHistory($('.u-hist', el));
+}
+/* Windows' update history: the name, the date in its own column (sortable), a failure says its error under the name */
+function fillHistory(h) {
+  const w = S.win; if (!h || !w) return;
+  const list = srtHist ? srtHist.sort(w.history || []) : w.history || [];
+  h.innerHTML = list.length ? list.map(x => `<div class="row"><span class="ri ${x.ok ? 'ok' : 'bad'}">${ic(x.ok ? 'check' : 'x')}</span><div class="rt"><b>${esc(x.t)}</b>${x.ok ? '' : `<span>${t('Failed with error {code}', { code: esc(x.hr || '') })}</span>`}</div><span class="u-hd">${fdate(x.d)}</span></div>`).join('') : `<div class="faint u-none">${t('Windows has no update history.')}</div>`;
 }
 function setReboot(el) { const c = $('.u-rb', el); if (!c) return; const txt = S.reboot ? t('Restart pending') : t('No restart needed'); if (c.textContent !== txt) { c.textContent = txt; c.classList.toggle('warn', S.reboot); anim(c, [{ transform: 'scale(.85)' }, { transform: 'scale(1)' }], { d: 360, e: EASE.spring }); } }
 function renderPause(box) {
@@ -903,10 +928,12 @@ async function doPause(weeks, el) {
 /* ---------------- Store ---------------- */
 function renderStore(el) {
   el.classList.add('fill'); el.dataset.ready = '1';
+  srtStore = SH.sortable(itemCols(), { key: 'updater.store', onChange: () => reorderRows($(`#v-${ID} .u-storelist`), srtStore.sort(S.items.filter(i => i.cat === 'store'))) });
   el.innerHTML = `<div class="u-apps">
     <div class="pan u-list u-fp" data-asm>
       <div class="u-ph">${groupCheck('store', t('Store'))}<div class="u-pht"><b>${t('Pending')}</b><span class="muted">${t('The Store updates on its own, but sometimes falls behind. Force it here.')}</span></div>
         <span class="sp"></span><button class="btn pri" data-grp="store">${ic('download')}${t('Update all')}</button></div>
+      <div class="tbl-head u-th u-sth">${srtStore.th('name', t('App'))}${srtStore.th('ver', t('Version'))}${srtStore.th('size', t('Size'), 'r')}<span></span></div>
       <div class="u-scroll"><div class="u-storelist rows"></div></div>
     </div>
     <aside class="u-aside">
@@ -928,7 +955,8 @@ function renderStore(el) {
 }
 function fillStore(el) {
   const box = $('.u-storelist', el); if (!box || !S.scanned) return;
-  const list = S.items.filter(i => i.cat === 'store');
+  let list = S.items.filter(i => i.cat === 'store');
+  if (srtStore) list = srtStore.sort(list);
   box.innerHTML = list.length ? list.map(it => itemRow(it, { menu: false })).join('') : SH.emptyState({ art: 'ok', title: t('The Store is up to date'), text: t('No Store apps have a new version.') });
   $$('.u-row', box).forEach((r, i) => anim(r, [{ opacity: 0, transform: 'translate3d(0,10px,0)' }, { opacity: 1, transform: 'none' }], { d: 380, delay: Math.min(i, 10) * 40, e: EASE.spring }));
   syncGroupChecks();

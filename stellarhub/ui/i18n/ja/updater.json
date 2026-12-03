@@ -364,5 +364,6 @@
   "The log would open here.": "ここにログが開きます。",
   "Couldn't open the log.": "ログを開けませんでした。",
   "The installer will open: follow its steps.": "インストーラーが開きます: 画面の手順に従ってください。",
-  "Waiting for another installation to finish…": "別のインストールの完了を待っています…"
+  "Waiting for another installation to finish…": "別のインストールの完了を待っています…",
+  "Failed with error {code}": "エラー {code} で失敗"
 }

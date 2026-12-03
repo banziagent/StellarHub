@@ -701,27 +701,25 @@ R.battery = (el, t) => {
 };
 const BAT24 = (() => { const a = []; let c = 100; for (let i = 0; i < 96; i++) { const plugged = !(i >= 52 && i < 66); c = plugged ? Math.min(100, c + 6) : Math.max(20, c - 4.6 - Math.random()); a.push({ c, plugged }); } return a; })();
 
-/* ---------- processes: sortable table whose rows reorder (FLIP) ---------- */
+/* ---------- processes: sortable table whose rows reorder (FLIP) ----------
+   The usual order is the most CPU first; a click on a header sorts by that column (SH.sortable, 'monitor.processes':
+   ascending, descending, back to CPU). renderProcs applies the order, at most every few seconds on its own. */
 const COLS = [['n', _t('Name')], ['cpu', 'CPU'], ['ram', _t('Memory')], ['gpu', 'GPU'], ['disk', _t('Disk')], ['net', _t('Network')]];
-let sortK = 'cpu', sortDir = -1, query = '', hoverTable = false, procBody = null; const rowEls = new Map();
+let procSort = null, query = '', hoverTable = false, procBody = null; const rowEls = new Map();
 const CELL = { cpu: v => pct(v), ram: mb, gpu: v => pct(v), disk: v => fmt1(v) + ' MB/s', net: v => REAL() ? (v ? _t('{n} conn.', { n: fmtInt(v) }) : '—') : fmt1(v) + ' Mb/s' };
 const HEAT = { cpu: 12, ram: 2000, gpu: 12, disk: 6, net: 12 };
 R.processes = (el, t) => {
   el.classList.add('fill');
+  procSort = SH.sortable({ n: { get: p => p.n }, cpu: { get: p => p.cpu, type: 'num' }, ram: { get: p => p.ram, type: 'num' }, gpu: { get: p => p.gpu, type: 'num' },
+    disk: { get: p => p.disk, type: 'num' }, net: { get: p => p.net, type: 'num' } }, { key: 'monitor.processes', onChange: () => renderProcs(true, true) });
   el.innerHTML = `<div class="procs">
     <div class="ptools" data-asm><label class="field"><svg class="i" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.2-4.2"/></svg><input id="pQ" placeholder="${_t('Search for a process')}" spellcheck="false"></label>
       <span class="muted" id="pCount"></span><span class="faint hint" id="pHint">${_t('Sorting pauses while the pointer is over the list.')}</span></div>
     <div class="pan ptable" data-asm>
-      <div class="ph">${COLS.map(([k, n]) => `<button data-sort="${k}"${k === sortK ? ' class="on"' : ''}>${n}<svg class="i" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></button>`).join('')}<span></span></div>
+      <div class="ph">${COLS.map(([k, n]) => procSort.th(k, n, k === 'n' ? '' : 'r')).join('')}<span></span></div>
       <div class="pb" id="pB"></div></div></div>`;
   procBody = S(el, 'pB');
   S(el, 'pQ').addEventListener('input', e => { query = e.target.value.trim().toLowerCase(); renderProcs(true, true); });
-  $('.ph', el).addEventListener('click', e => {
-    const b = e.target.closest('[data-sort]'); if (!b) return;
-    if (sortK === b.dataset.sort) sortDir *= -1; else { sortK = b.dataset.sort; sortDir = sortK === 'n' ? 1 : -1; }
-    $$('.ph [data-sort]', el).forEach(x => { x.classList.toggle('on', x === b); x.classList.toggle('asc', x === b && sortDir === 1); });
-    renderProcs(true, true);
-  });
   procBody.addEventListener('pointerenter', () => { hoverTable = true; anim(S(el, 'pHint'), [{ opacity: .3 }, { opacity: 1 }], { d: 240 }); });
   procBody.addEventListener('pointerleave', () => { hoverTable = false; });
   procBody.addEventListener('click', e => {
@@ -733,8 +731,8 @@ R.processes = (el, t) => {
   fn(t, () => renderProcs(!hoverTable));
 };
 function sortedProcs() {
-  return procList().filter(p => p.alive && (!query || (p.n + ' ' + p.exe).toLowerCase().includes(query)))
-    .sort((a, b) => sortK === 'n' ? a.n.localeCompare(b.n, 'en') * sortDir : (a[sortK] - b[sortK]) * sortDir);
+  const l = procList().filter(p => p.alive && (!query || (p.n + ' ' + p.exe).toLowerCase().includes(query)));
+  return procSort && procSort.active ? procSort.sort(l) : l.sort((a, b) => b.cpu - a.cpu);
 }
 /* "brave.exe, 14 processes" */
 const procSub = p => p.k > 1 ? _t('{exe}, {n} processes', { exe: p.exe, n: p.k }) : p.exe;

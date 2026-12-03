@@ -357,6 +357,11 @@ function renderUpdates(el, ctx) {
   </div>`;
   const st = { updates: [], sel: new Set(), busy: false, searching: null };
   const list = $('#duList', el);
+  /* the columns sort (3.1): the order Windows Update gave until a header is clicked; the rows move, the header stays */
+  const srt = SH.sortable({ name: { get: u => u.d.name }, cls: { get: u => u.d.clsName }, date: { get: u => u.date, type: 'date' }, size: { get: u => u.mb, type: 'num' } }, { key: 'drivers.updates', onChange: () => {
+    const box = $('#duRows', list); if (!box) return;
+    const rows = new Map($$('.du-row', box).map(r => [r.dataset.u, r])); srt.sort(st.updates).forEach(u => { const r = rows.get(u.id); if (r) box.appendChild(r); });
+  } });
   function head(n, when) {
     $('#duTitle', el).textContent = when == null ? t('Look for new drivers') : n ? (n === 1 ? t('{n} new driver for your PC', { n }) : t('{n} new drivers for your PC', { n })) : t('Your drivers are up to date');
     $('#duPhase', el).textContent = when == null ? t('You have not searched yet. Windows Update takes one to three minutes.') : t('Last search: {when}. Only drivers signed by Microsoft, from Windows Update.', { when });
@@ -386,7 +391,7 @@ function renderUpdates(el, ctx) {
   function drawList(animate, never) {
     if (never) list.innerHTML = emptyBox(t('You have not searched yet'), t('Click "{btn}" and StellarHub will ask Windows Update which drivers are available for your PC.', { btn: t('Search again') }), 'search', { label: t('Check for updates'), click: '#duHeadSearch', pri: true });
     else if (!st.updates.length) list.innerHTML = emptyBox(t('Nothing to install'), t('Your drivers match the latest that Windows Update offers for this PC.'));
-    else list.innerHTML = `<div class="tbl-head du-cols">${allCheck('duAll', t('Select all drivers'))}<span>${t('Driver')}</span><span>${t('Class')}</span><span>${t('Date')}</span><span>${t('Size')}</span><span></span></div><div class="rows" id="duRows">${st.updates.map(rowHTML).join('')}</div>`;
+    else list.innerHTML = `<div class="tbl-head du-cols">${allCheck('duAll', t('Select all drivers'))}${srt.th('name', t('Driver'))}${srt.th('cls', t('Class'))}${srt.th('date', t('Date'))}${srt.th('size', t('Size'))}<span></span></div><div class="rows" id="duRows">${srt.sort(st.updates).map(rowHTML).join('')}</div>`;
     const why = $('#duWhy', el); if (why) why.hidden = !st.updates.some(u => !u.preselect);
     if (animate) stagger($$('.du-row', list), 60);
     syncBar();
@@ -574,9 +579,17 @@ async function renderAll(el) {
   el.classList.add('fill');
   el.innerHTML = `<div class="pan da-left" data-asm><div class="da-tools"><label class="field">${ic('search')}<input id="daQ" placeholder="${t('Search for a driver, manufacturer or version')}" spellcheck="false"></label>
       ${segHTML([['all', t('All')], ['2', t('Over 2 years')], ['5', t('Over 5 years')], ['inbox', t('From Windows')], ['bad', t('With problems')]], 'all')}<span class="cnt" id="daCnt">${t('Reading…')}</span></div>
+      <div class="tbl-head da-head"></div>
       <div class="da-scroll" id="daScroll">${skRows(9)}</div></div>
     <div class="pan da-detail" id="daDetail" data-asm><div class="dd-empty">${SH.emptyState({ art: 'first', small: true, text: t('Choose a driver to see its details,<br>go back to a previous version or disable it.') })}</div></div>`;
   const scroll = $('#daScroll', el); let q = '', age = 'all', selected = null, ALL = [], busyOp = false, listed = false;
+  /* the columns sort the drivers inside each class (3.1); the classes keep their order. Windows' own drivers have no
+     date of their own (all 2006-06-21): they count as empty and go last */
+  const srt = SH.sortable({ name: { get: d => d.name }, ver: { get: d => d.version }, date: { get: d => d.inbox ? null : d.date, type: 'date' }, age: { get: d => ageOf(d), type: 'num' } }, { key: 'drivers.all', onChange: () => {
+    $$('.da-in', scroll).forEach(box => { const g = box.closest('.da-grp'); if (!g) return; const rows = new Map($$('.da-row', box).map(r => [r.dataset.d, r]));
+      srt.sort(ALL.filter(d => d.cls === g.dataset.g)).forEach(d => { const r = rows.get(d.id); if (r) box.appendChild(r); }); });
+  } });
+  $('.da-head', el).innerHTML = srt.th('name', t('Driver')) + srt.th('ver', t('Version')) + srt.th('date', t('Date')) + srt.th('age', t('Age'));
   /* for the administrator relaunch (SH.resume 'drivers.rollback' / 'drivers.toggle'): the driver as it is now */
   el._da = { ready: () => listed && !busyOp, find: id => ALL.find(x => x.id === id) || null,
     select(id) { const row = $$('.da-row', scroll).find(r => r.dataset.d === id); if (!row) return false; const g = row.closest('.da-grp'); if (g) { g.hidden = false; g.classList.add('open'); } row.hidden = false; select(id, row); row.scrollIntoView({ block: 'center' }); return true; } };
@@ -587,7 +600,7 @@ async function renderAll(el) {
     const order = Object.keys(CLS); const keys = [...new Set(ALL.map(d => d.cls))].sort((a, b) => (order.indexOf(a.toUpperCase()) + 1 || 99) - (order.indexOf(b.toUpperCase()) + 1 || 99));
     const groups = keys.map(k => ({ key: k, label: clsInfo(k)[0], icon: clsInfo(k)[1], items: ALL.filter(d => d.cls === k) }));
     scroll.innerHTML = groups.map((g, gi) => `<div class="da-grp${gi < 2 ? ' open' : ''}" data-g="${esc(g.key)}"><button class="da-gh">${ic('chev', 'i cv')}<span class="ri">${ic(g.icon)}</span><b>${esc(g.label)}</b><span class="n">${g.items.length}</span></button>
-        <div class="da-body"><div><div class="da-in">${g.items.map(d => { const a = ageOf(d); return `<button class="da-row${d.status !== 'ok' ? ' bad' : ''}" data-d="${d.id}"><span class="n1">${esc(d.name)}<small>${d.status === 'off' ? t('{provider}, disabled', { provider: esc(d.provider) }) : d.status === 'err' ? t('{provider}, with an error', { provider: esc(d.provider) }) : esc(d.provider)}</small></span><span class="v">${esc(d.version)}</span><span class="v">${d.inbox ? '–' : fmtDateCol(d.date)}</span><span class="age" style="--c:${ageColor(a)}"><i></i>${ageText(a)}</span></button>`; }).join('')}</div></div></div></div>`).join('');
+        <div class="da-body"><div><div class="da-in">${srt.sort(g.items).map(d => { const a = ageOf(d); return `<button class="da-row${d.status !== 'ok' ? ' bad' : ''}" data-d="${d.id}"><span class="n1">${esc(d.name)}<small>${d.status === 'off' ? t('{provider}, disabled', { provider: esc(d.provider) }) : d.status === 'err' ? t('{provider}, with an error', { provider: esc(d.provider) }) : esc(d.provider)}</small></span><span class="v">${esc(d.version)}</span><span class="v">${d.inbox ? '–' : fmtDateCol(d.date)}</span><span class="age" style="--c:${ageColor(a)}"><i></i>${ageText(a)}</span></button>`; }).join('')}</div></div></div></div>`).join('');
     $('#daCnt', el).textContent = ALL.length === 1 ? t('{n} driver', { n: ALL.length }) : t('{n} drivers', { n: ALL.length });
     stagger($$('.da-grp', scroll).slice(0, 10), 0, 30); filter(true); listed = true;
   }
@@ -783,6 +796,14 @@ async function renderProblems(el) {
 async function renderBackup(el) {
   /* the tab appears at once; the folder and the number of drivers (3 to 15 s on a real PC) fill in when they arrive */
   let third = null;
+  /* the columns sort (3.1): the saved backups (rows keep their index into LIST, deleted ones are null) and the old copies */
+  const dbSrt = SH.sortable({ date: { get: x => x.b.date, type: 'date' }, count: { get: x => x.b.count, type: 'num' }, size: { get: x => x.b.gb, type: 'num' }, path: { get: x => x.b.path } }, { key: 'drivers.backups', onChange: () => {
+    const rs = new Map($$('.db-row', rows).map(r => [r.dataset.i, r])); dbOrder().forEach(x => { const r = rs.get(String(x.i)); if (r) rows.appendChild(r); });
+  } });
+  const dbOrder = () => dbSrt.sort(LIST.map((b, i) => ({ b, i })).filter(x => x.b));
+  const dsSrt = SH.sortable({ name: { get: o => `${o.provider} · ${o.name}` }, size: { get: o => o.mb, type: 'num' } }, { key: 'drivers.oldcopies', onChange: () => {
+    const rs = new Map($$('.ds-row', ds).map(r => [r.dataset.inf, r])); dsSrt.sort(OLD).forEach(o => { const r = rs.get(o.inf); if (r) ds.appendChild(r); });
+  } });
   el.innerHTML = `<div class="du-wrap">
     <div class="pan db-hero" data-asm>
       <div><h3>${t('Driver backup')}</h3><p>${t('Saves the {n} manufacturer drivers on this PC (NVIDIA, Intel, Realtek, ASUS…) to a folder. If you reinstall Windows or something breaks, you can reinstall them all from here without hunting for anything. The Windows drivers do not need saving: they come with Windows.', { n: '<span id="dbThird" class="db-n">…</span>' })}</p>
@@ -791,9 +812,10 @@ async function renderBackup(el) {
       <div class="db-prog" id="dbProg"><div class="big"><span id="dbN">0</span><small>${t('of {total}', { total: '<span id="dbT">…</span>' })}</small></div><div class="w"><div class="bar"><span id="dbBar" style="transform:scaleX(0)"></span></div><div class="ft"><div class="f" id="dbF">${t('Preparing…')}</div><span class="tm" id="dbTm"></span></div></div></div>
     </div>
     <div class="db-lower"><div class="pan db-list" data-asm><h4>${t('Saved backups')} <em id="dbCount">–</em></h4>
-      <div class="tbl-head db-cols"><span>${t('Date')}</span><span>${t('Drivers')}</span><span>${t('Size')}</span><span>${t('Folder')}</span><span></span></div><div class="rows" id="dbRows">${skRows(2)}</div></div>
+      <div class="tbl-head db-cols">${dbSrt.th('date', t('Date'))}${dbSrt.th('count', t('Drivers'))}${dbSrt.th('size', t('Size'))}${dbSrt.th('path', t('Folder'))}<span></span></div><div class="rows" id="dbRows">${skRows(2)}</div></div>
     <div class="pan db-store" data-asm><h4>${allCheck('dsAll', t('Select all old copies'))}${t('Old driver copies')} <em id="dsCount">–</em></h4>
       <p class="ds-note">${t('Previous versions Windows kept after a driver update. Only copies that a newer version replaced and no device uses (not even a disconnected one) are listed, and Windows refuses to remove anything in use.')}</p>
+      <div class="tbl-head ds-cols" id="dsHead" hidden><span></span><span class="ri"></span>${dsSrt.th('name', t('Driver'))}${dsSrt.th('size', t('Size'), 'r')}</div>
       <div class="rows" id="dsRows">${skRows(2)}</div>
       <div class="ds-foot" id="dsFoot" hidden><span class="muted" id="dsSum"></span><button class="btn sec" id="dsGo">${ic('trash')}${t('Remove selected')}</button></div></div></div></div>`;
   const rows = $('#dbRows', el); let LIST = [], listed = false, storeListed = false;
@@ -803,7 +825,7 @@ async function renderBackup(el) {
   const rowHTML = (b, i) => `<div class="db-row db-cols" data-i="${i}"><b style="font-weight:500">${fmtDateCol(b.date)}</b><span class="muted">${b.count}</span><span class="muted">${fmt1(b.gb)} GB</span><span class="p" title="${esc(b.path)}">${esc(b.path)}</span><span class="a"><button class="btn sm sec" data-a="restore">${ic('restore')}${t('Restore')}</button><button class="btn sm ghost" data-a="open" title="${t('Open folder')}">${ic('folder')}</button><button class="btn sm ghost" data-a="del" title="${t('Send to the Recycle Bin')}">${ic('trash')}</button></span></div>`;
   async function loadList(anim_) {
     try { LIST = [...((await DATA.backups()) || [])]; } catch { LIST = []; }  // a copy: deleting marks entries without shifting the rows' indexes
-    rows.innerHTML = LIST.length ? LIST.map(rowHTML).join('') : emptyBox(t('No backups yet'), t('Create the first one with the button above. It takes a minute or two.'), 'download');
+    rows.innerHTML = LIST.length ? dbOrder().map(x => rowHTML(x.b, x.i)).join('') : emptyBox(t('No backups yet'), t('Create the first one with the button above. It takes a minute or two.'), 'download');
     $('#dbCount', el).textContent = LIST.length; if (anim_) stagger($$('.db-row', rows), 0, 40); listed = true;
   }
   /* one long operation at a time (create a backup, reinstall one): the others wait, visibly disabled */
@@ -866,7 +888,8 @@ async function renderBackup(el) {
     ds.innerHTML = !r ? emptyBox(t('The driver store could not be read'), t('Try again in a moment.'), 'alert')
       : r.supported === false ? emptyBox(t('Not available on this Windows version'), t('It needs Windows 11 22H2 or newer.'), 'info')
       : !OLD.length ? emptyBox(t('Nothing to clean'), r.packages ? t('The {n} manufacturer driver packages in the store are all current or in use.', { n: r.packages }) : esc(r.msg || ''))
-      : OLD.map(dsRow).join('');
+      : dsSrt.sort(OLD).map(dsRow).join('');
+    $('#dsHead', el).hidden = !OLD.length;
     if (OLD.length) stagger($$('.ds-row', ds), 0, 40);
     dsSync(); storeListed = true;
   }
@@ -959,14 +982,18 @@ async function renderHistory(el) {
   const monthOf = (y, m) => cap(new Date(+y, +m - 1, 1).toLocaleDateString(LOCALE, { month: 'long', year: 'numeric' }));
   const dayOf = (y, m, d) => new Date(+y, +m - 1, +d).toLocaleDateString(LOCALE, { month: 'short', day: 'numeric' });
   if (!H.length) { el.innerHTML = `<div class="pan dh-pan">${emptyBox(t('No driver installations'), t('Windows Update has not installed any drivers on this PC yet.'), 'clock')}</div>`; return; }
-  let html = `<div class="pan dh-pan" data-asm><div class="dh-note">${t('What Windows Update installed on this PC, including what it did on its own. To go back to a previous version, choose the driver in "{tab}".', { tab: t('All drivers') })}</div>`, cur = '';
-  H.forEach((h, i) => {
-    if (!h.date) return; const [y, m, d] = h.date.split('-'); const key = `${y}-${m}`;
-    if (key !== cur) { cur = key; html += `<div class="dh-month">${monthOf(y, m)}</div>`; }
-    html += `<div class="dh-row" data-h="${i}"><span class="d">${dayOf(y, m, d)}</span><span style="min-width:0"><b style="font-weight:500;display:block" title="${esc(h.title || h.name)}">${esc(h.name)}${h.cls ? `<span class="faint" style="font-weight:400"> · ${esc(h.cls)}</span>` : ''}</b><span class="faint" style="font-size:12px">${h.err ? esc(h.err) : esc(h.src)}</span></span>
+  /* the columns sort (3.1). In the usual order (newest first) the months head their installs; sorted by a column the
+     list is one run of rows, each with its full date */
+  const srt = SH.sortable({ date: { get: h => h.date, type: 'date' }, name: { get: h => h.name }, ver: { get: h => h.to }, ok: { get: h => h.ok ? 1 : 0, type: 'num' } }, { key: 'drivers.history', onChange: () => { const b = $('.dh-list', el); if (b) b.innerHTML = rowsHTML(); } });
+  const rowsHTML = () => { let html = '', cur = ''; const flat = srt.active;
+    srt.sort(H.map((h, i) => ({ ...h, i })).filter(h => h.date)).forEach(h => { const i = h.i;
+    const [y, m, d] = h.date.split('-'); const key = `${y}-${m}`;
+    if (!flat && key !== cur) { cur = key; html += `<div class="dh-month">${monthOf(y, m)}</div>`; }
+    html += `<div class="dh-row" data-h="${i}"><span class="d">${flat ? fmtDateCol(h.date) : dayOf(y, m, d)}</span><span style="min-width:0"><b style="font-weight:500;display:block" title="${esc(h.title || h.name)}">${esc(h.name)}${h.cls ? `<span class="faint" style="font-weight:400"> · ${esc(h.cls)}</span>` : ''}</b><span class="faint" style="font-size:12px">${h.err ? esc(h.err) : esc(h.src)}</span></span>
       <span class="ver">${h.from ? `${esc(h.from)}${ic('arrowr')}` : ''}<b>${esc(h.to || '–')}</b></span><span>${h.ok ? `<span class="chip ok">${t('Installed')}</span>` : `<span class="chip bad">${t('Failed')}</span>`}</span><span></span></div>`;
-  });
-  el.innerHTML = html + '</div>';
+  }); return html; };
+  el.innerHTML = `<div class="pan dh-pan" data-asm><div class="dh-note">${t('What Windows Update installed on this PC, including what it did on its own. To go back to a previous version, choose the driver in "{tab}".', { tab: t('All drivers') })}</div>
+    <div class="tbl-head dh-head">${srt.th('date', t('Date'))}${srt.th('name', t('Driver'))}${srt.th('ver', t('Version'))}${srt.th('ok', t('Status'))}<span></span></div><div class="dh-list">${rowsHTML()}</div></div>`;
   setTimeout(() => stagger($$('.dh-row', el).slice(0, 18), 80, 30), 10);
 }
 

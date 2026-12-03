@@ -863,10 +863,14 @@ function trow(n, depth, base) {
     <span class="st-pc"><span class="bar"><span style="--v:${Math.max(.003, frac).toFixed(4)};background:${T_(t).c}"></span></span><em>${pct(frac)}</em></span>
     <span class="st-fc">${n.dir || n.group ? fmtInt(n.fc) : ''}</span><span class="st-dt">${n.mtime ? fmtDate(n.mtime) : ''}</span></div>${n.dir ? `<div class="st-kids" data-kids="${n.id}"><div></div></div>` : ''}`;
 }
+/* the columns sort (3.1, SH.sortable): each folder's own items (the 80 largest, as before) in the order chosen; the tree's
+   usual order is by size. SRT holds the sorters of the tabs drawn last. */
+const SRT = {};
+const kidsShown = n => n.kids.filter(k => k.size > 0).slice(0, 80);
 function fillKids(n, depth) {
   const box = $(`#v-${ID} [data-kids="${n.id}"] > div`); if (!box || box.dataset.f) return box; box.dataset.f = 1;
-  const shown = n.kids.filter(k => k.size > 0).slice(0, 80); const rest = n.kids.length - shown.length;
-  box.innerHTML = shown.map(k => trow(k, depth + 1, n.size)).join('') + (rest > 0 ? `<div class="st-tr more" style="--d:${depth + 1}"><span class="st-nmc"><span class="st-tw"></span><span class="faint">${T('and {n} smaller items', { n: fmtInt(rest) })}</span></span></div>` : '');
+  const shown = kidsShown(n); const rest = n.kids.length - shown.length;
+  box.innerHTML = (SRT.tree ? SRT.tree.sort(shown) : shown).map(k => trow(k, depth + 1, n.size)).join('') + (rest > 0 ? `<div class="st-tr more" style="--d:${depth + 1}"><span class="st-nmc"><span class="st-tw"></span><span class="faint">${T('and {n} smaller items', { n: fmtInt(rest) })}</span></span></div>` : '');
   paintIcons(box);
   return box;
 }
@@ -887,9 +891,17 @@ function renderTree(el) {
   if (needScan()) return scanFirst(el, T('The folder tree comes from the scan: size, files and date of every folder.'));
   const t = tree(); openSet.clear();
   el.classList.add('fill');
+  const sub = () => srt.active ? T('{size} in {n} files', { size: fmtB(t.size), n: fmtInt(t.fc) }) : T('{size} in {n} files. Sorted by size.', { size: fmtB(t.size), n: fmtInt(t.fc) });
+  /* a new order: the rows of every folder already open move (a row and its sub-folder box together), nothing is read again */
+  const srt = SRT.tree = SH.sortable({ name: { get: n => n.name }, size: { get: n => n.size, type: 'num' }, files: { get: n => n.dir || n.group ? n.fc : null, type: 'num' }, date: { get: n => n.mtime || null, type: 'date' } }, { key: 'storage.folders', onChange: () => {
+    const m = $('.st-pht .muted', el); if (m) m.textContent = sub();
+    $$('[data-kids] > div[data-f]', el).forEach(box => { const n = nodeById(box.parentElement.dataset.kids); if (!n || !n.kids) return; const more = $(':scope > .st-tr.more', box);
+      srt.sort(kidsShown(n)).forEach(k => { const r = $(`:scope > .st-tr[data-id="${k.id}"]`, box), kb = $(`:scope > [data-kids="${k.id}"]`, box); if (r) box.appendChild(r); if (kb) box.appendChild(kb); });
+      if (more) box.appendChild(more); });
+  } });
   el.innerHTML = `<div class="pan st-tree st-fp" data-asm>
-      <div class="st-ph"><div class="st-pht"><b>${esc(targetName())}</b><span class="muted">${T('{size} in {n} files. Sorted by size.', { size: fmtB(t.size), n: fmtInt(t.fc) })}</span></div><span class="sp"></span><button class="btn sm ghost" data-collapse>${ic('minus')}${T('Collapse all')}</button></div>
-      <div class="tbl-head st-th"><span>${T('Name')}</span><span>${T('Size')}</span><span>${T('Share of its folder')}</span><span>${T('Files')}</span><span>${T('Modified')}</span></div>
+      <div class="st-ph"><div class="st-pht"><b>${esc(targetName())}</b><span class="muted">${sub()}</span></div><span class="sp"></span><button class="btn sm ghost" data-collapse>${ic('minus')}${T('Collapse all')}</button></div>
+      <div class="tbl-head st-th">${srt.th('name', T('Name'))}${srt.th('size', T('Size'), 'r')}<span>${T('Share of its folder')}</span>${srt.th('files', T('Files'), 'r')}${srt.th('date', T('Modified'))}</div>
       <div class="st-tbody st-scroll">${trow(t, 0, t.size)}</div></div>`;
   const root = $('.st-tr', el); root.classList.add('in');
   toggleTree(t.id, true);
@@ -929,10 +941,14 @@ async function renderTypes(el) {
   let data; try { data = await typesData(); } catch (e) { ST.types = undefined; el.classList.remove('fill'); loadErr(el, e, () => renderTypes(el)); return; }
   const list = data.filter(x => x[1].size > 0).sort((a, b) => b[1].size - a[1].size); const max = list[0] ? list[0][1].size : 1;
   const tot = list.reduce((a, x) => a + x[1].size, 0);
+  /* the columns sort the table (3.1); the bar above keeps the largest first */
+  const srt = SH.sortable({ type: { get: x => T_(x[0]).n }, size: { get: x => x[1].size, type: 'num' }, files: { get: x => x[1].n, type: 'num' } }, { key: 'storage.types', onChange: () => {
+    const box = $('.st-types .st-scroll', el); if (!box) return; const rows = new Map($$('.st-ty', box).map(r => [r.dataset.ty, r])); srt.sort(list).forEach(([k]) => { const r = rows.get(k); if (r) box.appendChild(r); });
+  } });
   el.innerHTML = `<div class="st-tywrap"><div class="pan st-stack" data-asm><h4>${isWholeDrive() ? T('How drive {d} is split up', { d: esc(targetShort()) }) : T('How {name} is split up', { name: esc(targetShort()) })} <em>${T('{size} in {n} types', { size: fmtB(tot), n: list.length })}</em></h4>
       <div class="st-sbar">${list.map(([k, b]) => `<button data-ty="${k}" style="flex:${b.size};background:${T_(k).c}" title="${T_(k).n}, ${fmtB(b.size)}"></button>`).join('')}</div></div>
-    <div class="pan st-types st-fp" data-asm><div class="tbl-head st-tyh"><span>${T('Type')}</span><span>${T('Extensions')}</span><span>${T('Size')}</span><span>${T('Files')}</span><span></span></div>
-      <div class="st-scroll">${list.map(([k, b]) => `<button class="st-ty" data-ty="${k}"><span class="st-sw" style="background:${T_(k).c}"></span><b>${T_(k).n}</b>
+    <div class="pan st-types st-fp" data-asm><div class="tbl-head st-tyh">${srt.th('type', T('Type'))}<span>${T('Extensions')}</span>${srt.th('size', T('Size'), 'r')}${srt.th('files', T('Files'), 'r')}<span></span></div>
+      <div class="st-scroll">${srt.sort(list).map(([k, b]) => `<button class="st-ty" data-ty="${k}"><span class="st-sw" style="background:${T_(k).c}"></span><b>${T_(k).n}</b>
         <span class="faint st-ex">${Object.entries(b.ext).sort((x, y) => y[1] - x[1]).slice(0, 4).map(([e]) => e.startsWith('(') ? e : '.' + e).join(' ')}</span>
         <span class="st-tsz">${fmtB(b.size)}</span><span class="st-tn">${fmtInt(b.n)}</span>
         <span class="bar"><span style="--v:${(b.size / max).toFixed(4)};background:${T_(k).c}"></span></span></button>`).join('')}</div></div></div>`;
@@ -944,7 +960,7 @@ async function renderTypes(el) {
 }
 
 /* ---------------- Largest ---------------- */
-const BIG = { sort: 'size', q: '', removed: new Set(), items: null };
+const BIG = { q: '', removed: new Set(), items: null };
 const fullPath = n => n.folder ? n.folder.replace(/\\$/, '') + '\\' + n.name : pathOf(n);
 const folderOf = n => n.folder || pathOf(n.parent);
 async function bigItems() {
@@ -957,10 +973,8 @@ async function bigItems() {
 function bigList() {
   let l = (BIG.items || []).filter(n => !BIG.removed.has(n.id));
   if (BIG.q) l = l.filter(n => n.name.toLowerCase().includes(BIG.q) || folderOf(n).toLowerCase().includes(BIG.q));
-  l = l.slice();
-  if (BIG.sort === 'size') l.sort((a, b) => b.size - a.size);
-  if (BIG.sort === 'name') l.sort((a, b) => a.name.localeCompare(b.name, SH.i18n.locale));
-  if (BIG.sort === 'date') l.sort((a, b) => b.mtime - a.mtime);
+  l = l.slice().sort((a, b) => b.size - a.size);   /* the usual order: largest first; a clicked column sorts on top (3.1) */
+  if (SRT.big) l = SRT.big.sort(l);
   return l.slice(0, 200);
 }
 function bigRow(n) {
@@ -993,14 +1007,14 @@ async function fromTrash(path) { if (!ST.real) return { ok: true }; return SH.en
 async function renderBig(el) {
   if (needScan()) return scanFirst(el, T("Your largest files show up here, so you can decide what you don't need."));
   el.classList.add('fill');
+  /* the column headers sort it (3.1; they replace the Size / Name / Date switch): the rows glide to their new place */
+  const srt = SRT.big = SH.sortable({ name: { get: n => n.name }, size: { get: n => n.size, type: 'num' }, date: { get: n => n.mtime || null, type: 'date' } }, { key: 'storage.largest', onChange: () => { const l = $('.st-blist', el); if (l && BIG.items) flipSort(l); } });
   el.innerHTML = `<div class="pan st-big st-fp" data-asm>
       <div class="st-ph"><label class="field st-bq">${ic('search')}<input placeholder="${T('Filter by name or folder')}" spellcheck="false"></label>
-        <div class="seg st-bsort"><span class="ind"></span><button data-s="size" class="on">${T('Size')}</button><button data-s="name">${T('Name')}</button><button data-s="date">${T('Date')}</button></div>
         <span class="sp"></span><span class="muted st-btot"></span></div>
-      <div class="tbl-head st-bh"><span></span><span>${T('File')}</span><span>${T('Size')}</span><span>${T('Modified')}</span><span></span></div>
+      <div class="tbl-head st-bh"><span></span>${srt.th('name', T('File'))}${srt.th('size', T('Size'), 'r')}${srt.th('date', T('Modified'))}<span></span></div>
       <div class="st-blist st-scroll"><div class="sk" style="height:46px;margin:6px"></div><div class="sk" style="height:46px;margin:6px"></div></div></div>`;
-  BIG.sort = 'size'; BIG.q = '';
-  requestAnimationFrame(() => SH.placeSeg($('.st-bsort', el), true));
+  BIG.q = '';
   try { BIG.items = await bigItems(); } catch (e) { ST.big = undefined; const l = $('.st-blist', el); if (l) loadErr(l, e, () => renderBig(el)); return; }
   const list = $('.st-blist', el);
   const total = () => { const l = bigList(); $('.st-btot', el).textContent = T('{n} files, {size}', { n: fmtInt(l.length), size: fmtB(l.reduce((a, n) => a + n.size, 0)) }); };
@@ -1010,8 +1024,6 @@ async function renderBig(el) {
   if (el.dataset.b) return; el.dataset.b = 1;
   el.addEventListener('input', e => { if (!e.target.closest('.st-bq')) return; BIG.q = e.target.value.trim().toLowerCase(); el._paint(); });
   el.addEventListener('click', async e => {
-    const sb = e.target.closest('.st-bsort button[data-s]'); if (sb) { if (sb.classList.contains('on')) return;
-      $$('.st-bsort button', el).forEach(x => x.classList.toggle('on', x === sb)); SH.placeSeg($('.st-bsort', el)); BIG.sort = sb.dataset.s; flipSort($('.st-blist', el)); total2(); return; }
     const o = e.target.closest('[data-bopen]'); if (o) { const n = BIG.items.find(x => x.id === +o.dataset.bopen); if (n) reveal(fullPath(n)); return; }
     const tr = e.target.closest('[data-btrash]'); if (!tr) return;
     const id = +tr.dataset.btrash; const n = BIG.items.find(x => x.id === id); const row = tr.closest('.st-br'); if (!n || !row) return;
@@ -1082,19 +1094,28 @@ async function renderDups(el) {
     : DUPS_MOCK.map((d, i) => ({ ...d, id: i, keep: 0, done: false, copies: d.copies.map(c => [c[0], fmtDate(Date.parse(c[1]))]) }));
   if (!DUPS.length) { el.innerHTML = `<div class="pan st-first" data-asm><span class="st-fi ok">${ic('check')}</span><b>${T('No duplicate files')}</b><span class="muted">${T('Nothing from {n} MB up is duplicated. Nice.', { n: DUPMIN.v })}</span><button class="btn sec" data-dagain>${ic('updater')}${T('Search again')}</button></div>`; bindDups(el); return; }
   const mxd = Math.max(...DUPS.map(d => d.size * (d.copies.length - 1)));
+  /* the columns sort the groups (3.1): each group keeps its copies; the bars on the left follow the same order. DUPS stays
+     in the engine's order (a group's id is its index) */
+  const srt = SH.sortable({ name: { get: d => d.name }, copies: { get: d => d.copies.length, type: 'num' }, frees: { get: d => d.size * (d.copies.length - 1), type: 'num' } }, { key: 'storage.duplicates', onChange: () => {
+    const gs = $('.st-dgroups', el), bs = $('.st-dbars', el); if (!gs) return;
+    const G = new Map($$(':scope > .st-dg', gs).map(g => [g.dataset.dg, g])), B = new Map($$('.st-dbr', bs).map(b => [b.dataset.dgo, b]));
+    srt.sort(DUPS).forEach(d => { const g = G.get(String(d.id)), b = B.get(String(d.id)); if (g) gs.appendChild(g); if (b && bs) bs.appendChild(b); });
+  } });
+  const ORD = srt.sort(DUPS);
   el.innerHTML = `<div class="st-dup">
     <aside class="pan st-dsum" data-asm><h4>${T('Duplicate files')}${ST.real ? `<em><button class="btn sm ghost" data-dagain>${ic('updater')}${T('Search again')}</button></em>` : ''}</h4>
       <div class="big"><span class="st-dfree">0</span><small>${T('GB you can free up')}</small></div><p class="muted st-dsub"></p>
       ${ST.real ? `<p class="faint st-dskip">${T('Program and game files are left out: identical files there are needed by the apps.')}</p>` : ''}
-      <div class="st-dbars st-scroll">${DUPS.map(d => `<button class="st-dbr" data-dgo="${d.id}"><span class="st-dbn"><span>${esc(d.name)}</span><b>${fmtB(d.size * (d.copies.length - 1))}</b></span><span class="bar"><span style="transform:scaleX(${(d.size * (d.copies.length - 1) / mxd).toFixed(4)});background:${T_(dupType(d)).c}"></span></span></button>`).join('')}</div>
+      <div class="st-dbars st-scroll">${ORD.map(d => `<button class="st-dbr" data-dgo="${d.id}"><span class="st-dbn"><span>${esc(d.name)}</span><b>${fmtB(d.size * (d.copies.length - 1))}</b></span><span class="bar"><span style="transform:scaleX(${(d.size * (d.copies.length - 1) / mxd).toFixed(4)});background:${T_(dupType(d)).c}"></span></span></button>`).join('')}</div>
       <button class="btn danger" data-dall>${ic('trash')}${T('Delete all copies')}</button></aside>
-    <div class="st-dgroups st-scroll">${DUPS.map(d => `<div class="pan st-dg${d.id < 2 ? ' open' : ''}" data-dg="${d.id}" data-asm>
+    <div class="st-dgcol"><div class="tbl-head st-dgth"><span></span>${srt.th('name', T('File'))}${srt.th('copies', T('Copies'), 'r')}${srt.th('frees', T('To free up'), 'r')}<span></span></div>
+    <div class="st-dgroups st-scroll">${ORD.map(d => `<div class="pan st-dg${d.id < 2 ? ' open' : ''}" data-dg="${d.id}" data-asm>
       <button class="st-dgh" data-dt="${d.id}">${badge(d.name, d.copies[0] && d.copies[0][2], T_(dupType(d)).c)}
         <div class="st-bn"><b>${esc(d.name)}</b><span class="faint">${T('{n} copies of {size}', { n: d.copies.length, size: fmtB(d.size) })}</span></div>
         <span class="chip acc">${T('Frees {size}', { size: fmtB(d.size * (d.copies.length - 1)) })}</span><span class="st-dch">${ic('chevd')}</span></button>
       <div class="st-dbody"><div><div class="st-dcs">${d.copies.map((c, j) => `<button class="st-dc${j === d.keep ? ' keep' : ''}" data-dk="${d.id}:${j}"><span class="st-radio"></span><span class="st-dp">${wp(c[0])}</span><span class="faint">${c[1]}</span><span class="st-dkl">${j === d.keep ? T('Keep') : T('Delete')}</span></button>`).join('')}</div>
         <div class="st-dfoot"><span class="faint">${T('Pick which one to keep. The others go to the Recycle Bin.')}</span><button class="btn sm sec" data-dclean="${d.id}">${T('Delete the other copies')}</button></div></div></div>
-    </div>`).join('')}</div></div>`;
+    </div>`).join('')}</div></div></div>`;
   SH.assemble(el, 40);
   updDups(el); bindDups(el); paintIcons(el);
 }
@@ -1221,6 +1242,10 @@ async function renderCompare(el) {
     SH.assemble(el, 40); return;
   }
   const CH = D.changes.map(([p, b, f]) => [p, b / GB, f]); const mx = Math.max(.01, ...CH.map(c => Math.abs(c[1])));
+  /* the columns sort the folders (3.1); the usual order is the biggest change first, either way */
+  const srt = SH.sortable({ name: { get: c => c[0].split('\\').filter(Boolean).pop() }, change: { get: c => c[1], type: 'num' } }, { key: 'storage.changes', onChange: () => {
+    const box = $('.st-diff .st-scroll', el); if (!box) return; const rows = new Map($$('.st-dr', box).map(r => [r.dataset.c, r])); srt.sort(CH).forEach(c => { const r = rows.get(String(CH.indexOf(c))); if (r) box.appendChild(r); });
+  } });
   const NB = (D.newbig || []).map(([p, b, t]) => [p.split('\\').pop(), b / GB, p.split('\\').slice(0, -1).join('\\'), dshort(t * 1000)]);
   const H = hist.length ? hist : [[dshort(Date.now()), 0]];
   const vals = H.map(h => h[1]); const lo = Math.min(...vals) - 4, hi = Math.max(...vals) + 4;
@@ -1231,10 +1256,10 @@ async function renderCompare(el) {
     <div class="st-cl">
       <div class="pan st-diff st-fp" data-asm>
         <div class="st-ph st-cph"><div class="big">${dg >= 0 ? '+' : '−'}${fmt1(Math.abs(dg))}<small>${T('GB since {date}', { date: dshort(D.prev) })}</small></div><p class="muted">${D.dfiles >= 0 ? T('{n} more files than in the previous scan. Biggest changes first.', { n: fmtInt(Math.abs(D.dfiles)) }) : T('{n} fewer files than in the previous scan. Biggest changes first.', { n: fmtInt(Math.abs(D.dfiles)) })}</p></div>
-        <div class="tbl-head st-dh"><span>${T('Folder')}</span><span class="st-axis"><span>${T('Shrank')}</span><span>${T('Grew')}</span></span><span>${T('Change')}</span></div>
-        <div class="st-scroll">${CH.length ? CH.map(([p, d, f]) => `<div class="st-dr"><div class="st-bn"><b>${esc(p.split('\\').filter(Boolean).pop())}</b><span class="faint">${wp(p)}</span></div>
+        <div class="tbl-head st-dh">${srt.th('name', T('Folder'))}<span class="st-axis"><span>${T('Shrank')}</span><span>${T('Grew')}</span></span>${srt.th('change', T('Change'), 'r')}</div>
+        <div class="st-scroll">${CH.length ? srt.sort(CH).map(c => { const [p, d, f] = c; return `<div class="st-dr" data-c="${CH.indexOf(c)}"><div class="st-bn"><b>${esc(p.split('\\').filter(Boolean).pop())}</b><span class="faint">${wp(p)}</span></div>
           <span class="st-dv"><span class="${d > 0 ? 'up' : 'down'}" style="--v:${(Math.abs(d) / mx).toFixed(4)}"></span></span>
-          <span class="st-dn ${d > 0 ? 'up' : 'down'}">${d > 0 ? '+' : '−'}${fmt1(Math.abs(d))} GB<small>${T('{n} files', { n: (f >= 0 ? '+' : '−') + fmtInt(Math.abs(f)) })}</small></span></div>`).join('') : SH.emptyState({ art: 'ok', small: true, title: T('Almost nothing changed'), text: T('No folder changed by more than 64 MB.') })}</div></div>
+          <span class="st-dn ${d > 0 ? 'up' : 'down'}">${d > 0 ? '+' : '−'}${fmt1(Math.abs(d))} GB<small>${T('{n} files', { n: (f >= 0 ? '+' : '−') + fmtInt(Math.abs(f)) })}</small></span></div>`; }).join('') : SH.emptyState({ art: 'ok', small: true, title: T('Almost nothing changed'), text: T('No folder changed by more than 64 MB.') })}</div></div>
     </div>
     <div class="st-cr">
       <div class="pan st-hist" data-asm><h4>${T('Space used')} <em>${T('{n} scans', { n: H.length })}</em></h4>

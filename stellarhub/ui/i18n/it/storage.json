@@ -215,5 +215,7 @@
   "The scan reads every folder and draws a map of the drive: the bigger the block, the more space it takes. Nothing is changed.": "L'analisi legge ogni cartella e disegna una mappa dell'unità: più grande è il blocco, più spazio occupa. Non viene modificato nulla.",
   "Read them as administrator": "Leggile come amministratore",
   "to read the system folders Windows keeps from normal mode.": "per leggere le cartelle di sistema che Windows nasconde alla modalità normale.",
-  "Fast mode unavailable on this drive: reading folder by folder": "Modalità rapida non disponibile su questa unità: lettura cartella per cartella"
+  "Fast mode unavailable on this drive: reading folder by folder": "Modalità rapida non disponibile su questa unità: lettura cartella per cartella",
+  "Copies": "Copie",
+  "To free up": "Da liberare"
 }

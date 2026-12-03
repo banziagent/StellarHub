@@ -11,12 +11,6 @@
 #v-remover .rv-cols{display:grid;grid-template-columns:minmax(0,1fr) 120px 92px 100px;gap:var(--sp-md);align-items:center}
 #v-remover .rv-batch .rv-cols{grid-template-columns:28px minmax(0,1fr) 92px 100px}
 #v-remover .tbl-head.rv-cols{padding:8px 12px 10px;margin:0}
-#v-remover .tbl-head button{color:inherit;font-size:inherit;display:inline-flex;align-items:center;gap:var(--sp-xs);text-align:left}
-#v-remover .tbl-head button:hover{color:var(--ink)}
-#v-remover .tbl-head button.on{color:var(--ink)}
-#v-remover .tbl-head button svg{width:var(--ic-xs);height:var(--ic-xs);opacity:0;transition:opacity calc(150ms*var(--f)),transform calc(200ms*var(--f))}
-#v-remover .tbl-head button.on svg{opacity:1}
-#v-remover .tbl-head button.desc svg{transform:rotate(180deg)}
 #v-remover .rv-scroll{flex:1;min-height:0;overflow:auto;padding-right:2px}
 #v-remover .pr{width:100%;text-align:left;padding:8px 12px;border-radius:var(--r-m);transition:background-color calc(140ms*var(--f))}
 #v-remover .pr:hover{background:var(--raise2)}
@@ -117,8 +111,7 @@ html[data-int=min] #v-remover .bar.rv-indet>span{animation:none;width:100%;opaci
 #v-remover .scan-grid .ck{padding:10px 12px}
 #v-remover .rv-groups{display:flex;flex-direction:column;gap:var(--sp-md)}
 #v-remover .rv-head{display:grid;grid-template-columns:28px minmax(0,1fr) 120px 70px;gap:var(--sp-md);padding:0 12px;font-size:var(--fs-cap);color:var(--faint);margin-bottom:calc(-1*var(--sp-sm))}
-#v-remover .rv-head span:nth-child(3){cursor:help}
-#v-remover .rv-head span:last-child{text-align:right}
+#v-remover .rv-head .cf{cursor:help}
 #v-remover .rg h5{font-size:var(--fs-sm);font-weight:500;color:var(--mute);display:flex;align-items:center;gap:var(--sp-sm);margin:0 0 6px 4px}
 #v-remover .rg h5 svg{width:var(--ic-m);height:var(--ic-m)}
 #v-remover .lo{display:grid;grid-template-columns:28px minmax(0,1fr) 120px 70px;gap:var(--sp-md);align-items:center;width:100%;text-align:left;padding:9px 12px;border-radius:var(--r-m);
@@ -222,6 +215,14 @@ html[data-int=min] #v-remover .wv-eye.on .pulse{animation:none;opacity:.5}
 #v-remover .he b{font-weight:500}
 #v-remover .he span{display:block;font-size:var(--fs-sm);color:var(--mute)}
 #v-remover .he .d{font-size:var(--fs-sm);color:var(--faint);text-align:right}
+/* the history's header (3.1, SH.sortable): its two columns over the timeline's */
+#v-remover .hv-th{display:grid;grid-template-columns:minmax(0,1fr) auto;padding:0 12px 8px 38px;margin:0 0 6px;flex:none}
+/* the quarantine's header and its rows share one grid; the last column is as wide as the widest action (--qa, measured) */
+#v-remover .qz-th,#v-remover .qz-list .qs-h{grid-template-columns:22px 34px minmax(0,1fr) 170px 150px var(--qa,auto)}
+#v-remover .qz-th{display:grid;padding:0 10px 8px;margin:0 0 2px;flex:none}
+#v-remover .qz-th[hidden]{display:none}
+#v-remover .qz-list .qs-h>:last-child{justify-self:end}
+@media (max-width:1250px){#v-remover .qz-th,#v-remover .qz-list .qs-h{grid-template-columns:22px 34px minmax(0,1fr) 170px var(--qa,auto)}#v-remover .qz-th>:nth-child(5){display:none}}
 
 /* hunter mode */
 #v-remover .hunt{position:absolute;inset:0;z-index:25;border-radius:var(--r-l);background:color-mix(in oklab,var(--void) 82%,transparent);cursor:none;overflow:hidden}

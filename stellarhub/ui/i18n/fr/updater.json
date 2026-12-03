@@ -364,5 +364,6 @@
   "The log would open here.": "Le journal s'ouvrirait ici.",
   "Couldn't open the log.": "Impossible d'ouvrir le journal.",
   "The installer will open: follow its steps.": "Le programme d'installation va s'ouvrir : suivez ses étapes.",
-  "Waiting for another installation to finish…": "En attente de la fin d'une autre installation…"
+  "Waiting for another installation to finish…": "En attente de la fin d'une autre installation…",
+  "Failed with error {code}": "Échec avec l'erreur {code}"
 }

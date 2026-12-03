@@ -508,5 +508,6 @@
   "Retry with windows": "以窗口模式重试",
   "The uninstaller has no window to show.": "卸载程序没有可显示的窗口。",
   "The uninstaller opens again with its windows. Follow its steps.": "卸载程序将以窗口模式重新打开。请按其步骤操作。",
-  "StellarHub stopped waiting. The uninstaller is still open; nothing else was touched.": "StellarHub 已停止等待。卸载程序仍在运行；其他内容均未改动。"
+  "StellarHub stopped waiting. The uninstaller is still open; nothing else was touched.": "StellarHub 已停止等待。卸载程序仍在运行；其他内容均未改动。",
+  "Event": "事件"
 }

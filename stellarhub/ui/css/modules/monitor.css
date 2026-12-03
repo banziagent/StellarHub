@@ -193,13 +193,10 @@ html[data-int=min] #v-monitor .batt .bolt{animation:none}
 #v-monitor .ptable{flex:1;min-height:0;display:flex;flex-direction:column;padding:8px 8px 4px}
 #v-monitor .ph,#v-monitor .pr{display:grid;grid-template-columns:30px minmax(150px,1fr) repeat(5,88px) 72px;gap:var(--sp-md);align-items:center}
 #v-monitor .ph{grid-template-columns:minmax(192px,1fr) repeat(5,88px) 72px;padding:4px 10px 10px;border-bottom:1px solid var(--line);flex:none}
-#v-monitor .ph button{display:flex;align-items:center;justify-content:flex-end;gap:var(--sp-xs);font-size:var(--fs-sm);color:var(--faint);height:26px;border-radius:var(--r-s);transition:color calc(160ms*var(--f))}
-#v-monitor .ph button:first-child{justify-content:flex-start}
-#v-monitor .ph button:hover{color:var(--ink)}
-#v-monitor .ph button.on{color:var(--ink)}
-#v-monitor .ph button svg{width:var(--ic-s);height:var(--ic-s);opacity:0;transition:opacity calc(160ms*var(--f)),transform calc(260ms*var(--f)) var(--e-snap)}
-#v-monitor .ph button.on svg{opacity:1}
-#v-monitor .ph button.asc svg{transform:rotate(180deg)}
+/* the headers sort (SH.sortable): the numbers' labels end where the values do (the cells' own 8 px padding) */
+#v-monitor .ph{font-size:var(--fs-sm);color:var(--faint)}
+#v-monitor .ph .sh-th{display:flex;align-items:center;height:26px}
+#v-monitor .ph .sh-th.r{justify-content:flex-end;padding-right:8px}
 #v-monitor .pb{flex:1;overflow:auto;padding:6px 2px 4px;position:relative}
 #v-monitor .pr{padding:7px 8px;border-radius:var(--r-s);position:relative;transition:background-color calc(140ms*var(--f))}
 #v-monitor .pr:hover{background:var(--raise2)}

@@ -1054,11 +1054,19 @@ function renderNotify(el) {
 }
 
 /* ================= Log ================= */
-let lEl = null, logFilter = 'all';
+let lEl = null, logFilter = 'all', lgSrt = null;
+/* the runs sort by a click on a column's header (SH.sortable); the usual order is newest first, by day. Sorted by
+   routine or status the days no longer group the rows: each row says its day instead. Status: Done, Skipped, With
+   warnings, Failed. */
+const LG_RANK = { ok: 0, skip: 1, warn: 2, bad: 3 };
+const lgKey = (l, i) => l.id != null ? String(l.id) : `${+l.when}|${l.name}|${i}`;
 function renderLog(el) {
   ensure(); lEl = el; el.classList.add('fill');
+  lgSrt = SH.sortable({ when: { get: l => l.when, type: 'date' }, name: { get: l => l.name }, st: { get: l => LG_RANK[l.st] ?? 0, type: 'num' } },
+    { key: 'autopilot.log', onChange: () => drawLog(false) });
   el.innerHTML = `<div class="lgw">
-    <div class="pan lg-main" data-asm><div class="lg-h"><div class="pan-h">${tr('Runs')}</div>${segH('f', [['all', tr('All')], ['issues', tr('With warnings or failures')]], logFilter, 'sm')}</div><div id="lgList" class="lg-list"></div></div>
+    <div class="pan lg-main" data-asm><div class="lg-h"><div class="pan-h">${tr('Runs')}</div>${segH('f', [['all', tr('All')], ['issues', tr('With warnings or failures')]], logFilter, 'sm')}</div>
+      <div class="tbl-head lg-th" id="lgTh" hidden>${lgSrt.th('when', tr('Date'), 'lg-th-t')}<i class="lg-th-dot"></i>${lgSrt.th('name', tr('Routine'), 'lg-th-n')}${lgSrt.th('st', tr('Status'), 'r')}<span class="lg-th-ch"></span></div><div id="lgList" class="lg-list"></div></div>
     <div class="lg-side">
       <div class="pan lg-st" data-asm><div class="pan-h">${tr('This month')}</div>
         <div class="lg-n"><b class="big" id="lgN">0</b><span>${tr('runs')}</span></div>
@@ -1089,10 +1097,16 @@ function drawLog(anims) {
   const RSEP = ZH ? '，' : CJK ? '、' : ', ';
   const SI = { ok: 'check', decide: 'info', skip: 'clock', bad: 'alert' };
   let day = '', html = '';
-  items.forEach(l => { const dl = pastDay(l.when); if (dl !== day) { day = dl; html += `<div class="lg-day">${esc(dl)}</div>`; }
-    html += `<div class="lg-it${l.fresh ? ' fresh' : ''}" style="--c:${COLORS[(l.color || 0) % COLORS.length]}"><button class="lg-hd"><span class="lg-t">${hm(l.when)}</span><i class="lg-dot"></i><span class="rt"><b>${esc(l.name)}${l.manual ? ` <em>${tr('manual')}</em>` : ''}</b><span>${(l.res || []).map((x, i) => esc(logText(x, (l.resM || [])[i]))).join(RSEP)}</span></span><span class="chip ${(ST[l.st] || ST.ok)[0]}">${(ST[l.st] || ST.ok)[1]}</span>${ic('chevd')}</button>
+  const list = $('#lgList', el), th = $('#lgTh', el);
+  /* rows that were open stay open when the list is drawn again (a new run, a sort) */
+  const keyOf = new Map(LOG.map((l, i) => [l, lgKey(l, i)]));
+  const opened = new Set($$('.lg-it.open', list).map(x => x.dataset.k));
+  const flat = !!(lgSrt && lgSrt.active && lgSrt.state.col !== 'when');
+  if (th) th.hidden = items.length < 2;
+  (lgSrt ? lgSrt.sort(items) : items).forEach(l => { const dl = pastDay(l.when); if (!flat && dl !== day) { day = dl; html += `<div class="lg-day">${esc(dl)}</div>`; }
+    const k = keyOf.get(l), res = (l.res || []).map((x, i) => esc(logText(x, (l.resM || [])[i]))).join(RSEP);
+    html += `<div class="lg-it${l.fresh ? ' fresh' : ''}${opened.has(k) ? ' open' : ''}" data-k="${esc(k)}" style="--c:${COLORS[(l.color || 0) % COLORS.length]}"><button class="lg-hd"><span class="lg-t">${hm(l.when)}</span><i class="lg-dot"></i><span class="rt"><b>${esc(l.name)}${l.manual ? ` <em>${tr('manual')}</em>` : ''}</b><span>${flat ? esc(dl) + (res ? RSEP + res : '') : res}</span></span><span class="chip ${(ST[l.st] || ST.ok)[0]}">${(ST[l.st] || ST.ok)[1]}</span>${ic('chevd')}</button>
       <div class="lg-d"><div><div class="lg-steps">${(l.steps || []).map(([k, text, m]) => `<div class="lg-s ${k}">${ic(SI[k] || 'check')}<span>${esc(logText(text, m))}</span></div>`).join('')}</div></div></div></div>`; });
-  const list = $('#lgList', el);
   list.innerHTML = html || (LOG.length
     ? '<div class="lg-empty"><span>' + ic('check') + `</span><b>${tr('No warnings or failures')}</b><p>${tr('Everything that ran went well.')}</p></div>`
     : `<div class="lg-empty"><span>${ic('list')}</span><b>${tr('Nothing has run yet')}</b><p>${tr('When a routine runs, you’ll see what it did here, step by step: what was freed, what was updated and what needed your approval.')}</p><button class="btn sec" data-goto>${ic('autopilot')}${tr('Go to routines')}</button></div>`);

@@ -333,3 +333,10 @@ html[data-int=min] #v-storage .st-scan.busy .st-co{animation:none;opacity:.6}
 #v-storage .st-ic.img{background:none}
 #v-storage .st-ic.img img{width:20px;height:20px;object-fit:contain;display:block}
 #v-storage .st-admb{margin-top:var(--sp-sm)}
+
+/* Duplicates: a header that sorts the groups (SH.sortable, 3.1) above the column of groups, lined up with each group's head */
+#v-storage .st-dgcol{display:flex;flex-direction:column;min-height:0}
+#v-storage .st-dgcol>.st-dgroups{flex:1}
+#v-storage .st-dgth{display:grid;grid-template-columns:44px minmax(0,1fr) auto auto 28px;gap:var(--sp-md);align-items:center;flex:none;padding:0 24px 8px 18px}
+/* File types at 1280 px and less: the Extensions column has no width, so its header goes with it (it overlapped Size) */
+@media (max-width:1280px){#v-storage .st-tyh>:nth-child(2){visibility:hidden}}

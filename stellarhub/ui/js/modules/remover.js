@@ -24,7 +24,6 @@ SH.icons.add({
   silent: '<path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z"/><path d="m16 9.5 5 5M21 9.5l-5 5"/>',
   force: '<path d="M13 2.5 4.5 13.5H12L11 21.5l8.5-11H12z"/>',
   export: '<path d="M12 15V3m-4.5 4.5L12 3l4.5 4.5"/><path d="M5 12v7.5h14V12"/>',
-  sortaz: '<path d="m6 9 6-6 6 6"/>',
 });
 
 /* ---------- sample data (shaped like the real API) ---------- */
@@ -596,8 +595,12 @@ function openFlow(progs, opts = {}) {
   const CONF_TIP = T('How sure StellarHub is that this belongs to the program, from 0 to 100.');
   function stepReview() {
     const dir = setStep(4);
+    /* the columns sort inside each group (SH.sortable); the usual order: what can be removed first, the surest first */
+    const srtR = SH.sortable({ path: { get: l => l.path }, conf: { get: l => l.conf, type: 'num' }, mb: { get: l => l.mb || null, type: 'num' } }, { key: 'remover.review',
+      onChange: () => $$('.rg', body).forEach(g => loOrder(items.filter(l => l.type === g.dataset.g)).forEach(l => { const b = $(`.lo[data-l="${CSS.escape(l.id)}"]`, g); if (b) g.appendChild(b); })) });
+    const loOrder = ls => srtR.sort(ls.slice().sort((a, b) => (a.blocked - b.blocked) || (b.conf - a.conf)));
     const groups = Object.keys(TYPES).map(t => [t, items.filter(l => l.type === t)]).filter(g => g[1].length);
-    swap(body, items.length ? `<div class="rv-groups"><div class="rv-head" aria-hidden="true"><span></span><span>${T('Location')}</span><span title="${CONF_TIP}">${T('Confidence')}</span><span>${T('Size')}</span></div>${groups.map(([t, list]) => `<div class="rg" data-g="${t}"><h5>${list.some(l => !l.blocked) ? ALLCHK(`data-gall="${t}"`, T('Select all: {group}', { group: TYPES[t][0] })) : ''}${ic(TYPES[t][1])}${TYPES[t][0]} <span class="faint">${list.length}</span></h5>${list.sort((a, b) => (a.blocked - b.blocked) || (b.conf - a.conf)).map(l => `<button class="lo${l.blocked ? ' blk' : ''}" data-l="${esc(l.id)}"${l.blocked ? ' aria-disabled="true"' : ''}>${l.blocked ? `<span class="check lock">${ic('lock')}</span>` : CHK(sel.has(l.id))}<span class="p"><b>${esc(l.path)}</b><span>${esc(l.why)}${progs.length > 1 ? `. ${T('From {name}', { name: esc(l.prog) })}` : ''}</span></span><span class="conf" style="--c:${confColor(l.conf)}" title="${CONF_TIP}"><span class="bar"><span style="transform:scaleX(0)" data-v="${l.conf / 100}"></span></span><b>${l.conf}</b></span><span class="sz">${l.mb ? fmtMB(l.mb) : ''}</span></button>`).join('')}</div>`).join('')}</div>`
+    swap(body, items.length ? `<div class="rv-groups"><div class="rv-head"><span></span>${srtR.th('path', T('Location'))}${srtR.th('conf', `<span class="cf" title="${CONF_TIP}">${T('Confidence')}</span>`)}${srtR.th('mb', T('Size'), 'r')}</div>${groups.map(([t, list]) => `<div class="rg" data-g="${t}"><h5>${list.some(l => !l.blocked) ? ALLCHK(`data-gall="${t}"`, T('Select all: {group}', { group: TYPES[t][0] })) : ''}${ic(TYPES[t][1])}${TYPES[t][0]} <span class="faint">${list.length}</span></h5>${loOrder(list).map(l => `<button class="lo${l.blocked ? ' blk' : ''}" data-l="${esc(l.id)}"${l.blocked ? ' aria-disabled="true"' : ''}>${l.blocked ? `<span class="check lock">${ic('lock')}</span>` : CHK(sel.has(l.id))}<span class="p"><b>${esc(l.path)}</b><span>${esc(l.why)}${progs.length > 1 ? `. ${T('From {name}', { name: esc(l.prog) })}` : ''}</span></span><span class="conf" style="--c:${confColor(l.conf)}" title="${CONF_TIP}"><span class="bar"><span style="transform:scaleX(0)" data-v="${l.conf / 100}"></span></span><b>${l.conf}</b></span><span class="sz">${l.mb ? fmtMB(l.mb) : ''}</span></button>`).join('')}</div>`).join('')}</div>`
       : SH.emptyState({ art: 'ok', small: true, title: T('Nothing left'), text: T('The uninstaller removed everything. No cleanup needed.') }), dir, () => {
       stagger($$('.rg', body), 40, 50); syncGroups();
       setTimeout(() => $$('.conf .bar>span', body).forEach((b, i) => anim(b, [{ transform: 'scaleX(0)' }, { transform: `scaleX(${b.dataset.v})` }], { d: 700, delay: i * 18 })), 120);
@@ -677,12 +680,14 @@ function openFlow(progs, opts = {}) {
 /* ================= Programs ================= */
 function renderPrograms(el, ctx) {
   el.classList.add('fill');
+  /* a click on a column's header sorts (SH.sortable); the usual order is by name */
+  const srt = SH.sortable({ name: { get: p => p.name }, ver: { get: p => p.ver }, mb: { get: p => p.mb || null, type: 'num' }, date: { get: p => p.date, type: 'date' } }, { key: 'remover.programs', onChange: () => apply(true) });
   el.innerHTML = `<div class="rv-left pan rv-listwrap" data-asm><div class="rv-tools"><label class="field">${ic('search')}<input id="rpQ" placeholder="${T('Search for a program or publisher')}" spellcheck="false"></label>
       ${segHTML([['all', TC('All')], ['recent', T('Recent')], ['big', TC('Large')], ['store', T('Store')], ['sys', T('System')]], 'all')}<span class="cnt" id="rpCnt"></span></div>
-    <div class="tbl-head rv-cols"><button data-s="name" class="on">${T('Program')}${ic('sortaz')}</button><button data-s="ver">${T('Version')}${ic('sortaz')}</button><button data-s="mb">${T('Size')}${ic('sortaz')}</button><button data-s="date">${T('Installed')}${ic('sortaz')}</button></div>
+    <div class="tbl-head rv-cols">${srt.th('name', T('Program'))}${srt.th('ver', T('Version'))}${srt.th('mb', T('Size'))}${srt.th('date', T('Installed'))}</div>
       <div class="rv-scroll" id="rpList"></div></div>
     <div class="pan rv-detail" data-asm><div class="rv-dscroll" id="rpDetail"></div></div>`;
-  const list = $('#rpList', el); let q = '', filt = 'all', sort = 'name', desc = false, selected = null;
+  const list = $('#rpList', el); let q = '', filt = 'all', selected = null;
   const rowHTML = p => `<button class="pr rv-cols" data-p="${p.id}"><span class="nm">${pi(p)}<span style="min-width:0"><b>${esc(p.name)}${p.prot ? `<span class="tagp">${T('protected')}</span>` : ''}</b><span>${esc(p.pub)}</span></span></span><span class="c">${esc(p.ver)}</span><span class="c sz">${fmtMB(p.mb)}</span><span class="c">${fmtDate(p.date)}</span></button>`;
   function build() { list.innerHTML = PROGRAMS.map(rowHTML).join(''); apply(false); }
   function visible(p) {
@@ -690,18 +695,13 @@ function renderPrograms(el, ctx) {
     const okF = filt === 'all' || (filt === 'recent' && daysSince(p.date) <= 14) || (filt === 'big' && p.mb >= 1000) || (filt === 'store' && p.store) || (filt === 'sys' && p.prot);
     return okQ && okF;
   }
-  const cmp = { name: (a, b) => a.name.localeCompare(b.name, 'en-US'), ver: (a, b) => a.ver.localeCompare(b.ver, 'en-US', { numeric: true }), mb: (a, b) => b.mb - a.mb, date: (a, b) => (b.date || 0) - (a.date || 0) };
   function apply(animate) {
-    const order = PROGRAMS.slice().sort((a, b) => (desc ? -1 : 1) * cmp[sort](a, b));
+    const order = srt.sort(PROGRAMS.slice().sort((a, b) => a.name.localeCompare(b.name, 'en-US')));
     const doIt = () => { order.forEach(p => { const r = $(`.pr[data-p="${p.id}"]`, list); if (r) { r.hidden = !visible(p); list.appendChild(r); } }); };
     animate ? flip(list, doIt) : doIt();
     const vis = order.filter(visible); $('#rpCnt', el).textContent = PL(vis.length, '{n} program, {size} GB', '{n} programs, {size} GB', { size: fmt1(vis.reduce((a, p) => a + p.mb, 0) / 1024) });
     if (!animate) stagger($$('.pr:not([hidden])', list).slice(0, 16), 60, 22);
   }
-  $$('.tbl-head button', el).forEach(b => b.addEventListener('click', () => {
-    if (sort === b.dataset.s) desc = !desc; else { sort = b.dataset.s; desc = false; }
-    $$('.tbl-head button', el).forEach(x => { x.classList.toggle('on', x === b); x.classList.toggle('desc', x === b && desc); }); apply(true);
-  }));
   let qt = 0; $('#rpQ', el).addEventListener('input', e => { q = e.target.value.trim(); clearTimeout(qt); qt = setTimeout(() => { apply(false); }, 110); });
   wireSeg($('.seg', el), v => { filt = v; apply(false); });
   list.addEventListener('click', e => {
@@ -764,8 +764,9 @@ function renderPrograms(el, ctx) {
 const QUEUE_EMPTY = SH.emptyState({ art: 'first', small: true, title: T('The queue is empty'), text: T('Select the programs you want to remove on the left.') });
 function renderBatch(el) {
   el.classList.add('fill', 'rv-batch');
+  const srt = SH.sortable({ name: { get: p => p.name }, mb: { get: p => p.mb || null, type: 'num' }, date: { get: p => p.date, type: 'date' } }, { key: 'remover.batch', onChange: () => reorder() });
   el.innerHTML = `<div class="rv-left pan rv-listwrap" data-asm><div class="rv-tools"><label class="field">${ic('search')}<input id="rbQ" placeholder="${T('Filter programs')}" spellcheck="false"></label><span class="cnt" id="rbCnt"></span></div>
-    <div class="tbl-head rv-cols">${ALLCHK('id="rbAll"', T('Select all programs'))}<span>${T('Program')}</span><span>${T('Size')}</span><span>${T('Installed')}</span></div><div class="rv-scroll" id="rbList"></div></div>
+    <div class="tbl-head rv-cols">${ALLCHK('id="rbAll"', T('Select all programs'))}${srt.th('name', T('Program'))}${srt.th('mb', T('Size'))}${srt.th('date', T('Installed'))}</div><div class="rv-scroll" id="rbList"></div></div>
     <div class="pan rq" data-asm><h4 class="pan-h">${T('Uninstall queue')} <em id="rbN">0</em></h4><div class="opts">${segHTML([['silent', T('Silent when possible')], ['normal', T('With windows')]], 'silent')}</div>
       <div class="list" id="rbQueue">${QUEUE_EMPTY}</div>
       <div class="rq-stall" id="rbStall" role="alert" hidden></div>
@@ -775,9 +776,11 @@ function renderBatch(el) {
   let finished = false;
   const avail = () => PROGRAMS.filter(p => !p.prot);
   function build() {
-    list.innerHTML = avail().map(p => `<button class="pr rv-cols" data-p="${p.id}">${CHK(sel.has(p.id))}<span class="nm">${pi(p)}<span style="min-width:0"><b>${esc(p.name)}</b><span>${esc(p.pub)}</span></span></span><span class="c sz">${fmtMB(p.mb)}</span><span class="c">${fmtDate(p.date)}</span></button>`).join('');
+    list.innerHTML = srt.sort(avail()).map(p => `<button class="pr rv-cols" data-p="${p.id}">${CHK(sel.has(p.id))}<span class="nm">${pi(p)}<span style="min-width:0"><b>${esc(p.name)}</b><span>${esc(p.pub)}</span></span></span><span class="c sz">${fmtMB(p.mb)}</span><span class="c">${fmtDate(p.date)}</span></button>`).join('');
     filter(); stagger($$('.pr', list).slice(0, 16), 60, 22);
   }
+  /* a header's click: the same rows in the new order (their ticks, the filter and the scroll stay as they are) */
+  function reorder() { const rows = new Map($$('.pr', list).map(r => [r.dataset.p, r])); flip(list, () => srt.sort(avail()).forEach(p => { const r = rows.get(p.id); if (r) list.appendChild(r); })); }
   function filter() { const qq = q.toLowerCase(); let n = 0; $$('.pr', list).forEach(r => { const p = PROGRAMS.find(x => x.id === r.dataset.p); r.hidden = !!qq && !(p.name + ' ' + p.pub).toLowerCase().includes(qq); if (!r.hidden) n++; });
     /* the Programs tab lists everything; here the protected components (runtimes, drivers, security) are left out on purpose */
     const nProt = PROGRAMS.length - avail().length, cn = $('#rbCnt', el);
@@ -919,14 +922,16 @@ function renderBatch(el) {
 
 /* ================= Watched install ================= */
 function renderWatch(el) {
+  const srtW = SH.sortable({ name: { get: t => t.name }, files: { get: t => t.files, type: 'num' }, keys: { get: t => t.keys, type: 'num' }, mb: { get: t => t.mb || null, type: 'num' } }, { key: 'remover.watch',
+    onChange: () => { const rows = new Map($$('.row', wl).map(r => [r.dataset.t, r])); flip(wl, () => srtW.sort(traces).forEach(t => { const r = rows.get(String(t.id)); if (r) wl.appendChild(r); })); } });
   el.innerHTML = `<div class="wv">
     <div class="pan wv-hero" data-asm><div class="wv-eye" id="wvEye"><i style="--in:0"></i><i style="--in:18px"></i><span class="pulse"></span><span class="pulse"></span><span class="pulse"></span><span class="core">${ic('eye')}</span></div>
       <div id="wvBody"></div>
       <ol class="wv-steps"><li><b>${T('Initial snapshot')}</b><span>${T('Files, registry, services and tasks as they are now.')}</span></li><li><b>${T('You install')}</b><span>${T('Use the installer as usual; StellarHub only watches.')}</span></li><li><b>${T('Final snapshot')}</b><span>${T('Compares both and saves what the installer created.')}</span></li></ol></div>
-    <div class="pan wv-listp" data-asm><h4>${T('Watched installs')} <em id="wvN">${traces.length}</em></h4><div class="tbl-head wv-cols"><span>${TC('Install')}</span><span>${T('Files')}</span><span>${T('Keys')}</span><span>${T('Size')}</span><span></span></div><div class="rows wv-scroll" id="wvList"></div></div></div>`;
+    <div class="pan wv-listp" data-asm><h4>${T('Watched installs')} <em id="wvN">${traces.length}</em></h4><div class="tbl-head wv-cols">${srtW.th('name', TC('Install'))}${srtW.th('files', T('Files'))}${srtW.th('keys', T('Keys'))}${srtW.th('mb', T('Size'))}<span></span></div><div class="rows wv-scroll" id="wvList"></div></div></div>`;
   const eye = $('#wvEye', el), wb = $('#wvBody', el), wl = $('#wvList', el);
   const trRow = t => `<div class="row wv-cols" data-t="${t.id}"><span class="rt"><b>${esc(t.name)}</b><span>${fmtDate(t.date)}</span></span><span class="muted">${t.files}</span><span class="muted">${t.keys}</span><span class="muted">${fmtMB(t.mb)}</span><span style="display:flex;gap:4px"><button class="btn sm sec" data-a="undo">${T('Remove what it installed')}</button><button class="btn sm ghost" data-a="del" title="${T('Forget')}">${ic('trash')}</button></span></div>`;
-  wl.innerHTML = traces.map(trRow).join('');
+  wl.innerHTML = srtW.sort(traces).map(trRow).join('');
   function idle() {
     eye.classList.remove('on');
     swap(wb, `<h3>${T('Watch an install')}</h3><p>${T('StellarHub takes a snapshot of the system before you install something and another when it finishes. Then you can remove exactly what it created, without relying on its uninstaller.')}</p>
@@ -969,13 +974,15 @@ function renderWatch(el) {
 /* real watched install: before and after snapshots from the engine; leftovers are removed with the normal review */
 function realWatch(el, { eye, wb, wl, idle }) {
   let list = [];
-  const head = $('.wv-listp .tbl-head', el); if (head) head.innerHTML = `<span>${TC('Install')}</span><span>${T('Items')}</span><span>${T('Status')}</span><span></span><span></span>`;
+  const srt = SH.sortable({ name: { get: t => t.name }, count: { get: t => t.count, type: 'num' }, status: { get: t => t.status === 'running' ? 0 : 1, type: 'num' } }, { key: 'remover.watch',
+    onChange: () => { const rows = new Map($$('.row', wl).map(r => [r.dataset.t, r])); flip(wl, () => srt.sort(list).forEach(t => { const r = rows.get(String(t.id)); if (r) wl.appendChild(r); })); } });
+  const head = $('.wv-listp .tbl-head', el); if (head) head.innerHTML = `${srt.th('name', TC('Install'))}${srt.th('count', T('Items'))}${srt.th('status', T('Status'))}<span></span><span></span>`;
   const row = t => `<div class="row wv-cols" data-t="${esc(t.id)}"><span class="rt"><b>${esc(t.name)}</b><span>${fmtDate(t.started ? new Date(t.started * 1000) : null)}</span></span><span class="muted">${t.count ?? '—'}</span><span class="muted">${t.status === 'running' ? T('Watching') : T('Finished')}</span><span></span>
     <span style="display:flex;gap:4px">${t.status === 'running' ? `<button class="btn sm sec" data-a="resume">${T('Finish')}</button>` : `<button class="btn sm sec" data-a="undo"${t.count ? '' : ' disabled'}>${T('Remove what it installed')}</button>`}<button class="btn sm ghost" data-a="del" title="${T('Forget')}">${ic('trash')}</button></span></div>`;
   async function load(anim0) {
     try { list = await SH.engine('remover', 'traces') || []; } catch { list = []; }
     $('#wvN', el).textContent = list.length;
-    wl.innerHTML = list.length ? list.map(row).join('') : SH.emptyState({ art: 'first', small: true, title: T('None yet'), text: T('The installs you watch will appear here.') });
+    wl.innerHTML = list.length ? srt.sort(list).map(row).join('') : SH.emptyState({ art: 'first', small: true, title: T('None yet'), text: T('The installs you watch will appear here.') });
     if (anim0) stagger($$('.row', wl), 80, 50);
   }
   function watching(meta) {
@@ -1040,10 +1047,14 @@ function realWatch(el, { eye, wb, wl, idle }) {
 
 /* ================= Quarantine ================= */
 function renderQuarantine(el) {
+  /* the saved uninstalls sort by their header (SH.sortable); the usual order is the engine's, the newest first */
+  const qMB = s => s.items.reduce((a, l) => a + l.mb, 0);
+  const srtQ = SH.sortable({ name: { get: s => s.prog }, mb: { get: s => qMB(s) || null, type: 'num' }, left: { get: s => s.date ? Math.max(0, qDays - daysSince(s.date)) : null, type: 'num' } }, { key: 'remover.quarantine',
+    onChange: () => { const els = new Map($$('.qs', listEl).map(q => [q.dataset.s, q])); flip(listEl, () => srtQ.sort(sessions).forEach(s => { const q = els.get(String(s.id)); if (q) listEl.appendChild(q); })); } });
   el.innerHTML = `<div class="du-wrap" style="display:flex;flex-direction:column;gap:14px">
     <div class="pan qz-hero" data-asm><div class="n"><b id="qzS">0</b><span>${T('uninstalls')}</span></div><div class="n"><b id="qzI">0</b><span>${T('items saved')}</span></div><div class="n"><b id="qzM">0</b><span>${T('used')}</span></div><span class="sp"></span>
       <div class="days">${T('Empties itself after')} ${segHTML([['7', T('{n} days', { n: 7 })], ['14', T('{n} days', { n: 14 })], ['30', T('{n} days', { n: 30 })]], String(qDays))}</div><button class="btn danger" id="qzEmpty">${ic('trash')}${T('Empty now')}</button></div>
-    <div class="qz-grid"><div class="pan qz-main" data-asm><h4>${T('Saved uninstalls')} <em>${T('click to see each item')}</em></h4><div id="qzList" class="qz-list"></div></div>
+    <div class="qz-grid"><div class="pan qz-main" data-asm><h4>${T('Saved uninstalls')} <em>${T('click to see each item')}</em></h4><div class="tbl-head qz-th" id="qzTh" hidden><span></span><span></span>${srtQ.th('name', T('Program'))}${srtQ.th('mb', T('Size'))}${srtQ.th('left', T('Time left'))}<span></span></div><div id="qzList" class="qz-list"></div></div>
       <div class="pan qz-side" data-asm><h4>${T('What is saved')}</h4><div class="qz-types" id="qzTypes"></div>
         <p class="qz-note"><span class="qz-kept" id="qzKept" hidden></span>${T('Each item is saved exactly as it was: files, registry keys as .reg, and tasks and services with their settings. Restoring puts them back in place.')}</p></div></div></div>`;
   const listEl = $('#qzList', el);
@@ -1056,7 +1067,9 @@ function renderQuarantine(el) {
       <div class="qs-b"><div><div class="qs-in">${s.items.map(l => `<div class="qit" data-l="${l.id}">${ic(TYPES[l.type][1])}<span class="p" title="${esc(l.path)}">${esc(l.path)}</span><span class="s">${l.mb ? fmtMB(l.mb) : ''}</span>${s.restorable === false || l.restorable === false || s.pending ? '' : `<button class="btn sm ghost" data-a="one">${T('Restore')}</button>`}</div>`).join('')}</div></div></div></div>`; };
   /* uninstalls the automatic emptying kept because they still wait for a restart (engine init: purgeKept): a quiet line */
   const kept = () => { const k = $('#qzKept', el), n = (realInfo && realInfo.purgeKept) || 0; if (!k) return; k.hidden = !n; k.textContent = n ? PL(n, '1 uninstall is kept until the PC restarts: some of its files are still waiting to be moved.', '{n} uninstalls are kept until the PC restarts: some of their files are still waiting to be moved.') : ''; };
-  function draw() { tot(); kept(); listEl.innerHTML = sessions.length ? sessions.map(sHTML).join('') : SH.emptyState({ art: 'ok', title: T('The quarantine is empty'), text: T('What you remove when uninstalling is kept here for {days} days in case you need it back.', { days: qDays }) }); stagger([...listEl.children], 60, 50); }
+  /* the header and the rows share their columns: the last one (Restore all, or a chip) as wide as the widest of them */
+  const qaFit = () => { const th = $('#qzTh', el); if (th) th.hidden = !sessions.length; const w = Math.max(0, ...$$('.qs-h>:last-child', listEl).map(x => x.getBoundingClientRect().width)); const m = $('.qz-main', el); if (m) m.style.setProperty('--qa', w ? Math.ceil(w) + 'px' : 'auto'); };
+  function draw() { tot(); kept(); listEl.innerHTML = sessions.length ? srtQ.sort(sessions).map(sHTML).join('') : SH.emptyState({ art: 'ok', title: T('The quarantine is empty'), text: T('What you remove when uninstalling is kept here for {days} days in case you need it back.', { days: qDays }) }); qaFit(); stagger([...listEl.children], 60, 50); }
   listEl.addEventListener('click', async e => {
     const qs = e.target.closest('.qs'); if (!qs) return; const s = sessions.find(x => x.id === qs.dataset.s);
     const a = e.target.closest('[data-a]');
@@ -1138,15 +1151,20 @@ async function loadRealHistory() {
 /* ================= History ================= */
 function renderHistory(el) {
   const COL = { uninstall: 'var(--accent)', restore: 'var(--ok)', watch: 'var(--accent2)', empty: 'var(--warn)' };
+  /* the entries sort by their header (SH.sortable); the usual order is the newest first */
+  let node = new Map();
+  const srtH = SH.sortable({ title: { get: h => h.title }, date: { get: h => h.date, type: 'date' } }, { key: 'remover.history',
+    onChange: () => { const hv = $('.hv', el); if (hv) flip(hv, () => srtH.sort(history).forEach(h => { const n = node.get(h); if (n) hv.appendChild(n); })); } });
   function draw() {
     const cnt = t => history.filter(h => h.type === t).length;
     el.innerHTML = `<div class="hv-grid"><div class="pan hv-main" data-asm><h4>${T('What Program Remover has done')} <em><button class="btn sm ghost" id="hvClear">${T('Clear history')}</button></em></h4>
-      ${history.length ? `<div class="hv-scroll"><div class="hv">${history.map(h => `<div class="he" style="--c:${COL[h.type]}"><div><b>${esc(h.title)}</b><span>${esc(h.sub)}</span></div><span class="d">${fmtDate(h.date)}</span></div>`).join('')}</div></div>` : SH.emptyState({ art: 'first', title: T('No activity'), text: T('Every uninstall, restore and watched install will appear here.') })}</div>
+      ${history.length ? `<div class="tbl-head hv-th">${srtH.th('title', T('Event'))}${srtH.th('date', T('Date'), 'r')}</div><div class="hv-scroll"><div class="hv">${srtH.sort(history).map(h => `<div class="he" style="--c:${COL[h.type]}"><div><b>${esc(h.title)}</b><span>${esc(h.sub)}</span></div><span class="d">${fmtDate(h.date)}</span></div>`).join('')}</div></div>` : SH.emptyState({ art: 'first', title: T('No activity'), text: T('Every uninstall, restore and watched install will appear here.') })}</div>
       <div class="pan hv-side" data-asm><h4>${T('At a glance')}</h4><div class="hv-stats">
         <div><b>${cnt('uninstall')}</b><span>${T('programs uninstalled')}</span></div><div><b>${cnt('restore')}</b><span>${T('restores')}</span></div>
         <div><b>${cnt('watch')}</b><span>${T('watched installs')}</span></div><div><b>${sessions.flatMap(x => x.items).length}</b><span>${T('leftovers in quarantine')}</span></div></div>
         <div class="hv-legend"><span><i style="background:var(--accent)"></i>${T('uninstall')}</span><span><i style="background:var(--ok)"></i>${T('restore')}</span><span><i style="background:var(--accent2)"></i>${T('watched install')}</span><span><i style="background:var(--warn)"></i>${T('quarantine emptied')}</span></div></div></div>`;
-    stagger($$('.he', el), 60, 40);
+    const hes = $$('.he', el); node = new Map(srtH.sort(history).map((h, i) => [h, hes[i]]));
+    stagger(hes, 60, 40);
     $('#hvClear', el).addEventListener('click', () => {
       SH.sound('delete'); const old = history.splice(0); draw(); let undone = false;
       const t = REAL() ? setTimeout(() => { if (!undone) SH.engine('remover', 'clear_history'); }, 4200) : 0;

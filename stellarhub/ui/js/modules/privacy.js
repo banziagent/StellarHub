@@ -556,6 +556,16 @@ async function runPlan() {
 const CAP_IC = { webcam: 'camera', microphone: 'mic', location: 'pvpin', contacts: 'user', appointments: 'calendar', documentsLibrary: 'folder', picturesLibrary: 'folder', videosLibrary: 'folder', musicLibrary: 'folder', broadFileSystemAccess: 'folder', graphicsCaptureProgrammatic: 'display', graphicsCaptureWithoutBorder: 'display', userNotificationListener: 'bell', radios: 'wifi', bluetooth: 'wifi', bluetoothSync: 'wifi', userAccountInformation: 'user', email: 'file', chat: 'file', systemAIModels: 'sparkle', gazeInput: 'eye', phoneCall: 'mic', phoneCallHistory: 'clock', userDataTasks: 'list', appDiagnostics: 'gear' };
 const VAL = { Allow: ['ok', t('Allowed')], Deny: ['', t('Denied')], Prompt: ['warn', t('Asks')] };
 let selCap = 'webcam', permEl = null, showAllCaps = false;
+/* the apps of a capability sort by a column (SH.sortable, 'privacy.permissions'); the usual order is the engine's.
+   Values: last use and duration in seconds (in use now is the most recent), access ranked by how open it is. */
+const permLen = a => a.active ? NOW() - (a.start || NOW()) : a.start && a.stop ? a.stop - a.start : null;
+const permVal = (c, a) => a.kind === 'np' ? (c.desktop || 'Allow') : a.value;
+const ACCESS_RANK = { Allow: 3, Prompt: 2, Deny: 1 };
+let permSort = null;
+const mkPermSort = () => SH.sortable({ app: { get: a => a.name }, last: { get: a => a.active ? NOW() + 1 : a.start, type: 'num' },
+  len: { get: a => a.start ? permLen(a) : null, type: 'num' }, access: { get: a => ACCESS_RANK[permVal(permCap() || {}, a)], type: 'num' } },
+{ key: 'privacy.permissions', onChange: () => paintCapDetail(false, true) });
+const permCap = () => has('permissions') ? D.permissions.caps.find(x => x.id === selCap) : null;
 function capSub(c) {
   const used = c.apps.filter(a => a.start).sort((a, b) => b.start - a.start);
   const n = c.apps.length;
@@ -564,7 +574,7 @@ function capSub(c) {
   return used.length ? t('{apps} · last used {when}', { apps, when: ago(used[0].start) }) : t('{apps} · never used', { apps });
 }
 function renderPermissions(el) {
-  permEl = el; el.classList.add('fill');
+  permEl = el; el.classList.add('fill'); permSort = mkPermSort();
   el.innerHTML = `<div class="pv-pm"><div class="pan pv-pml" data-asm><h4 class="pan-h">${t('What apps can use')}</h4><div class="pv-caps" id="pvCaps"></div></div>
     <div class="pan pv-pmr" data-asm id="pvCapD"></div></div>`;
   el.addEventListener('click', e => {
@@ -587,7 +597,7 @@ function paintPerm(first) {
   if (!caps.some(c => c.id === selCap)) selCap = caps[0] && caps[0].id;
   paintCapDetail();
 }
-function paintCapDetail(animate) {
+function paintCapDetail(animate, reorder) {
   const el = permEl && $('#pvCapD', permEl); if (!el) return;
   if (!has('permissions')) { if (!el.dataset.sk) { el.dataset.sk = 1; el.innerHTML = `<div class="pv-ch"><span class="pv-big sk"></span><div style="flex:1"><div class="sk" style="height:16px;width:30%"></div><div class="sk" style="height:10px;width:50%;margin-top:10px"></div></div></div>${skelRows(5)}`; } return; }
   delete el.dataset.sk;
@@ -599,7 +609,7 @@ function paintCapDetail(animate) {
       <button class="btn sec" data-uri="${esc(c.page)}">${ic('external')}${t('Manage in Windows Settings')}</button></div>`;
   const banner = act.length ? `<div class="pv-now">${ic(CAP_IC[c.id] || 'eye')}<i class="pv-pulse"></i><div><b>${esc(t('In use now by {app}', { app: act.map(a => a.name).join(', ') }))}</b><span>${esc(act[0].start ? t('In use for {time}', { time: dur(NOW() - act[0].start) }) : '')}</span></div></div>` : '';
   const row = a => {
-    const v = VAL[a.kind === 'np' ? (c.desktop || 'Allow') : a.value]; const len = a.active ? NOW() - (a.start || NOW()) : a.start && a.stop ? a.stop - a.start : null;
+    const v = VAL[permVal(c, a)]; const len = permLen(a);
     const sub = a.kind === 'np' ? (a.gone ? t('Desktop app, no longer installed') : (a.pub ? esc(a.pub) + ' · ' : '') + t('Desktop app')) : (a.pub ? esc(a.pub) + ' · ' : '') + t('Store app');
     return `<div class="pv-ar${a.active ? ' live' : ''}${a.gone ? ' gone' : ''}">${avatar(a.name, a.icon)}<div class="pv-at"><b>${esc(a.name)}</b><span title="${esc(a.path || '')}">${sub}</span></div>
       <span class="pv-aw">${a.active ? `<span class="pv-inuse"><i class="pv-pulse"></i>${t('In use now')}</span>` : a.start ? esc(ago(a.start)) : `<span class="faint">${t('Never used')}</span>`}</span>
@@ -607,10 +617,15 @@ function paintCapDetail(animate) {
       <span class="pv-av2">${v ? `<span class="chip ${v[0]}">${v[1]}</span>` : '<span class="faint">—</span>'}</span>
       <span class="pv-ax">${a.path && !a.gone ? `<button class="iconbtn" data-loc="${esc(a.path)}" title="${t('Open file location')}" aria-label="${t('Open file location')}">${ic('folder')}</button>` : ''}</span></div>`;
   };
-  const list = c.apps.length ? `<div class="pv-acols"><span>${t('App')}</span><span>${t('Last used')}</span><span>${t('Duration')}</span><span>${t('Access')}</span><span></span></div><div class="pv-alist">${c.apps.map(row).join('')}</div>`
+  const rows = c.apps.length ? permSort.sort(c.apps).map(row).join('') : '';
+  const list = c.apps.length ? `<div class="pv-acols">${permSort.th('app', t('App'))}${permSort.th('last', t('Last used'))}${permSort.th('len', t('Duration'))}${permSort.th('access', t('Access'))}<span></span></div><div class="pv-alist">${rows}</div>`
     : `<div class="pv-empty">${ic('check')}<div><b>${t('No app has used it')}</b><span>${t('When an app asks for it, it will show up here with the time it used it.')}</span></div></div>`;
   const html = head + banner + list;
-  if (el.dataset.sig === html) return; el.dataset.sig = html;
+  if (el.dataset.sig === html) return;
+  /* a new order only: the rows change, the header (and the focus on it) stays */
+  const al = reorder && $('.pv-alist', el);
+  if (al) { el.dataset.sig = html; al.innerHTML = rows; return; }
+  el.dataset.sig = html;
   paintInto(el, html, animate);
   if (animate) $$('.pv-ar', el).slice(0, 12).forEach((r, i) => anim(r, [{ opacity: 0, transform: 'translate3d(0,8px,0)' }, { opacity: 1, transform: 'none' }], { d: 360, delay: 40 + i * 28, e: EASE.spring }));
   if (REAL) fillNpIcons(c);
@@ -729,11 +744,17 @@ async function quickScan() {
 /* ================= Network ================= */
 let netEl = null, netFilter = 'open', netTimer = 0, openApp = null;
 const SCOPE = { all: ['acc', t('All networks')], lan: ['warn', t('This network')], local: ['', t('This PC only')] };
+/* listening ports sort by a column (SH.sortable, 'privacy.ports'); the usual order is the engine's. Who can connect is
+   ranked by how far it reaches. */
+const SCOPE_RANK = { all: 3, lan: 2, local: 1 };
+let portSort = null;
+const mkPortSort = () => SH.sortable({ app: { get: x => x.name }, port: { get: x => x.port, type: 'num' }, scope: { get: x => SCOPE_RANK[x.scope], type: 'num' } },
+  { key: 'privacy.ports', onChange: () => paintNet() });
 function renderNetwork(el) {
-  netEl = el; el.classList.add('fill');
+  netEl = el; el.classList.add('fill'); portSort = mkPortSort();
   el.innerHTML = `<div class="pv-net"><div class="pan pv-nt" data-asm id="pvNetTop"></div>
     <div class="pv-ng"><div class="pan pv-np" data-asm><div class="pv-th"><h4>${t('Listening ports')}<em id="pvPortN"></em></h4><div class="seg" id="pvNetF"><span class="ind"></span><button data-v="open" class="on">${t('Open to others')}</button><button data-v="all">${t('All')}</button></div></div>
-      <div class="pv-pcols"><span>${t('App')}</span><span>${t('Port')}</span><span>${t('Who can connect')}</span></div><div class="pv-plist" id="pvPorts"></div></div>
+      <div class="pv-pcols">${portSort.th('app', t('App'))}${portSort.th('port', t('Port'))}${portSort.th('scope', t('Who can connect'))}</div><div class="pv-plist" id="pvPorts"></div></div>
       <div class="pan pv-na" data-asm><div class="pv-th"><h4>${t('Connections by app')}<em id="pvAppN"></em></h4></div><div class="pv-alist2" id="pvApps"></div></div>
       <div class="pv-nside"><div class="pan pv-wifi" data-asm id="pvWifi"></div><div class="pan pv-hosts" data-asm id="pvHosts"></div></div></div></div>`;
   requestAnimationFrame(() => SH.placeSeg($('#pvNetF', el), true));
@@ -761,7 +782,7 @@ function paintNet(animate) {
     <div><b class="big">${N.listen.length - exp.length}</b><span>${t('Only reachable from this PC')}</span></div><div><b class="big">${conns}</b><span>${esc(t('Connections from {n} apps', { n: N.apps.length }))}</span></div></div>
     <div class="pv-nref"><span class="pv-livetag"><i></i>${t('Live')}</span><span class="faint">${esc(stamp('network'))}</span><button class="btn ghost sm" id="pvNetRef"${loading('network') ? ' disabled' : ''}>${ic('updater')}${t('Refresh')}</button></div>`;
   if (top.dataset.sig !== topHtml) { top.dataset.sig = topHtml; top.innerHTML = topHtml; }
-  const rows = (netFilter === 'open' ? exp : N.listen);
+  const rows = portSort.sort(netFilter === 'open' ? exp : N.listen);
   $('#pvPortN', netEl).textContent = String(rows.length);
   const portRow = x => { const s = SCOPE[x.scope]; return `<div class="pv-port${x.system ? ' sys' : ''}"><div class="pv-pn">${avatar(x.name, x.icon, 'pv-av sm')}<div class="pv-at"><b>${esc(x.name)}</b><span>${x.svc && x.svc.length ? esc(x.svc.join(', ')) : x.system ? t('Part of Windows') : esc(t('Process {pid}', { pid: x.pid }))}</span></div></div>
     <span class="pv-pp"><b>${x.port}</b><em>${x.proto}</em>${x.known ? `<span class="chip">${esc(x.known)}</span>` : ''}</span><span class="pv-ps2">${x.scope === 'all' && x.system ? `<span class="chip">${s[1]}</span>` : `<span class="chip ${s[0]}">${s[1]}</span>`}</span></div>`; };
@@ -872,11 +893,11 @@ const KIND = { task: ['pvtask', t('Scheduled task')], service: ['pvsvc', t('Serv
 const RISK = { high: ['bad', t('Suspicious')], medium: ['warn', t('Review')], low: ['ok', t('Looks fine')] };
 const KINDS = [['all', t('All')], ['task', t('Tasks')], ['service', t('Services')], ['run', t('Registry')], ['ext', t('Extensions')], ['hook', t('System hooks')]];
 function renderPersistence(el) {
-  psEl = el; el.classList.add('fill');
+  psEl = el; el.classList.add('fill'); psSort = mkPsSort();
   el.innerHTML = `<div class="pv-ps0"><div class="pan pv-pst" data-asm id="pvPsTop"></div>
     <div class="pan pv-psl" data-asm><div class="pv-th"><div class="seg pv-kseg" id="pvPsK"><span class="ind"></span>${KINDS.map(([k, n]) => `<button data-k="${k}"${k === psKind ? ' class="on"' : ''}>${n}<em data-n="${k}"></em></button>`).join('')}</div>
       <label class="field pv-q">${ic('search')}<input id="pvPsQ" placeholder="${t('Search by name or path')}" aria-label="${t('Search by name or path')}"></label></div>
-      <div class="pv-pscols"><span>${t('Name')}</span><span>${t('When it runs')}</span><span>${t('Risk')}</span><span></span></div><div class="pv-pslist" id="pvPsList"></div>
+      <div class="pv-pscols">${psSort.th('name', t('Name'))}${psSort.th('when', t('When it runs'))}${psSort.th('risk', t('Risk'))}<span></span></div><div class="pv-pslist" id="pvPsList"></div>
       <div class="pv-psf faint">${ic('info')}<span>${t('Regular startup apps are in Super Optimizer > Startup. Here you see what runs without showing up there.')}</span><button class="btn ghost sm" data-goopt>${t('Open Startup')}</button></div></div></div>`;
   requestAnimationFrame(() => SH.placeSeg($('#pvPsK', el), true));
   $('#pvPsQ', el).addEventListener('input', e => { psQ = e.target.value.trim().toLowerCase(); paintPs(); });
@@ -895,6 +916,13 @@ function renderPersistence(el) {
   on(a => { if (a.startsWith('persistence')) paintPs(); });
 }
 let psRisk = null;
+/* auto-starts sort by a column (SH.sortable, 'privacy.autostarts'); the usual order is the riskiest first, then kind and
+   name (settlePs). Risk is ranked (suspicious 3, review 2, looks fine 1), so descending puts the riskiest first. */
+const psWhen = e => e.trigger || (e.kind === 'ext' ? (e.on ? t('While the browser is open') : t('Turned off in the browser')) : '');
+const PS_RANK = { high: 3, medium: 2, low: 1 };
+let psSort = null;
+const mkPsSort = () => SH.sortable({ name: { get: e => e.name }, when: { get: psWhen }, risk: { get: e => PS_RANK[e.risk], type: 'num' } },
+  { key: 'privacy.autostarts', onChange: () => paintPs() });
 async function psAct(id, btn) {
   const e = D.persistence.items.find(x => x.id === id); if (!e) return;
   if (psConfirm !== id) { psConfirm = id; paintPs(); return; }
@@ -925,6 +953,7 @@ function paintPs(animate) {
   KINDS.forEach(([k]) => { const em = $(`[data-n="${k}"]`, psEl); if (em) em.textContent = k === 'all' ? items.length : (P.counts && P.counts[k]) || items.filter(e => e.kind === k).length || ''; });
   let rows = items.filter(e => (psKind === 'all' || e.kind === psKind) && (!psRisk || e.risk === psRisk));
   if (psQ) rows = rows.filter(e => [e.name, e.pub, e.cmd, e.where, e.browser].some(v => String(v || '').toLowerCase().includes(psQ)));
+  rows = psSort.sort(rows);
   const SIG = { valid: ['ok', t('Signed')], unsigned: ['warn', t('Not signed')], invalid: ['bad', t('Invalid signature')] };
   const row = e => {
     const k = KIND[e.kind] || ['dots', e.kind], rk = RISK[e.risk], sg = SIG[e.sig];
@@ -936,7 +965,7 @@ function paintPs(animate) {
         : `<button class="btn sm sec" data-dis="${esc(e.id)}">${e.on ? ic('power') + t('Disable') : ic('play') + t('Enable')}</button>`) : ''}`;
     return `<div class="pv-pit ${e.risk}${e.trusted ? ' trusted' : ''}${psOpen === e.id ? ' open' : ''}${e.on ? '' : ' off'}" data-id="${esc(e.id)}"><div class="pv-pr0">
       ${e.icon ? avatar(e.name, e.icon, 'pv-av sm') : `<span class="pv-av sm k">${ic(k[0])}</span>`}<div class="pv-at"><b>${esc(e.name)}${e.on ? '' : ` <span class="chip">${t('Disabled')}</span>`}${e.normal ? ` <span class="chip">${t('In Startup apps')}</span>` : ''}</b><span>${esc(sub)}</span></div>
-      <span class="pv-pw">${esc(e.trigger || (e.kind === 'ext' ? (e.on ? t('While the browser is open') : t('Turned off in the browser')) : ''))}</span>
+      <span class="pv-pw">${esc(psWhen(e))}</span>
       <span class="pv-pk">${e.trusted ? `<span class="chip pv-safe" title="${esc(t('You marked it as safe'))}">${ic('check')}${t('Marked safe')}</span>` : `<span class="chip ${rk[0]}">${rk[1]}</span>`}</span><span class="pv-chev">${ic('chevd')}</span></div>
       <div class="pv-pd"><div><div class="pv-pdi">
         ${e.trusted ? `<p class="pv-tnote">${ic('shield')}<span>${esc(e.trusted.at ? t('You marked it as safe {when}. If its file or its command changes, StellarHub will ask again.', { when: ago(e.trusted.at) }) : t('You marked it as safe. If its file or its command changes, StellarHub will ask again.'))}</span></p>` : ''}

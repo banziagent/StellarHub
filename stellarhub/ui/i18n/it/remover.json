@@ -508,5 +508,6 @@
   "Retry with windows": "Riprova con finestre",
   "The uninstaller has no window to show.": "Il programma di disinstallazione non ha finestre da mostrare.",
   "The uninstaller opens again with its windows. Follow its steps.": "Il programma di disinstallazione si riapre con le sue finestre. Segui i passaggi.",
-  "StellarHub stopped waiting. The uninstaller is still open; nothing else was touched.": "StellarHub ha smesso di attendere. Il programma di disinstallazione è ancora aperto; nient'altro è stato toccato."
+  "StellarHub stopped waiting. The uninstaller is still open; nothing else was touched.": "StellarHub ha smesso di attendere. Il programma di disinstallazione è ancora aperto; nient'altro è stato toccato.",
+  "Event": "Evento"
 }

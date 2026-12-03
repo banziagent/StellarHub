@@ -9,5 +9,8 @@
   "Chinese (Simplified)": "中国語 (簡体字)",
   "Japanese": "日本語",
   "Russian": "ロシア語",
-  "Last analysis: {when}": "前回の分析: {when}"
+  "Last analysis: {when}": "前回の分析: {when}",
+  "Sort ascending": "昇順で並べ替え",
+  "Sort descending": "降順で並べ替え",
+  "Back to the usual order": "通常の順序に戻す"
 }

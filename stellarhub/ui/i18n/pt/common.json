@@ -9,5 +9,8 @@
   "Chinese (Simplified)": "Chinês (simplificado)",
   "Japanese": "Japonês",
   "Russian": "Russo",
-  "Last analysis: {when}": "Última análise: {when}"
+  "Last analysis: {when}": "Última análise: {when}",
+  "Sort ascending": "Ordem crescente",
+  "Sort descending": "Ordem decrescente",
+  "Back to the usual order": "Voltar à ordem habitual"
 }

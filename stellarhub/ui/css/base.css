@@ -332,6 +332,21 @@ body.frameless:not(.win-max) .rz{display:block}
 .row .rt b{display:block;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .row .rt span{display:block;font-size:var(--fs-sm);color:var(--mute);margin-top:1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .tbl-head{display:flex;gap:var(--sp-md);padding:0 12px 8px;font-size:var(--fs-cap);font-weight:500;color:var(--faint);border-bottom:1px solid var(--line);margin-bottom:6px}
+/* a column header that sorts (SH.sortable, 3.1): a quiet button in the header's own type; the sorted one in ink with a
+   small triangle (▲ ascending, ▼ descending), a faint one on hover says a click sorts. The cell keeps its alignment. */
+.sh-th{min-width:0}
+.sh-sort{display:inline-flex;align-items:center;gap:var(--sp-xs);padding:2px 4px;margin:-2px -4px;border-radius:var(--r-xs);font-size:inherit;font-weight:inherit;letter-spacing:inherit;text-transform:inherit;color:inherit;text-align:inherit;transition:color calc(150ms*var(--f))}
+/* (no max-width on the button: a button's percentage max-width counts as zero when an auto column measures it) */
+.sh-sort sh-l{min-width:0}
+.sh-sort:hover,[aria-sort=ascending]>.sh-sort,[aria-sort=descending]>.sh-sort{color:var(--ink)}
+.sh-sort:focus-visible{outline-offset:1px;border-radius:var(--r-xs)}
+.sh-sort-ar{width:8px;height:8px;flex:none;fill:currentColor;opacity:0;transition:opacity calc(150ms*var(--f)),transform calc(220ms*var(--f)) var(--e-snap)}
+.sh-sort:hover .sh-sort-ar{opacity:.4}
+[aria-sort=ascending]>.sh-sort .sh-sort-ar,[aria-sort=descending]>.sh-sort .sh-sort-ar{opacity:1}
+[aria-sort=descending]>.sh-sort .sh-sort-ar{transform:rotate(180deg)}
+/* a right-aligned cell (numbers) puts the triangle before the label, so the label lines up with the values */
+.sh-th.r{text-align:right}
+.sh-th.r>.sh-sort{flex-direction:row-reverse}
 .empty{padding:40px 20px;text-align:center;color:var(--mute);text-wrap:pretty}
 .empty b{display:block;color:var(--ink);font-weight:600;font-size:var(--fs-lg);margin-bottom:6px;text-wrap:balance}
 /* empty state (SH.emptyState): a small orbit scene, one line, one next step */

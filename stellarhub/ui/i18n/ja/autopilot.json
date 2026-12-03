@@ -733,5 +733,8 @@
   "autopilot|Asks you": "確認あり",
   "Skipped: needs administrator mode": "スキップ: 管理者モードが必要です",
   "autopilot|Administrator": "管理者",
-  "skipped: this command runs as you, and StellarHub is running as administrator. Open StellarHub in normal mode to run it, or set it to run as administrator": "スキップ: このコマンドはあなたのユーザーとして実行されますが、StellarHub は管理者として実行中です。実行するには StellarHub を通常モードで開くか、管理者として実行するように設定してください"
+  "skipped: this command runs as you, and StellarHub is running as administrator. Open StellarHub in normal mode to run it, or set it to run as administrator": "スキップ: このコマンドはあなたのユーザーとして実行されますが、StellarHub は管理者として実行中です。実行するには StellarHub を通常モードで開くか、管理者として実行するように設定してください",
+  "Date": "日付",
+  "Routine": "ルーチン",
+  "Status": "状態"
 }

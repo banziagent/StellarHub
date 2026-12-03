@@ -364,5 +364,6 @@
   "The installer will open: follow its steps.": "Откроется установщик: следуйте его указаниям.",
   "{n} updates will be installed, up to three at a time. Open programs may close while they install and Windows may ask for permission on some of them.": "Обновления ({n} шт.) будут устанавливаться не больше трёх одновременно. Открытые программы могут закрыться во время установки, а Windows может запросить разрешение для некоторых из них.",
   "They install silently, up to three at a time. Windows may ask for permission on some.": "Они устанавливаются без запросов, не больше трёх одновременно. Windows может запросить разрешение для некоторых.",
-  "Waiting for another installation to finish…": "Ожидание завершения другой установки…"
+  "Waiting for another installation to finish…": "Ожидание завершения другой установки…",
+  "Failed with error {code}": "Ошибка {code}"
 }

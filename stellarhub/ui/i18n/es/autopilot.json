@@ -733,5 +733,8 @@
   "autopilot|Asks you": "Te pregunta",
   "Skipped: needs administrator mode": "Omitido: necesita el modo administrador",
   "autopilot|Administrator": "Administrador",
-  "skipped: this command runs as you, and StellarHub is running as administrator. Open StellarHub in normal mode to run it, or set it to run as administrator": "omitido: este comando se ejecuta con tu usuario y StellarHub se está ejecutando como administrador. Abre StellarHub en modo normal para ejecutarlo o configúralo para que se ejecute como administrador"
+  "skipped: this command runs as you, and StellarHub is running as administrator. Open StellarHub in normal mode to run it, or set it to run as administrator": "omitido: este comando se ejecuta con tu usuario y StellarHub se está ejecutando como administrador. Abre StellarHub en modo normal para ejecutarlo o configúralo para que se ejecute como administrador",
+  "Date": "Fecha",
+  "Routine": "Rutina",
+  "Status": "Estado"
 }

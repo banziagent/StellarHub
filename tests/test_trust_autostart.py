@@ -360,7 +360,7 @@ class Dialog(unittest.TestCase):
         parts = [js_line(src, "const nameList = "), js_line(src, "const trustList = "), js_line(src, "const normP = "),
                  js_line(src, "const RANK = "), js_line(src, "const trustable = "), js_line(src, "const KIND = "),
                  js_line(src, "const RISK = "), js_line(src, "const KINDS = "), js_line(src, "const fakeSha = "),
-                 js_line(src, "const SCRIPT_RE = "), js_line(src, "const AREA_IC = ")]
+                 js_line(src, "const SCRIPT_RE = "), js_line(src, "const AREA_IC = "), js_line(src, "const psWhen = ")]
         for fn in ("trustMatches", "settlePs", "setTrustList", "putPs", "trustDlg", "markSafe", "untrust", "retrust", "warnAgain", "paintPs",
                    "sampleIdent", "launchMeta", "refreshIdents", "findingRow"):
             parts.append(js_function(src, fn))
@@ -383,6 +383,7 @@ class Dialog(unittest.TestCase):
           SH.emit = noop;
           SH.setSetting = (k, v) => { state.settings[k] = v; };
           let psEl = null, psKind = 'all', psQ = '', psOpen = null, psConfirm = null, psRisk = null;
+          const psSort = { sort: l => l };   /* the list's column sort (SH.sortable): the usual order here */
           const has = a => !!D[a], stamp = () => '', ago = () => '2 h ago', skelRows = () => '', errBox = () => '';
           const avatar = () => '', paintInto = (el, html) => { el.innerHTML = html; };
           SH.engine = async (mod, fn, ...a) => { calls.push([fn, ...a]); return answer(fn, ...a); };

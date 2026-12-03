@@ -315,6 +315,10 @@ html[data-mode=light] #v-benchmark .bm-core i::after{background:linear-gradient(
 #v-benchmark .bm-del{width:30px;padding:0;opacity:0;transition:opacity calc(150ms*var(--f))}
 #v-benchmark .bm-hrow:hover .bm-del,#v-benchmark .bm-del:focus-visible{opacity:1}
 #v-benchmark .bm-del svg{width:var(--ic-m);height:var(--ic-m)}
+/* All runs: a quiet header over the rows (SH.sortable): test and date over the name, result over the value */
+#v-benchmark .bm-hth{flex:none;align-items:center;padding:0 10px 8px calc(10px + 34px + var(--sp-md));margin:0 0 4px}
+#v-benchmark .bm-hth-c{flex:1;min-width:0;display:flex;gap:var(--sp-md)}
+#v-benchmark .bm-hth-d{width:30px;flex:none}
 
 /* narrower windows */
 @media (max-width:1280px){

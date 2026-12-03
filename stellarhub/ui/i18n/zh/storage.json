@@ -215,5 +215,7 @@
   "The scan reads every folder and draws a map of the drive: the bigger the block, the more space it takes. Nothing is changed.": "扫描会读取每个文件夹并绘制驱动器地图：块越大，占用的空间越多。不会更改任何内容。",
   "Read them as administrator": "以管理员身份读取",
   "to read the system folders Windows keeps from normal mode.": "以读取 Windows 不允许普通模式访问的系统文件夹。",
-  "Fast mode unavailable on this drive: reading folder by folder": "此驱动器无法使用快速模式：正在逐个文件夹读取"
+  "Fast mode unavailable on this drive: reading folder by folder": "此驱动器无法使用快速模式：正在逐个文件夹读取",
+  "Copies": "副本数",
+  "To free up": "可释放"
 }

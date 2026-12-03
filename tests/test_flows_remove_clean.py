@@ -56,6 +56,8 @@ STUBS = r"""
   const TYPES = { folder: ['Folders', 'folder'], reg: ['Registry', 'reg'] };
   const ensureReal = () => { ensured++; return Promise.resolve(); };
   Object.assign(SH, { toast: (m, o = {}) => toasts.push([m, o.kind || '']), logActivity: m => acts.push(m), placeSeg: noop,
+    /* the column headers (SH.sortable, core.js): the usual order */
+    sortable: () => ({ th: (c, l) => '<span>' + l + '</span>', sort: a => a, set() { return this; }, next() { return this; }, paint() {}, active: false, state: null }),
     emptyState: o => '<div class="empty">' + o.title + '</div>' });
 """
 
@@ -144,6 +146,7 @@ class OptimizerUndo(Node):
           const load = async () => { calls.push(['load']); };
           const opts = [];
           Object.assign(SH, { toast: (m, o = {}) => { toasts.push(m); opts.push(o); }, requireAdmin: () => true, placeSeg: noop, logActivity: noop, sound: noop,
+            sortable: () => ({ th: (c, l) => '<span>' + l + '</span>', sort: a => a, set() { return this; }, next() { return this; }, paint() {}, active: false, state: null }),
             emptyState: o => '<div class="empty">' + o.title + '</div>' });
           globalThis.requestAnimationFrame = f => f();
           """ + code + r"""

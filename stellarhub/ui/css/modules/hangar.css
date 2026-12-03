@@ -103,6 +103,14 @@
 #v-hangar .hg-src{grid-column:5;height:22px;font-size:var(--fs-cap);padding:0 8px}
 #v-hangar .hg-wrow .check{grid-column:6}
 #v-hangar .hg-wnote{padding:4px 2px 6px;font-size:var(--fs-sm)}
+/* winget's results sort by name, version or source (SH.sortable, 3.1): the version and the source get columns of their own,
+   so the quiet header above lines up with every row */
+#v-hangar .hg-wrow:not(.sk-app),#v-hangar .hg-wth{grid-template-columns:32px minmax(0,1fr) auto 112px 118px 18px}
+#v-hangar .hg-wth{display:grid;gap:var(--sp-md);align-items:center;padding:0 13px 8px 11px;margin:0 0 6px}
+#v-hangar .hg-wth>.sh-th:nth-child(4){grid-column:4}
+#v-hangar .hg-wth>.sh-th:nth-child(5){grid-column:5}
+#v-hangar .hg-wv{overflow:hidden;text-overflow:ellipsis}
+#v-hangar .hg-src{justify-self:start}
 
 /* selection panel */
 #v-hangar .hg-side{display:flex;flex-direction:column;min-height:0;padding:16px 16px 12px}

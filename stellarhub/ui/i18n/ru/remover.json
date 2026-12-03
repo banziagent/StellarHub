@@ -508,5 +508,6 @@
   "Retry with windows": "Повторить с окнами",
   "The uninstaller has no window to show.": "У программы удаления нет окна, которое можно показать.",
   "The uninstaller opens again with its windows. Follow its steps.": "Программа удаления откроется снова, с окнами. Следуйте её шагам.",
-  "StellarHub stopped waiting. The uninstaller is still open; nothing else was touched.": "StellarHub больше не ждёт. Программа удаления всё ещё открыта, больше ничего не изменено."
+  "StellarHub stopped waiting. The uninstaller is still open; nothing else was touched.": "StellarHub больше не ждёт. Программа удаления всё ещё открыта, больше ничего не изменено.",
+  "Event": "Событие"
 }

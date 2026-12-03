@@ -265,5 +265,8 @@
  "benchmark|Both": "两者",
  "Benchmark Testing": "性能测试",
  "This is your only result so far. Run the test again to see how it changes over time.": "目前只有这一条结果。再测一次，就能看到它随时间的变化。",
-  "The result could not be deleted.": "无法删除结果。"
+  "The result could not be deleted.": "无法删除结果。",
+  "benchmark|Test": "测试",
+  "Date": "日期",
+  "Result": "结果"
 }

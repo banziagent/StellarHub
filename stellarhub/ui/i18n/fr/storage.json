@@ -215,5 +215,7 @@
   "The scan reads every folder and draws a map of the drive: the bigger the block, the more space it takes. Nothing is changed.": "L'analyse lit chaque dossier et dessine une carte du lecteur : plus le bloc est grand, plus il occupe d'espace. Rien n'est modifié.",
   "Read them as administrator": "Les lire en tant qu’administrateur",
   "to read the system folders Windows keeps from normal mode.": "pour lire les dossiers système que Windows cache au mode normal.",
-  "Fast mode unavailable on this drive: reading folder by folder": "Mode rapide indisponible sur ce lecteur : lecture dossier par dossier"
+  "Fast mode unavailable on this drive: reading folder by folder": "Mode rapide indisponible sur ce lecteur : lecture dossier par dossier",
+  "Copies": "Copies",
+  "To free up": "À libérer"
 }

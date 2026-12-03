@@ -265,5 +265,8 @@
  "benchmark|Both": "Les deux",
  "Benchmark Testing": "Benchmark Testing",
  "This is your only result so far. Run the test again to see how it changes over time.": "C'est votre seul résultat pour l'instant. Refaites le test pour voir comment il évolue dans le temps.",
-  "The result could not be deleted.": "Impossible de supprimer le résultat."
+  "The result could not be deleted.": "Impossible de supprimer le résultat.",
+  "benchmark|Test": "Test",
+  "Date": "Date",
+  "Result": "Résultat"
 }

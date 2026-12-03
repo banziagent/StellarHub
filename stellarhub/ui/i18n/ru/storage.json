@@ -215,5 +215,7 @@
   "The scan reads every folder and draws a map of the drive: the bigger the block, the more space it takes. Nothing is changed.": "При сканировании читается каждая папка и рисуется карта диска: чем больше блок, тем больше места он занимает. Ничего не изменяется.",
   "Read them as administrator": "Прочитать их от имени администратора",
   "to read the system folders Windows keeps from normal mode.": "чтобы читать системные папки, недоступные в обычном режиме.",
-  "Fast mode unavailable on this drive: reading folder by folder": "Быстрый режим недоступен на этом диске: чтение папка за папкой"
+  "Fast mode unavailable on this drive: reading folder by folder": "Быстрый режим недоступен на этом диске: чтение папка за папкой",
+  "Copies": "Копий",
+  "To free up": "Можно освободить"
 }

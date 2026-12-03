@@ -1125,13 +1125,22 @@ async function runStress() {
 }
 
 /* ============================================================ History */
-const HI = { el: null, metric: 'score' };
+const HI = { el: null, metric: 'score', srt: null };
+/* All runs: a click on a column's header sorts them (SH.sortable); the usual order is newest first. Result sorts by test
+   first (points, Mbps and a stress verdict don't compare), then by the value: a stress test by its verdict, Stable best */
+const STRESS_R = r => r.stress.reason ? 0 : r.stress.errors ? 1 : (r.stress.throttle || []).length ? 2 : 3;
+const hiVal = r => r.kind === 'network' ? r.network && r.network.down : r.kind === 'stress' ? r.stress && STRESS_R(r) : r.score;
+let hiColl = null;
+const hiName = r => (KIND[r.kind] || [r.kind])[0];
 function renderHistory(el, ctx) {
   HI.el = el; el.classList.add('fill');
+  hiColl = hiColl || new Intl.Collator((SH.i18n && SH.i18n.locale) || undefined, { sensitivity: 'base' });
+  const srt = HI.srt = SH.sortable({ kind: { get: hiName }, at: { get: r => r.at, type: 'date' },
+    val: { get: r => nil(hiVal(r)) ? null : [hiName(r), +hiVal(r)], cmp: (a, b) => hiColl.compare(a[0], b[0]) || a[1] - b[1] } }, { key: 'benchmark.history', onChange: () => hiPaint() });
   const M = [['score', t('Score')], ['cpu', t('Processor')], ['gpu', t('Graphics')], ['memory', t('Memory')], ['disk', t('Disk')]];
   el.innerHTML = `<div class="bm-hi2">
     <div class="pan bm-hch" data-asm><div class="bm-hch-h"><h4 class="pan-h">${t('Over time')}</h4><div class="seg" data-m><span class="ind"></span>${M.map(([v, n]) => `<button data-v="${v}"${v === HI.metric ? ' class="on"' : ''}>${n}</button>`).join('')}</div></div><canvas data-hc></canvas><div class="bm-hce faint" hidden data-hce>${t('No results for this yet.')}</div><div class="bm-hone" hidden data-hone></div></div>
-    <div class="pan bm-hls" data-asm><h4>${t('All runs')}<em data-n></em></h4><div class="bm-hlist" data-list>${[0, 1, 2, 3, 4].map(k => `<div class="sk-row"><div class="sk a" style="--dl:${k * .1}s"></div><div class="sk b" style="--w:${[44, 36, 52, 30, 41][k]}%;--dl:${k * .1}s"></div><div class="sk c"></div></div>`).join('')}</div></div>
+    <div class="pan bm-hls" data-asm><h4>${t('All runs')}<em data-n></em></h4><div class="tbl-head bm-hth" data-hth hidden><span class="bm-hth-c">${srt.th('kind', SH.tc('benchmark', 'Test'))}${srt.th('at', t('Date'))}</span>${srt.th('val', t('Result'), 'r')}<span class="bm-hth-d"></span></div><div class="bm-hlist" data-list>${[0, 1, 2, 3, 4].map(k => `<div class="sk-row"><div class="sk a" style="--dl:${k * .1}s"></div><div class="sk b" style="--w:${[44, 36, 52, 30, 41][k]}%;--dl:${k * .1}s"></div><div class="sk c"></div></div>`).join('')}</div></div>
   </div>`;
   const seg = $('[data-m]', el); requestAnimationFrame(() => SH.placeSeg(seg, true));
   const chart = timeChart($('[data-hc]', el), () => { const k = HI.metric; const L = k === 'score' ? (H.runs || []).filter(r => r.kind === 'full' && r.score) : runsOf(k);
@@ -1170,7 +1179,8 @@ function hiPaint() {
   const el = HI.el; if (!el || !H.runs) return; const L = H.runs; const box = $('[data-list]', el);
   $('.bm-hi2', el).classList.toggle('few', L.length <= 6);
   $('[data-n]', el).textContent = L.length ? (L.length === 1 ? t('{n} run', { n: 1 }) : t('{n} runs', { n: L.length })) : '';
-  box.innerHTML = L.length ? L.map(r => { const [n, i] = KIND[r.kind] || [r.kind, 'benchmark'];
+  $('[data-hth]', el).hidden = L.length < 2;
+  box.innerHTML = L.length ? (HI.srt ? HI.srt.sort(L) : L).map(r => { const [n, i] = KIND[r.kind] || [r.kind, 'benchmark'];
     const val = r.kind === 'network' ? `${fmtV(r.network.down)}<small>Mbps</small>` : r.kind === 'stress' ? `<span class="chip ${r.stress.reason || r.stress.errors ? 'bad' : (r.stress.throttle || []).length ? 'warn' : 'ok'}">${r.stress.reason ? t('Stopped') : r.stress.errors ? t('Unstable') : (r.stress.throttle || []).length ? t('Throttled') : t('Stable')}</span>` : fmtN(r.score);
     return `<div class="row bm-hrow"><span class="ri${r.kind === 'full' ? ' acc' : ''}">${ic(i)}</span><span class="rt"><b>${n}</b><span>${esc(fmtDate(r.at))}, ${esc(runSummary(r))}</span></span><span class="bm-hval">${val}</span><button class="btn sm ghost bm-del" data-del="${esc(r.id)}" title="${esc(t('Delete this result'))}" aria-label="${esc(t('Delete this result'))}">${ic('trash')}</button></div>`; }).join('')
     : SH.emptyState({ art: 'first', title: t('No results yet'), text: t('Every test you run is saved here, so you can see how your PC changes over time.'), action: { label: t('Run full benchmark'), go: 'benchmark/overview', pri: true } });

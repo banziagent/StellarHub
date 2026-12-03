@@ -171,7 +171,7 @@ const ENUM = { intensity: ['max', 'normal', 'min'], lightMode: ['auto', 'always'
   colorMode: ['system', 'light', 'dark'] };
 const SHAPE = { activity: 'a', hangarKits: 'a', cleanExclusions: 'a', autopilotRoutines: 'a', autopilotLog: 'a',
   pending: 'o', updIgnored: 'o', updSchedule: 'o', testerKbMissing: 'o', autopilotNotify: 'o', cpsBest: 'n', autopilotSchema: 'n', adminAsked: 'n',
-  profiles: 'o' };
+  profiles: 'o', listSort: 'o' /* 3.1: SH.sortable, each list's column and direction */ };
 const isObj = v => !!v && typeof v === 'object' && !Array.isArray(v);
 function sanitizeSettings(saved) {
   const out = {};
@@ -192,6 +192,7 @@ function sanitizeSettings(saved) {
   }
   return out;
 }
+let settingsRead = false;
 async function loadSettings() {
   let saved = await call('settings_get');
   const inApp = saved !== undefined;
@@ -201,6 +202,7 @@ async function loadSettings() {
   if (saved && typeof saved === 'object' && saved.lightMode === undefined && saved.batterySaver === false) state.settings.lightMode = 'never';
   /* the weekly report (3.0.0) replaces Scheduled Tasks' weekly notification: someone who had turned that one off starts
      with the report off too (nothing is saved: settings.py weekly_report_on reads it the same way, until a choice is made) */
+  settingsRead = true;
   if (isObj(saved) && typeof saved.weeklyReport !== 'boolean' && isObj(saved.autopilotNotify) && saved.autopilotNotify.weekly === false) state.settings.weeklyReport = false;
   /* before 2.0.0 "sounds" was one off-by-default chime for finished tasks, and its false was saved in nearly every
      settings file. The 2.0.0 interface sounds are on by default: settings from before them (no soundVolume yet) start
@@ -947,6 +949,95 @@ addEventListener('click', e => {
   if (b.dataset.esGo) { const [m, tab] = b.dataset.esGo.split('/'); SH.go(m, tab ? { tab } : {}); } else { const t = document.querySelector(b.dataset.esClick); if (t) t.click(); }
 });
 
+/* ---------- sortable lists (3.1): a click on a column's header sorts the list by it ----------
+   One helper for every list with columns. First click ascending (a small ▲ by the header), second descending (▼), third
+   back to the list's usual order. It sorts by the real value (bytes, dates, numbers, a rank), text with the interface
+   language's collation (Intl.Collator, numbers inside names in numeric order), empty values always last whichever the
+   direction, stable (equal values keep the usual order). The choice is remembered per list: the setting listSort,
+   { key: 'col:asc' | 'col:desc' }; a column that no longer exists is ignored.
+     const srt = SH.sortable({ name: { get: p => p.name }, size: { get: p => p.mb, type: 'num' }, date: { get: p => p.date, type: 'date' } },
+                             { key: 'remover.batch', onChange: () => reorder() });
+     head.innerHTML = srt.th('name', T('Program')) + srt.th('size', T('Size'), 'c');   (one header cell each)
+     rows = srt.sort(items);   a sorted copy, or items itself while the list is in its usual order
+   type: 'text' (default), 'num' (a number, a rank, a boolean) or 'date' (a Date, ms, or a date string the engine sent).
+   get() returning null, undefined, '', NaN or an invalid date is "empty". A column can give its own cmp(a, b) on the values.
+   The header cell is role=columnheader with aria-sort and a real <button> inside (keyboard, controller). Clicks are
+   handled here, by key (nothing to wire, a header drawn again keeps working); the headers on screen are updated in place
+   (the focus stays) and then onChange(state) reorders the rows: onChange must not draw the header again. */
+const sorters = new Map();
+let sortColl = null;
+const collator = () => sortColl || (sortColl = (() => { try { return new Intl.Collator(LOCALE, { numeric: true, sensitivity: 'base' }); } catch { return new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' }); } })());
+const sortAria = (cur, col) => !cur || cur.col !== col ? 'none' : cur.dir === 'asc' ? 'ascending' : 'descending';
+/* the tooltip says what the next click does */
+const sortTip = s => s === 'ascending' ? SH.t('Sort descending') : s === 'descending' ? SH.t('Back to the usual order') : SH.t('Sort ascending');
+function sortVal(c, v) {
+  if (v == null || v === '') return null;
+  if (c.type === 'num') { const n = +v; return isFinite(n) ? n : null; }
+  if (c.type === 'date') { const n = v instanceof Date ? v.getTime() : typeof v === 'number' ? v : Date.parse(v); return isFinite(n) ? n : null; }
+  return c.cmp ? v : String(v);
+}
+function sortable(cols, o = {}) {
+  const key = String(o.key || '');
+  const valid = (col, dir) => !!col && Object.prototype.hasOwnProperty.call(cols, col) && (dir === 'asc' || dir === 'desc');
+  const read = () => { const m = state.settings.listSort, v = key && isObj(m) && typeof m[key] === 'string' ? m[key].split(':') : [];
+    return v.length === 2 && valid(v[0], v[1]) ? { col: v[0], dir: v[1] } : null; };
+  /* made before the settings were read (a module's top level): the saved choice is read again once they are */
+  let cur = read(), early = !settingsRead;
+  const sync = () => { if (early && settingsRead) { early = false; cur = read(); } };
+  const me = {
+    key, cols,
+    get state() { sync(); return cur ? { ...cur } : null; },
+    get active() { sync(); return !!cur; },
+    /* set(col, dir): 'asc' | 'desc'; set(null): the usual order. so.quiet: no onChange (the caller redraws itself). */
+    set(col, dir, so = {}) {
+      sync(); early = false;
+      const next = valid(col, dir) ? { col, dir } : null;
+      if ((next && cur && next.col === cur.col && next.dir === cur.dir) || (!next && !cur)) return me;
+      cur = next;
+      if (key) { const m = { ...(isObj(state.settings.listSort) ? state.settings.listSort : {}) }; if (cur) m[key] = `${cur.col}:${cur.dir}`; else delete m[key]; setSetting('listSort', m); }
+      me.paint();
+      if (!so.quiet && o.onChange) { try { o.onChange(me.state); } catch (e) { console.error(e); } }
+      return me;
+    },
+    /* the header's click: ascending, descending, the usual order */
+    next(col) { sync(); return !cur || cur.col !== col ? me.set(col, 'asc') : cur.dir === 'asc' ? me.set(col, 'desc') : me.set(null); },
+    sort(list) {
+      sync();
+      if (!cur || !Array.isArray(list) || list.length < 2) return list;
+      const c = cols[cur.col], dir = cur.dir === 'desc' ? -1 : 1, co = collator();
+      const by = c.cmp || (c.type === 'num' || c.type === 'date' ? (a, b) => a - b : (a, b) => co.compare(a, b));
+      const dec = list.map((it, i) => { let v = null; try { v = sortVal(c, c.get(it)); } catch {} return [v, i, it]; });
+      dec.sort((a, b) => {
+        if (a[0] === null || b[0] === null) return a[0] === null && b[0] === null ? a[1] - b[1] : a[0] === null ? 1 : -1;
+        return by(a[0], b[0]) * dir || a[1] - b[1];
+      });
+      return dec.map(x => x[2]);
+    },
+    /* one header cell; label is HTML (already escaped by the caller), cls: more classes for the cell */
+    th(col, label, cls = '') {
+      sync();
+      const s = sortAria(cur, col);
+      return `<span class="sh-th${cls ? ' ' + esc(cls) : ''}" role="columnheader" aria-sort="${s}"><button type="button" class="sh-sort" data-sort-key="${esc(key)}" data-sort-col="${esc(col)}" title="${esc(sortTip(s))}"><sh-l>${label}</sh-l><svg class="sh-sort-ar" viewBox="0 0 10 10" aria-hidden="true"><path d="M5 2.2 8.8 7.8H1.2Z"/></svg></button></span>`;
+    },
+    /* the headers on screen follow the state (in place: the focus stays where it is) */
+    paint() {
+      if (typeof document.querySelectorAll !== 'function') return;
+      for (const b of document.querySelectorAll('button.sh-sort')) {
+        if (b.dataset.sortKey !== key) continue;
+        const s = sortAria(cur, b.dataset.sortCol), cell = b.parentElement;
+        if (cell && cell.getAttribute('aria-sort') !== s) cell.setAttribute('aria-sort', s);
+        b.title = sortTip(s);
+      }
+    },
+  };
+  if (key) sorters.set(key, me);
+  return me;
+}
+addEventListener('click', e => {
+  const b = e.target.closest && e.target.closest('button.sh-sort[data-sort-key]'); if (!b || b.disabled) return;
+  const s = sorters.get(b.dataset.sortKey); if (s) s.next(b.dataset.sortCol);
+});
+
 /* ---------- charts: one look for every canvas chart (Live Monitor, Benchmark) ----------
    Gridlines: n-1 inner hairlines (--line). Y labels: 11.5 px --faint, sitting on their gridline at the left edge (only when
    the plot is at least 96 px tall). X labels: the same style in the bottom corners. Tooltip: a deep glass box with a
@@ -1242,6 +1333,7 @@ window.SH = Object.assign(window.SH || {}, {
   THEMES, themeName,
   engine, job, activity, logActivity, activityText, fmtUptime, setPending, Spring, springEase, EASE, anim, assemble, tickers, fmt1, fmtInt, fmtPct, PCT_SP, fmtBytes, countUp, rollNumber, fitText, esc,
   ic, icons, emptyState, emptyArt, ago, lastRun, onScreen, autoAnalyze, chartKit, PC, MODS, modById, registry, module, homeVariant, actions,
+  sortable,
   go: () => {}, toast: () => {}, openComponent: () => {}, sfScan, sound,
   /* the window coming in after the start screen, and going away when StellarHub closes, updates or reopens as
      administrator (app.py calls these): a short fade instead of a cut */

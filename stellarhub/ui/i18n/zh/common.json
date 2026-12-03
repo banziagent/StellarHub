@@ -9,5 +9,8 @@
   "Chinese (Simplified)": "简体中文",
   "Japanese": "日语",
   "Russian": "俄语",
-  "Last analysis: {when}": "上次分析：{when}"
+  "Last analysis: {when}": "上次分析：{when}",
+  "Sort ascending": "升序排列",
+  "Sort descending": "降序排列",
+  "Back to the usual order": "恢复默认顺序"
 }

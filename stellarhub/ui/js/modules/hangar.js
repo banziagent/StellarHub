@@ -400,6 +400,9 @@ function toInstall() { const o = opts(); return [...S.sel.values()].filter(a => 
 /* ---------------- Catalog ---------------- */
 function renderCatalog(el) {
   el.classList.add('fill');
+  /* made here, not when the script loads: the saved order is only known once the settings are read */
+  srtWs = SH.sortable({ name: { get: x => x.name }, ver: { get: x => x.version }, src: { get: srcName } }, { key: 'hangar.search', onChange: () => {
+    const wl = $(`#v-${ID} .hg-wbox .hg-wl`); if (wl && S.ws.items && !S.ws.busy) wl.innerHTML = wsRows(); } });
   el.innerHTML = `<div class="hg-cat">
     <div class="pan hg-main" data-asm>
       <div class="hg-tools">
@@ -535,6 +538,15 @@ async function wingetSearch(q, force) {
 function wingetSecHTML() {
   return `<section class="hg-sec hg-ws"><div class="hg-sh"><span class="hg-si">${ic('package')}</span><b>${t('More on winget')}</b><span class="faint hg-wst"></span><span class="sp"></span></div><div class="hg-wbox">${wsBody()}</div></section>`;
 }
+/* the results from winget, in the order of relevance or by the column the user sorted (SH.sortable, 3.1) */
+const srcName = x => x.source === 'msstore' ? 'Microsoft Store' : 'winget';
+let srtWs = null;
+function wsRows() {
+  const items = srtWs ? srtWs.sort(S.ws.items || []) : S.ws.items || [];
+  return items.map(x => { const on = S.sel.has(x.id), inst = S.inst.has(x.id);
+    return `<button class="hg-wrow${on ? ' on' : ''}${inst ? ' is-inst' : ''}" data-w="${esc(x.id)}" aria-pressed="${on}">${icon(x, 'sm')}<span class="hg-wt"><b>${esc(x.name)}</b><span>${esc(x.id)}</span></span>
+      ${inst ? `<i class="hg-ok">${ic('check')}${t('Installed')}</i>` : ''}<span class="hg-wv">${esc(x.version || '')}</span><span class="chip hg-src">${srcName(x)}</span><span class="check${on ? ' on' : ''}">${ic('check')}</span></button>`; }).join('');
+}
 function wsBody() {
   const w = S.ws;
   if (!S.winget) return `<div class="faint hg-wnote">${t("winget isn't available on this PC.")}</div>`;
@@ -542,9 +554,8 @@ function wsBody() {
   if (w.busy) return `<div class="hg-wl">${[0, 1, 2].map(i => `<div class="hg-wrow sk-app"><span class="sk" style="width:32px;height:32px;border-radius:9px;--dl:${i * .08}s"></span><span class="hg-wt"><span class="sk" style="height:11px;width:${36 + i * 9}%;--dl:${i * .08}s"></span><span class="sk" style="height:9px;width:${24 + i * 7}%;margin-top:7px;--dl:${i * .08}s"></span></span></div>`).join('')}</div>`;
   if (w.err) return `<div class="hg-warn">${ic('alert')}<span>${t("Couldn't search winget: {error}", { error: esc(w.err) })}</span><button class="btn sm sec" data-wsgo>${ic('refresh')}${t('Retry')}</button></div>`;
   if (!w.items.length) return `<div class="faint hg-wnote">${t('Nothing on winget matches that either.')}</div>`;
-  return `<div class="hg-wl">${w.items.map(x => { const on = S.sel.has(x.id), inst = S.inst.has(x.id);
-    return `<button class="hg-wrow${on ? ' on' : ''}${inst ? ' is-inst' : ''}" data-w="${esc(x.id)}" aria-pressed="${on}">${icon(x, 'sm')}<span class="hg-wt"><b>${esc(x.name)}</b><span>${esc(x.id)}</span></span>
-      ${inst ? `<i class="hg-ok">${ic('check')}${t('Installed')}</i>` : ''}<span class="hg-wv">${esc(x.version || '')}</span><span class="chip hg-src">${x.source === 'msstore' ? 'Microsoft Store' : 'winget'}</span><span class="check${on ? ' on' : ''}">${ic('check')}</span></button>`; }).join('')}</div>
+  const h = srtWs ? `<div class="tbl-head hg-wth"><span></span>${srtWs.th('name', t('Name'))}<span></span>${srtWs.th('ver', t('Version'))}${srtWs.th('src', t('Source'))}<span></span></div>` : '';
+  return `${h}<div class="hg-wl">${wsRows()}</div>
     ${w.more ? `<div class="faint hg-wnote">${t('{n} more results: type a more specific name.', { n: w.more })}</div>` : ''}`;
 }
 function updWs(animate) {

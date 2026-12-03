@@ -364,5 +364,6 @@
   "The log would open here.": "日志会在这里打开。",
   "Couldn't open the log.": "无法打开日志。",
   "The installer will open: follow its steps.": "安装程序即将打开：请按其步骤操作。",
-  "Waiting for another installation to finish…": "正在等待另一个安装完成…"
+  "Waiting for another installation to finish…": "正在等待另一个安装完成…",
+  "Failed with error {code}": "失败，错误 {code}"
 }
