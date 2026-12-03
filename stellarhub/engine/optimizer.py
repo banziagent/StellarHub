@@ -19,7 +19,7 @@ import xml.etree.ElementTree as ET
 from concurrent.futures import ThreadPoolExecutor
 
 from ..i18n import tr
-from .ps import ps, ps_json, gather, NO_WINDOW
+from .ps import ps, ps_json, gather, console_text, NO_WINDOW
 from .removal import cleaner, registry, startup
 from .removal.registry import RegRef, V32, V64
 from .removal import system as rsys
@@ -229,8 +229,7 @@ _IMPACT_CACHE = {}
 def _packaged_startup():
     """Store apps with a startup task (what Task Manager lists besides Run and the Startup folder)."""
     with ThreadPoolExecutor(max_workers=2) as ex:  # both queries at once
-        f_pk = ex.submit(ps_json, "Get-AppxPackage -PackageTypeFilter Main | Select-Object Name, PackageFamilyName, PackageFullName, "
-                         "InstallLocation, @{n='Pub';e={$_.PublisherDisplayName}}", timeout=60, as_list=True)
+        f_pk = ex.submit(_main_packages)
         f_sa = ex.submit(_start_apps)
         pk, start_apps = f_pk.result(), f_sa.result()
     names = {}
@@ -280,6 +279,17 @@ def _packaged_startup():
     with ThreadPoolExecutor(max_workers=8) as ex:
         list(ex.map(one, pk))
     return out
+
+
+def _main_packages():
+    """The user's Store apps as Get-AppxPackage -PackageTypeFilter Main lists them: read in this process (appx.py,
+    ~0.1 s), the cmdlet (1-6 s) when that can't be done."""
+    try:
+        from . import appx
+        return appx.main_packages()
+    except Exception:  # noqa: BLE001
+        return ps_json("Get-AppxPackage -PackageTypeFilter Main | Select-Object Name, PackageFamilyName, PackageFullName, "
+                       "InstallLocation, @{n='Pub';e={$_.PublisherDisplayName}}", timeout=60, as_list=True)
 
 
 _SA = {"t": 0, "d": [], "lock": threading.Lock()}
@@ -1207,13 +1217,23 @@ def registry_undo_job(job, bid):
 
 # =============================================================== repair
 def _oem_codec():
-    """The console code page (what chkdsk and DISM write when their output is redirected)."""
+    """The OEM code page (ipconfig and vssadmin write it when their output is piped)."""
     try:
         cp = ctypes.windll.kernel32.GetOEMCP()
         codecs.lookup(f"cp{cp}")
         return f"cp{cp}"
     except Exception:
         return "cp850"
+
+
+def _ansi_codec():
+    """The ANSI code page: chkdsk writes it when its output is piped (issue #43: cp1251 in Russian, read as cp866)."""
+    try:
+        cp = ctypes.windll.kernel32.GetACP()
+        codecs.lookup(f"cp{cp}")
+        return f"cp{cp}"
+    except Exception:
+        return None
 
 
 _PCT = re.compile(r"(\d{1,3}(?:[.,]\d+)?)\s*%")
@@ -1241,18 +1261,22 @@ def is_bar(text):
 class ConsoleStream:
     """Turns the raw bytes of a console program into lines, as they arrive.
 
-    - Encoding: SFC writes UTF-16 when its output is redirected (with or without a BOM); chkdsk and DISM use the
-      console code page. It's decided from the first bytes and decoded incrementally (a character split between
-      two reads is fine).
+    - Encoding: SFC writes UTF-16 when its output is redirected (with or without a BOM): decided from the first bytes
+      and decoded incrementally (a character split between two reads is fine). Anything else is cut into lines as
+      bytes and each line is read in the code page that makes real text of it (ps.console_text): piped, chkdsk writes
+      the ANSI code page and others the OEM one or UTF-8; one fixed choice garbled Russian (issue #43).
     - "\\r" without "\\n" rewrites the same line (SFC's "Verification 41% complete.", DISM's bar, chkdsk's
       "Progress: … Total: 12%"): those come out as ("live", text); finished lines as ("line", text).
     """
 
-    def __init__(self, oem="cp850"):
+    def __init__(self, oem="cp850", ansi=None):
         self.oem = oem
-        self.dec = None
+        self.codecs = [oem] + ([ansi] if ansi and ansi != oem else [])
+        self.dec = None      # the UTF-16 decoder
+        self.bytes = False   # True once the output is known not to be UTF-16
         self.head = b""
         self.cur = ""
+        self.buf = bytearray()
         self.cr = False  # the last character seen was a lone \r (it may be the first half of \r\n)
         self.encoding = None
 
@@ -1262,36 +1286,75 @@ class ConsoleStream:
         # console code pages never contain NUL bytes; UTF-16 text has them (ASCII, \r\n, many CJK characters)
         return "utf-16-le" if b"\x00" in data[:64] else self.oem
 
+    def _start(self, data):
+        self.encoding = self._pick(data)
+        if self.encoding.startswith("utf-16"):
+            self.dec = codecs.getincrementaldecoder(self.encoding)(errors="replace")
+        else:
+            self.bytes = True
+
     def feed(self, chunk):
-        if self.dec is None:
+        if self.dec is None and not self.bytes:
             self.head += chunk
             if len(self.head) < 16 and not self.head.startswith(b"\xff\xfe"):
                 return []
-            self.encoding = self._pick(self.head)
-            self.dec = codecs.getincrementaldecoder(self.encoding)(errors="replace")
+            self._start(self.head)
             chunk, self.head = self.head, b""
+        if self.bytes:
+            return self._raw(chunk)
         return self._text(self.dec.decode(chunk))
 
     def close(self):
         ev = []
-        if self.dec is None and self.head:
-            self.encoding = self._pick(self.head)
-            self.dec = codecs.getincrementaldecoder(self.encoding)(errors="replace")
-            ev += self._text(self.dec.decode(self.head))
+        if self.dec is None and not self.bytes and self.head:
+            self._start(self.head)
+            ev += self._raw(self.head) if self.bytes else self._text(self.dec.decode(self.head))
         elif self.dec is not None:
             ev += self._text(self.dec.decode(b"", final=True))
         if self.cr:
             self.cr = False
-            ev.append(("live", self.cur.strip()))
-            self.cur = ""
-        if self.cur.strip():
-            ev.append(("line", self.cur.strip()))
-        self.cur = ""
+            ev.append(("live", self._line()))
+        rest = self._line()
+        if rest:
+            ev.append(("line", rest))
         return [e for e in ev if e[1]]
 
     def peek(self):
         """The line being written right now (no \\r or \\n yet), e.g. a % that hasn't been rewritten yet."""
-        return self.cur.strip()
+        return self._decode(bytes(self.buf)).strip() if self.bytes else self.cur.strip()
+
+    def _decode(self, raw):
+        text, used = console_text(raw, self.codecs, prefer=self.encoding)
+        if any(b >= 0x80 for b in raw):
+            self.encoding = used
+        return text
+
+    def _line(self):
+        """The current line, finished: its text, and a fresh line starts."""
+        if self.bytes:
+            text, self.buf = self._decode(bytes(self.buf)), bytearray()
+        else:
+            text, self.cur = self.cur, ""
+        return text.strip()
+
+    def _raw(self, data):
+        """Byte mode: \\r and \\n are single bytes in every code page (never the second byte of a Chinese, Japanese
+        or Korean character), so lines are cut before they are decoded."""
+        ev = []
+        for b in data:
+            if self.cr:
+                self.cr = False
+                if b == 10:  # \r\n: an ordinary end of line
+                    ev.append(("line", self._line()))
+                    continue
+                ev.append(("live", self._line()))  # lone \r: the line will be rewritten
+            if b == 13:
+                self.cr = True
+            elif b == 10:
+                ev.append(("line", self._line()))
+            elif b:
+                self.buf.append(b)
+        return [e for e in ev if e[1]]
 
     def _text(self, s):
         ev = []
@@ -1299,16 +1362,13 @@ class ConsoleStream:
             if self.cr:
                 self.cr = False
                 if ch == "\n":  # \r\n: an ordinary end of line
-                    ev.append(("line", self.cur.strip()))
-                    self.cur = ""
+                    ev.append(("line", self._line()))
                     continue
-                ev.append(("live", self.cur.strip()))  # lone \r: the line will be rewritten
-                self.cur = ""
+                ev.append(("live", self._line()))  # lone \r: the line will be rewritten
             if ch == "\r":
                 self.cr = True
             elif ch == "\n":
-                ev.append(("line", self.cur.strip()))
-                self.cur = ""
+                ev.append(("line", self._line()))
             else:
                 self.cur += ch
         return [e for e in ev if e[1]]
@@ -1341,7 +1401,7 @@ def _stream(job, cmd, weight=(0.0, 1.0), tool=None):
     job.log("> " + (cmd if isinstance(cmd, str) else " ".join(cmd)))
     p = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
                          creationflags=NO_WINDOW, shell=isinstance(cmd, str))
-    cs = ConsoleStream(_oem_codec())
+    cs = ConsoleStream(_oem_codec(), _ansi_codec())
     lo, hi = weight
     t0 = time.monotonic()
     st = {"out": t0, "live": "", "last": "", "pct": None, "done": False}

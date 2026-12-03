@@ -1,4 +1,6 @@
 """Run PowerShell and console programs without opening windows, in UTF-8, with live output when needed."""
+import codecs
+import ctypes
 import json
 import os
 import queue
@@ -192,6 +194,74 @@ def run(cmd, on_line=None, timeout=None, cwd=None, encoding=None, job=None, rais
     return p.returncode, "".join(out)
 
 
+def console_codecs():
+    """The two code pages a console program may write in when its output is piped: the OEM one (ipconfig, vssadmin)
+    and the ANSI one (chkdsk, pnputil), e.g. cp866 and cp1251 in Russian, cp850 and cp1252 in Western Europe. One
+    entry where both are the same (Chinese, Japanese, Korean)."""
+    out = []
+    try:
+        k = ctypes.windll.kernel32
+        for cp in (k.GetOEMCP(), k.GetACP()):
+            name = f"cp{cp}"
+            codecs.lookup(name)
+            if name not in out:
+                out.append(name)
+    except Exception:
+        pass
+    return out or ["cp850"]
+
+
+_BOX = range(0x2500, 0x2600)  # box drawing, blocks, geometric shapes: what text in the wrong code page turns into
+_TEXT_MARKS = "«»°№–—‘’“”…"
+
+
+def oddness(text):
+    """How unlike real text `text` looks: replacement and control characters, box drawing, symbols stuck to letters,
+    a capital right after a small letter ("ЁрёяЁхфхыхэш", "vÚrification"). Only the non-ASCII characters count, so two
+    readings of the same bytes compare on what they actually differ in."""
+    bad, prev = 0, ""
+    for ch in text:
+        o = ord(ch)
+        if o >= 0x80:
+            if ch == "�" or o < 0xA0:
+                bad += 3
+            elif o in _BOX:
+                bad += 2
+            elif not (ch.isalpha() or ch.isspace()) and ch not in _TEXT_MARKS:
+                bad += 2 if prev.isalpha() else 1
+            if ch.isalpha() and ch.isupper() and prev.isalpha() and prev.islower():
+                bad += 2
+        prev = ch
+    return bad
+
+
+def console_text(raw, codecs_=None, prefer=None):
+    """(text, codec) of a console program's bytes (not UTF-16): UTF-8 when they are valid UTF-8 with something beyond
+    ASCII (netsh), else whichever of the OEM and ANSI code pages reads as real text; `prefer` (the code page the same
+    program used before) wins a tie. Issue #43: chkdsk's Russian output was read as OEM (cp866) and came out as
+    "┬ёхую хфшэшў ЁрёяЁхфхыхэш": piped, it writes the ANSI code page (cp1251)."""
+    cands = list(codecs_ or console_codecs())
+    if not any(b >= 0x80 for b in raw):
+        return raw.decode("ascii", "replace"), prefer or cands[0]
+    try:
+        return raw.decode("utf-8"), "utf-8"
+    except UnicodeDecodeError:
+        pass
+    if prefer in cands:
+        cands.remove(prefer)
+        cands.insert(0, prefer)
+    best = None
+    for c in cands:
+        try:
+            s = raw.decode(c, "replace")
+        except LookupError:
+            continue
+        score = oddness(s)
+        if best is None or score < best[0]:
+            best = (score, s, c)
+    return (best[1], best[2]) if best else (raw.decode("latin-1"), "latin-1")
+
+
 def _decode(raw, enc, wide=None):
     """Text of a console program's output (a whole output, or one line of it with `wide`, a dict run() keeps per
     program). sfc/dism/chkdsk write UTF-16 or the OEM code page depending on the version."""
@@ -205,9 +275,14 @@ def _decode(raw, enc, wide=None):
         if len(raw) % 2:
             raw += b"\x00"
         return raw.decode("utf-16-le", "replace").replace("\x00", "")
+    if enc == "oem":
+        # "the console's code page" is not one: pnputil and chkdsk write the ANSI one, vssadmin the OEM one, netsh
+        # UTF-8. Each line is read in whichever makes real text (a fixed one garbled Russian and accented letters)
+        text, used = console_text(raw, prefer=(wide or {}).get("cp"))
+        if wide is not None:
+            wide["cp"] = used
+        return text
     try:
         return raw.decode(enc)
     except UnicodeDecodeError:
-        # the console code page of THIS Windows (850 in Western Europe, 437 in the US, 866 in Russian, 852 in Central
-        # Europe...): a fixed cp850 garbled every accented letter on the others
-        return raw.decode("oem", "replace")
+        return console_text(raw)[0]
