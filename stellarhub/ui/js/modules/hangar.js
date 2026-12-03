@@ -520,20 +520,31 @@ async function wingetSearch(q, force) {
   if (q.length < 2) return;
   if (!force && S.ws.q === q && (S.ws.items || S.ws.busy)) return;
   if (S.ws.job) S.ws.job.cancel();
-  S.ws = { q, items: null, busy: true, err: null, job: null, more: 0 }; updWs();
-  const p = REAL ? SH.job(ID, 'search', [q]) : wait(800).then(() => ({ q, items: MOCK_SEARCH.filter(x => fold(`${x.name} ${x.id}`).includes(fold(q))) }));
+  S.ws = { q, items: null, busy: true, err: null, job: null, more: 0, part: false }; updWs();
+  /* the winget source's rows come first (job data 'partial', ~0.3 s) and show while the Microsoft Store answers;
+     the answer is the whole list, in which those rows keep their order and the Store's slot in (hangar.py search) */
+  const show = (r, part) => {
+    if (S.ws.q !== q) return;
+    const ql = fold(q);
+    const rank = x => { const n = fold(x.name); return n === ql ? 0 : n.startsWith(ql) ? 1 : n.includes(ql) ? 2 : fold(x.id).includes(ql) ? 3 : 4; };
+    const items = ((r && r.items) || []).filter(x => !BY[x.id] && ID_RE.test(x.id)).map(x => ({ ...x, pub: x.source === 'msstore' ? 'Microsoft Store' : 'winget' }))
+      .map((x, i) => [x, i]).sort((a, b) => rank(a[0]) - rank(b[0]) || a[1] - b[1]).map(([x]) => x);
+    items.forEach(x => { if (x.installed) S.inst.add(x.id); });
+    const shown = S.ws.items ? new Set(S.ws.items.map(x => x.id)) : null;
+    S.ws.items = items; S.ws.busy = false; S.ws.part = part; S.ws.more = (r && r.more) || 0; updWs(true, shown);
+    loadIcons(items);
+  };
+  const onProgress = m => { const pr = m && m.data && m.data.partial; if (pr && S.ws.q === q && S.ws.busy && !S.ws.items) show(pr, true); };
+  const p = REAL ? SH.job(ID, 'search', [q], { onProgress }) : (() => {
+    const all = MOCK_SEARCH.filter(x => fold(`${x.name} ${x.id}`).includes(fold(q)));
+    const pr = wait(250).then(() => { const w = all.filter(x => x.source !== 'msstore'); if (w.length) onProgress({ data: { partial: { q, items: w } } }); });
+    return pr.then(() => wait(550)).then(() => ({ q, items: all }));
+  })();
   S.ws.job = p.cancel ? p : null;
   /* a slow winget search is followed from anywhere once it runs for a moment; a newer one cancels it silently */
   SH.activity.follow(ID, p, { key: 'search:' + q, label: t('Searching winget…'), summary: r => { const n = ((r && r.items) || []).length; return n === 1 ? t('1 result') : t('{n} results', { n }); } }).catch(() => {});
-  let r; try { r = await p; } catch (e) { if (S.ws.q !== q) return; if (e.cancelled) return; S.ws.busy = false; S.ws.err = e.message; updWs(); return; }
-  if (S.ws.q !== q) return;
-  const ql = fold(q);
-  const rank = x => { const n = fold(x.name); return n === ql ? 0 : n.startsWith(ql) ? 1 : n.includes(ql) ? 2 : fold(x.id).includes(ql) ? 3 : 4; };
-  const items = ((r && r.items) || []).filter(x => !BY[x.id] && ID_RE.test(x.id)).map(x => ({ ...x, pub: x.source === 'msstore' ? 'Microsoft Store' : 'winget' }))
-    .map((x, i) => [x, i]).sort((a, b) => rank(a[0]) - rank(b[0]) || a[1] - b[1]).map(([x]) => x);
-  items.forEach(x => { if (x.installed) S.inst.add(x.id); });
-  S.ws.items = items; S.ws.busy = false; S.ws.more = (r && r.more) || 0; updWs(true);
-  loadIcons(items);
+  let r; try { r = await p; } catch (e) { if (S.ws.q !== q) return; if (e.cancelled) return; S.ws.busy = S.ws.part = false; if (!S.ws.items) S.ws.err = e.message; updWs(); return; }
+  show(r, false);
 }
 function wingetSecHTML() {
   return `<section class="hg-sec hg-ws"><div class="hg-sh"><span class="hg-si">${ic('package')}</span><b>${t('More on winget')}</b><span class="faint hg-wst"></span><span class="sp"></span></div><div class="hg-wbox">${wsBody()}</div></section>`;
@@ -558,11 +569,15 @@ function wsBody() {
   return `${h}<div class="hg-wl">${wsRows()}</div>
     ${w.more ? `<div class="faint hg-wnote">${t('{n} more results: type a more specific name.', { n: w.more })}</div>` : ''}`;
 }
-function updWs(animate) {
+/* shown: the ids already on screen (the winget source's rows before the Store's arrive): only the new rows animate,
+   and the row that had the focus (keyboard, controller) keeps it */
+function updWs(animate, shown) {
   const box = $(`#v-${ID} .hg-wbox`); if (!box) return;
+  const fid = box.contains(document.activeElement) && document.activeElement.dataset ? document.activeElement.dataset.w : null;
   box.innerHTML = wsBody();
-  const st = $(`#v-${ID} .hg-wst`); if (st) st.innerHTML = S.ws.busy ? `<span class="hg-spin"></span>${t('Searching winget…')}` : S.ws.items && S.ws.q === S.q ? (S.ws.items.length === 1 ? t('1 result') : t('{n} results', { n: S.ws.items.length })) : '';
-  if (animate) $$('.hg-wrow', box).slice(0, 16).forEach((r, i) => anim(r, [{ opacity: 0, transform: 'translate3d(0,8px,0)' }, { opacity: 1, transform: 'none' }], { d: 360, delay: i * 26, e: EASE.spring }));
+  if (fid) { const f = [...box.querySelectorAll('.hg-wrow[data-w]')].find(x => x.dataset.w === fid); if (f) f.focus({ preventScroll: true }); }
+  const st = $(`#v-${ID} .hg-wst`); if (st) st.innerHTML = S.ws.busy || S.ws.part ? `<span class="hg-spin"></span>${t('Searching winget…')}` : S.ws.items && S.ws.q === S.q ? (S.ws.items.length === 1 ? t('1 result') : t('{n} results', { n: S.ws.items.length })) : '';
+  if (animate) $$('.hg-wrow', box).filter(r => !shown || !shown.has(r.dataset.w)).slice(0, 16).forEach((r, i) => anim(r, [{ opacity: 0, transform: 'translate3d(0,8px,0)' }, { opacity: 1, transform: 'none' }], { d: 360, delay: i * 26, e: EASE.spring }));
 }
 
 /* ---------------- selection panel ---------------- */

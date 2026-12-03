@@ -167,19 +167,7 @@ def search_rows(text):
     return out
 
 
-def search(job, query, limit=40):
-    q = re.sub(r"\s+", " ", str(query or "")).strip()[:60]
-    if len(q) < 2:
-        return {"q": q, "items": []}
-    if not U._exe("winget"):
-        return {"q": q, "items": [], "winget": False}
-    job.progress(.05, tr("Searching winget…"))
-    stop = _creep(job, tr("Searching winget…"))
-    try:
-        out = U._winget(["search", "--query", q], timeout=120, job=job) or ""
-    finally:
-        stop.set()
-    job.check()
+def _search_items(q, out, limit):
     inst = set((_read("installed.json", {}) or {}).get("ids") or [])
     seen, items = set(), []
     for r in search_rows(out):
@@ -189,6 +177,50 @@ def search(job, query, limit=40):
         r["installed"] = r["id"].lower() in inst
         items.append(r)
     return {"q": q, "items": items[:limit], "more": max(0, len(items) - limit)}
+
+
+def search(job, query, limit=40):
+    """Two winget searches at once: the winget source alone (local, ~0.3 s) and every source, as before (the
+    Microsoft Store's is a network call: 0.4-1.9 s here). The winget source's rows go to the page as soon as they
+    are in (job data "partial"); the answer is the search of every source, the same list as before. Its Store rows
+    can't be merged by hand: winget orders the joined list by how each row matched, which the Store's table doesn't
+    print (its own order differs), while the winget source's rows keep their order in it (checked on 20 queries),
+    so the rows already shown stay in place and the Store's slot in between. When the search of every source fails
+    or takes too long, the winget source's rows are the answer."""
+    q = re.sub(r"\s+", " ", str(query or "")).strip()[:60]
+    if len(q) < 2:
+        return {"q": q, "items": []}
+    if not U._exe("winget"):
+        return {"q": q, "items": [], "winget": False}
+    job.progress(.05, tr("Searching winget…"))
+    stop = _creep(job, tr("Searching winget…"))
+    pool = ThreadPoolExecutor(2)
+    try:
+        f_all = pool.submit(U._winget, ["search", "--query", q], 120, job)
+        f_win = pool.submit(U._winget, ["search", "--query", q, "--source", "winget"], 120, job)
+        part = None
+        try:
+            w = f_win.result()
+            part = None if w is None else _search_items(q, w, limit)
+        except Exception:  # noqa: BLE001  the search of every source still answers
+            pass
+        job.check()
+        if part and part["items"] and not f_all.done():
+            job.progress(None, tr("Searching winget…"), force=True, partial=part)
+        try:
+            out = f_all.result() or ""
+        except U.ToolError:
+            if not (part and part["items"]):
+                raise
+            out = None
+    finally:
+        stop.set()
+        pool.shutdown(wait=False)
+    job.check()
+    job.data = {k: v for k, v in job.data.items() if k != "partial"}  # the answer carries the list: not twice
+    if out is None:
+        return part
+    return _search_items(q, out, limit)
 
 
 # ---------------------------------------------------------------- icons (fetched once, cached on disk)
