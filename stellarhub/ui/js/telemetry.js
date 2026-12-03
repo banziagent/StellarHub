@@ -83,23 +83,46 @@ function gpuIsDiscrete(name) {
 }
 /* Which adapter does the page really draw on? Ask the browser (the unmasked WebGL renderer names it) instead of guessing from
    the PC's parts: a laptop with a dedicated card can still render the window on the integrated chip. Software rendering counts
-   as heavy too. If the browser will not say, fall back to Home's "Graphics" component (the dedicated card, else the only one). */
-let renderIgpu;
+   as heavy too. If the browser will not say, fall back to Home's "Graphics" component (the dedicated card, else the only one).
+   Asking makes a WebGL context: 0.3-0.8 s of the page's thread while the GPU side starts, and it was asked at 'boot', on the
+   loading screen (most of the time the 3.0.0 start spent after the page had its data). So the start goes by the answer the
+   last probe saved (localStorage RENDER_KEY: '1', '0' or '?' for "would not say"), and the probe runs in an idle moment
+   once the window is up (probeRenderer, scheduled at 'boot'); an answer that differs is applied then. */
+const RENDER_KEY = 'sh.renderIgpu';
+let renderIgpu;   /* this page's probe: undefined until it ran, null when the browser would not say */
+function rendererName() {
+  let name = '';
+  try {
+    const gl = document.createElement('canvas').getContext('webgl', { powerPreference: 'default' });
+    const ext = gl && gl.getExtension('WEBGL_debug_renderer_info');
+    name = ext ? String(gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) || '') : '';
+    if (gl) { const x = gl.getExtension('WEBGL_lose_context'); x && x.loseContext(); }
+  } catch { name = ''; }
+  return name;
+}
+function probeRenderer() {
+  const name = rendererName();
+  let r = null;
+  if (/swiftshader|software|llvmpipe|basic render/i.test(name)) r = true;
+  else if (name) { const d = gpuIsDiscrete(name); r = d === null ? null : !d; }
+  renderIgpu = r;
+  try { localStorage.setItem(RENDER_KEY, r === null ? '?' : r ? '1' : '0'); } catch {}
+  return r;
+}
+function savedRenderer() {
+  let s = null; try { s = localStorage.getItem(RENDER_KEY); } catch {}
+  return s === '1' ? true : s === '0' ? false : null;
+}
 function drawsOnIntegrated() {
-  if (renderIgpu === undefined) {
-    renderIgpu = null;
-    try {
-      const gl = document.createElement('canvas').getContext('webgl', { powerPreference: 'default' });
-      const ext = gl && gl.getExtension('WEBGL_debug_renderer_info');
-      const name = ext ? String(gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) || '') : '';
-      if (/swiftshader|software|llvmpipe|basic render/i.test(name)) renderIgpu = true;
-      else if (name) { const d = gpuIsDiscrete(name); renderIgpu = d === null ? null : !d; }
-      if (gl) { const x = gl.getExtension('WEBGL_lose_context'); x && x.loseContext(); }
-    } catch { renderIgpu = null; }
-  }
-  if (renderIgpu !== null) return renderIgpu;
+  const r = renderIgpu !== undefined ? renderIgpu : savedRenderer();
+  if (r !== null) return r;
   const g = ((SH.PC && SH.PC.components) || []).find(c => c && c.id === 'gpu');
   return !!g && gpuIsDiscrete(g.title) === false;
+}
+const whenIdle = fn => (window.requestIdleCallback ? requestIdleCallback(fn, { timeout: 4000 }) : setTimeout(fn, 200));
+/* after the start (also hidden in the tray, where no frame is drawn): ask the browser once and apply a changed answer */
+function probeLater(ms = 2500) {
+  setTimeout(() => whenIdle(() => { const was = drawsOnIntegrated(); probeRenderer(); if (drawsOnIntegrated() !== was) apply(); }), ms);
 }
 function apply() {
   if (!window.SH || !SH.state) return;
@@ -135,5 +158,5 @@ SH.on && SH.on('setting', d => { if (d.key === 'lightMode' || d.key === 'battery
 SH.on && SH.on('profile', apply);
 /* inside the app: real from the start (even if the first sample takes a moment) */
 SH.apiReady.then(a => { if (a) goReal(); });
-SH.on && SH.on('boot', () => { owner = true; apply(); SH.tele.setRate(+(SH.state.settings.teleRate || 1000)); });
+SH.on && SH.on('boot', () => { owner = true; apply(); SH.tele.setRate(+(SH.state.settings.teleRate || 1000)); probeLater(); });
 })();

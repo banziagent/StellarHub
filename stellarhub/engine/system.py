@@ -737,8 +737,16 @@ def pc_info_fresh():
         return _localize(info)
 
 
-def _refresh_bg():
+# s: the measurement that refreshes the saved facts at each start waits this long. It asks WMI through pythonnet, which
+# holds Python's lock (the GIL) for up to 0.3 s at a time and about 1 s in all on its first run; begun at the first
+# pc_info() of a start (the loading screen's), those stalls fell on the start's own calls and the first telemetry.
+START_REFRESH_DELAY = 20.0
+
+
+def _refresh_bg(delay=0.0):
     try:
+        if delay > 0:
+            time.sleep(delay)
         pc_info_fresh()
     except Exception:
         pass
@@ -746,12 +754,12 @@ def _refresh_bg():
         _refreshing.clear()
 
 
-def _refresh_async():
+def _refresh_async(delay=0.0):
     """One background measurement at a time; never blocks the caller."""
     if _refreshing.is_set():
         return
     _refreshing.set()
-    threading.Thread(target=_refresh_bg, daemon=True).start()
+    threading.Thread(target=_refresh_bg, args=(delay,), daemon=True, name="pcinfo-refresh").start()
 
 
 def pc_info():
@@ -770,7 +778,7 @@ def pc_info():
         if not isinstance(cached, dict) or cached.get("v") != CACHE_VERSION:   # damaged (not an object) or older
             return pc_info_fresh()
         _mem = cached
-        _refresh_async()
+        _refresh_async(START_REFRESH_DELAY)  # the saved facts now; measured again once the start is over
         return _localize(_mem)
     except (OSError, ValueError):
         return pc_info_fresh()
