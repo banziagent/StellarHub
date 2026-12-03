@@ -432,6 +432,16 @@ def memory_info():
 _gpu_info_cache = {}
 
 
+def _main_card_loc():
+    """PCI location of the main dedicated card (telemetry.card_order, the one Home and the sampler show), or None."""
+    try:
+        from .telemetry import ADDR, VRAM, _adapters, card_order, gpu_kind
+        cards = sorted((card_order(n, VRAM.get(k), ADDR.get(k)), i, k) for i, (k, n) in enumerate(_adapters()) if gpu_kind(n) == "discrete")
+        return ADDR.get(cards[0][2]) if cards else None
+    except Exception:
+        return None
+
+
 def gpu_info():
     """Spec sheet of the NVIDIA GPU (if there is one) through NVML (in-process, ~40 ms; nvidia-smi was ~120 ms + a process).
     If the dedicated GPU is powered down (D3) it is NOT woken up just for this: the last sheet read is returned with
@@ -447,6 +457,12 @@ def gpu_info():
     if not nv.init():
         return None
     L, d = nv.lib, nv.dev
+    loc = _main_card_loc()
+    if loc and nv.by_loc:  # the card Home and the GPU tab show (with two NVIDIA cards NVML's first may be the other one)
+        d = nv.by_loc.get((loc[0], loc[1]))
+        if d is None:
+            nv.shutdown()
+            return None
     try:
         ok = lambda rc: rc == 0
         name, drv = ctypes.create_string_buffer(96), ctypes.create_string_buffer(80)

@@ -84,5 +84,6 @@
   "Current capacity": "現在の容量",
   "Adapter": "アダプター",
   "Others": "その他",
-  "BIOS": "BIOS"
+  "BIOS": "BIOS",
+  "Your Ryzen has no built-in graphics, so AMD’s graphics driver can’t report its temperature, and Windows doesn’t either. Reading it needs a kernel driver, which StellarHub doesn’t install because antivirus software flags them. Open HWiNFO (with Shared Memory Support on), Core Temp or LibreHardwareMonitor and StellarHub reads the temperature from it.": "この Ryzen には内蔵グラフィックスがないため、AMD のグラフィックス ドライバーは温度を報告できず、Windows も報告しません。読み取るにはカーネル ドライバーが必要ですが、ウイルス対策ソフトに検出されるため StellarHub はインストールしません。HWiNFO (Shared Memory Support をオン)、Core Temp、または LibreHardwareMonitor を開くと、StellarHub はそこから温度を読み取ります。"
 }

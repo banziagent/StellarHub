@@ -98,8 +98,9 @@ class Adl:
         self.lib = lib
         self.ctx = None
         self.missing = False
-        self.adapters = None   # [(index, name, bus)] one per physical AMD GPU
+        self.adapters = None   # [(index, name, (bus, device, function))] one per physical AMD GPU
         self._versions = {}
+        self._noted = set()    # adapters whose first reading is in the log
         self._lock = threading.RLock()
         self._keep = None      # the allocation callback must outlive the context
 
@@ -122,6 +123,7 @@ class Adl:
                     return False
                 self.ctx = ctx
                 self.adapters = self._list()
+                self._report()
                 return True
             except (OSError, AttributeError, ValueError):
                 self.close()          # a context made before the failure is not left open
@@ -146,37 +148,71 @@ class Adl:
             a.iSize = ctypes.sizeof(AdapterInfo)
         if not self._ok(self.lib.ADL2_Adapter_AdapterInfo_Get(self.ctx, ctypes.cast(arr, ctypes.POINTER(AdapterInfo)), ctypes.sizeof(arr))):
             return []
-        out, seen = [], set()
+        # ADL lists one logical adapter per display output of each GPU (four to six per card): one per place on the
+        # PCI bus (bus, device, function), the AMD ones. A place with an entry marked present keeps that one; the
+        # index of any of them reads the same GPU. Some drivers give the vendor as 1002 instead of 0x1002
+        found = {}
         for a in arr:
-            # ADL lists one entry per display output of each GPU: one per bus, the AMD ones (vendor 0x1002), present
-            if a.iVendorID != 0x1002 or not a.iPresent or a.iBusNumber in seen:
+            ids = (a.strUDID + a.strPNPString).upper()
+            if a.iVendorID not in (0x1002, 1002) and b"VEN_1002" not in ids:
                 continue
-            seen.add(a.iBusNumber)
-            out.append((a.iAdapterIndex, a.strAdapterName.decode("utf-8", "replace").strip(), a.iBusNumber))
-        return out
+            loc = (a.iBusNumber, a.iDeviceNumber, a.iFunctionNumber)
+            if loc not in found or (a.iPresent and not found[loc][3]):
+                found[loc] = (a.iAdapterIndex, a.strAdapterName.decode("utf-8", "replace").strip(), loc, a.iPresent)
+        return [(idx, name, loc) for idx, name, loc, _p in sorted(found.values(), key=lambda x: x[2])]
+
+    def _report(self):
+        """One line in the log per session (no personal data): the AMD GPUs ADL lists and where. Nothing is read here
+        (asking a sleeping card would wake it); what each card gives is logged on its first read (_note)."""
+        print("[adl]", "; ".join(f"{n} @{l[0]}:{l[1]}.{l[2]} index {i}" for i, n, l in self.adapters or []) or "no AMD GPU", flush=True)
+
+    def _note(self, hit, r):
+        if hit[0] in self._noted:
+            return
+        self._noted.add(hit[0])
+        print(f"[adl] {hit[1]}: overdrive {self._versions.get(hit[0])}, read through {(r or {}).get('via')}, "
+              f"temperature {(r or {}).get('temp')}, power {(r or {}).get('power')}", flush=True)
 
     def _version(self, idx):
+        """The card's Overdrive generation (5 to 8), or 0 when ADL doesn't say. "Supported" is not required: drivers
+        report RDNA cards as not supported while their Overdrive is off, and their sensors read fine (issue #10)."""
         if idx not in self._versions:
             sup, en, ver = ctypes.c_int(0), ctypes.c_int(0), ctypes.c_int(0)
             try:
                 ok = self._ok(self.lib.ADL2_Overdrive_Caps(self.ctx, idx, ctypes.pointer(sup), ctypes.pointer(en), ctypes.pointer(ver)))
             except AttributeError:
                 ok = False
-            self._versions[idx] = ver.value if ok and sup.value else 0
+            self._versions[idx] = ver.value if ok and 0 < ver.value < 100 else 0
         return self._versions[idx]
+
+    def _pmlog(self, idx, ver):
+        data = PMLogData()
+        try:
+            ok = self._ok(self.lib.ADL2_New_QueryPMLogData_Get(self.ctx, idx, ctypes.pointer(data)))
+        except AttributeError:
+            return None
+        if not ok:
+            return None
+        r = pick({i: data.sensors[i].value for i in range(256) if data.sensors[i].supported}, ver)
+        r["via"] = "pmlog"
+        return r
 
     def _read_index(self, idx):
         ver = self._version(idx)
-        if ver >= 8:
-            data = PMLogData()
-            if self._ok(self.lib.ADL2_New_QueryPMLogData_Get(self.ctx, idx, ctypes.pointer(data))):
-                return pick({i: data.sensors[i].value for i in range(256) if data.sensors[i].supported}, ver)
-            return None
+        # Overdrive 8 (and any card whose generation isn't known): the PMLog call, which has every sensor at once
+        if ver >= 8 or ver == 0:
+            r = self._pmlog(idx, ver)
+            if r and (r["temp"] is not None or ver >= 8):
+                return r
         out = pick({}, ver)
+        out["via"] = None
         t = ctypes.c_int(0)
-        if ver == 7:
-            if self._ok(self.lib.ADL2_OverdriveN_Temperature_Get(self.ctx, idx, 1, ctypes.pointer(t))):  # 1 = edge
-                out["temp"] = _milli_c(t.value)
+        if ver in (7, 0):
+            try:
+                if self._ok(self.lib.ADL2_OverdriveN_Temperature_Get(self.ctx, idx, 1, ctypes.pointer(t))):  # 1 = edge
+                    out["temp"], out["via"] = _milli_c(t.value), "odn"
+            except AttributeError:
+                pass
             p = ctypes.c_int(0)
             try:
                 if self._ok(self.lib.ADL2_Overdrive6_CurrentPower_Get(self.ctx, idx, 0, ctypes.pointer(p))):
@@ -184,28 +220,49 @@ class Adl:
                     out["power"] = w if _plausible(w, 1, 1500) else None
             except AttributeError:
                 pass
-        elif ver == 6:
-            if self._ok(self.lib.ADL2_Overdrive6_Temperature_Get(self.ctx, idx, ctypes.pointer(t))):
-                out["temp"] = _milli_c(t.value)
-        elif ver == 5:
+        if ver == 6 or (ver == 0 and out["temp"] is None):
+            try:
+                if self._ok(self.lib.ADL2_Overdrive6_Temperature_Get(self.ctx, idx, ctypes.pointer(t))):
+                    out["temp"], out["via"] = _milli_c(t.value), "od6"
+            except AttributeError:
+                pass
+        if ver == 5 or (ver == 0 and out["temp"] is None):
             tt = Temperature(ctypes.sizeof(Temperature), 0)
-            if self._ok(self.lib.ADL2_Overdrive5_Temperature_Get(self.ctx, idx, 0, ctypes.pointer(tt))):
-                out["temp"] = _milli_c(tt.iTemperature)
+            try:
+                if self._ok(self.lib.ADL2_Overdrive5_Temperature_Get(self.ctx, idx, 0, ctypes.pointer(tt))):
+                    out["temp"], out["via"] = _milli_c(tt.iTemperature), "od5"
+            except AttributeError:
+                pass
         return out
 
-    def read(self, name=None):
-        """Sensors of the AMD GPU called `name` (the Windows adapter name), or of the first AMD GPU; None without one."""
+    def find(self, name=None, loc=None):
+        """The ADL adapter (index, name, loc) at PCI location `loc` (bus, device, function), else the only one called
+        `name`, else the first one when neither is given. Never a guess between two cards (two RX 6900 XT)."""
+        if loc is not None:
+            hit = [a for a in self.adapters if tuple(a[2][:2]) == tuple(loc[:2])]
+            if len(hit) == 1:
+                return hit[0]
+        want = (name or "").strip().lower()
+        if not want:
+            return None if loc is not None else self.adapters[0]
+        same = [a for a in self.adapters if a[1].lower() == want]
+        return same[0] if len(same) == 1 else None
+
+    def read(self, name=None, loc=None):
+        """Sensors of the AMD GPU at PCI location `loc` (else called `name`, the Windows adapter name), or of the
+        first AMD GPU when neither is given; None without one."""
         with self._lock:
             if not self.open() or not self.adapters:
                 return None
-            want = (name or "").strip().lower()
-            hit = next((a for a in self.adapters if want and a[1].lower() == want), None) or (None if want else self.adapters[0])
+            hit = self.find(name, loc)
             if hit is None:
                 return None
             try:
-                return self._read_index(hit[0])
+                r = self._read_index(hit[0])
             except (OSError, AttributeError, ValueError):
-                return None
+                r = None
+            self._note(hit, r)
+            return r
 
     def cpu_temp(self, names):
         """The processor's temperature as an AMD APU's graphics driver reports it (Ryzen with Radeon graphics), asked

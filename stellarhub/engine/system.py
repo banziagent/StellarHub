@@ -84,7 +84,7 @@ $av = @(Get-CimInstance -Namespace root\SecurityCenter2 AntiVirusProduct -ErrorA
 }""", timeout=40) or {}
     return r
 
-CACHE_VERSION = 7  # bump when labels or fields change, so an old cache is not shown (7: monitors[].inst)
+CACHE_VERSION = 8  # bump when labels or fields change, so an old cache is not shown (7: monitors[].inst; 8: gpus paired by PCI place)
 _CACHE = os.path.join(os.environ.get("ProgramData", r"C:\ProgramData"), "StellarHub", "pcinfo.json")
 _lock = threading.Lock()
 _mem = None
@@ -268,7 +268,7 @@ $conn = @(Get-CimInstance -Namespace root\wmi WmiMonitorConnectionParams -ErrorA
   os=$os.Caption; osVer=$disp.DisplayVersion; build=$os.BuildNumber; ubr=$disp.UBR; installDate=$os.InstallDate
   bios=$bios.SMBIOSBIOSVersion; biosDate=$bios.ReleaseDate; board=$bb.Product; boardMaker=$bb.Manufacturer
   cpu=[pscustomobject]@{ name="$($cpu.Name)".Trim(); cores=$cpu.NumberOfCores; threads=$cpu.NumberOfLogicalProcessors; maxMhz=$cpu.MaxClockSpeed; l2=$cpu.L2CacheSize; l3=$cpu.L3CacheSize; socket=$cpu.SocketDesignation }
-  gpus=@(Get-CimInstance Win32_VideoController | ForEach-Object { [pscustomobject]@{ name=$_.Name; driver=$_.DriverVersion; driverDate=$_.DriverDate; ram=$_.AdapterRAM; w=$_.CurrentHorizontalResolution; h=$_.CurrentVerticalResolution; hz=$_.CurrentRefreshRate } })
+  gpus=@(Get-CimInstance Win32_VideoController | ForEach-Object { [pscustomobject]@{ name=$_.Name; pnp=$_.PNPDeviceID; driver=$_.DriverVersion; driverDate=$_.DriverDate; ram=$_.AdapterRAM; w=$_.CurrentHorizontalResolution; h=$_.CurrentVerticalResolution; hz=$_.CurrentRefreshRate } })
   ram=@(Get-CimInstance Win32_PhysicalMemory | ForEach-Object { [pscustomobject]@{ cap=$_.Capacity; speed=$_.Speed; maker=$_.Manufacturer; part="$($_.PartNumber)".Trim(); slot=$_.DeviceLocator; type=$_.SMBIOSMemoryType } })
   slots=(Get-CimInstance Win32_PhysicalMemoryArray | Measure-Object -Property MemoryDevices -Sum).Sum
   disks=@(Get-PhysicalDisk | ForEach-Object { [pscustomobject]@{ id="$($_.DeviceId)"; name=$_.FriendlyName; media="$($_.MediaType)"; bus="$($_.BusType)"; size=$_.Size; health="$($_.HealthStatus)" } })
@@ -366,9 +366,10 @@ def _query_wmi():
             "cpu": {"name": _text(cpu.get("Name")).strip(), "cores": cpu.get("NumberOfCores"),
                     "threads": cpu.get("NumberOfLogicalProcessors"), "maxMhz": cpu.get("MaxClockSpeed"),
                     "l2": cpu.get("L2CacheSize"), "l3": cpu.get("L3CacheSize"), "socket": cpu.get("SocketDesignation")},
-            "gpus": [{"name": g["Name"], "driver": g["DriverVersion"], "driverDate": g["DriverDate"], "ram": g["AdapterRAM"],
-                      "w": g["CurrentHorizontalResolution"], "h": g["CurrentVerticalResolution"], "hz": g["CurrentRefreshRate"]}
-                     for g in q("Win32_VideoController", ["Name", "DriverVersion", "DriverDate", "AdapterRAM",
+            "gpus": [{"name": g["Name"], "pnp": g["PNPDeviceID"], "driver": g["DriverVersion"], "driverDate": g["DriverDate"],
+                      "ram": g["AdapterRAM"], "w": g["CurrentHorizontalResolution"], "h": g["CurrentVerticalResolution"],
+                      "hz": g["CurrentRefreshRate"]}
+                     for g in q("Win32_VideoController", ["Name", "PNPDeviceID", "DriverVersion", "DriverDate", "AdapterRAM",
                                                           "CurrentHorizontalResolution", "CurrentVerticalResolution",
                                                           "CurrentRefreshRate"])],
             "ram": [{"cap": m["Capacity"], "speed": m["Speed"], "maker": m["Manufacturer"], "part": _text(m["PartNumber"]).strip(),
@@ -428,22 +429,45 @@ def _clean(s):
     return (s or "").replace("(R)", "").replace("(TM)", "").replace("(tm)", "").replace("  ", " ").strip()
 
 
-def _gpu_vram(name):
+def _gpu_vram(name, loc=None):
     # AdapterRAM tops out at 4 GB because it is 32-bit: for NVIDIA, NVML is asked instead (in this process; it was a
     # run of nvidia-smi.exe)
     # Any other card (AMD, Intel Arc): the dedicated memory the kernel reports for the adapter (D3DKMT), which does not
-    # wake a sleeping GPU (issue #10: Home showed an AMD card's memory in use but not its total)
+    # wake a sleeping GPU (issue #10: Home showed an AMD card's memory in use but not its total). `loc` (bus, device,
+    # function) says which card: with two of them, the name alone could give the other one's memory
     try:
         from .telemetry import adapter_vram, nvidia_asleep, nvml_once
         # a card that is powered down is not woken for the PC sheet (measured again every 30 minutes): its memory
         # total is in the kernel's adapter info too
         if "nvidia" in name.lower() and not nvidia_asleep():
-            v = (nvml_once() or {}).get("vramTotal")
+            v = (nvml_once(loc) or {}).get("vramTotal")
             if v:
                 return v
-        return adapter_vram(name)
+        return adapter_vram(name, loc)
     except Exception:
         return None
+
+
+def _gpu_places(gpus):
+    """Each WMI graphics adapter's place on the PCI bus and dedicated memory (bytes), from its PnP id through SetupAPI
+    and the kernel's adapter list (D3DKMT): {"loc": (bus, device, function) or None, "vram": bytes or None} in the
+    same order. Paired by place, never by list order (issue #10)."""
+    try:
+        from .telemetry import ADDR, VRAM, _adapters, _display_devices, _same_name, adapter_key
+        devs, adapters = _display_devices(), _adapters()
+    except Exception:
+        return [{"loc": None, "vram": None} for _g in gpus]
+    out = []
+    for g in gpus:
+        pnp = (g.get("pnp") or "").strip().upper()
+        d = next((d for d in devs if pnp and (d.get("id") or "").upper() == pnp), None)
+        if d is None:  # no PnP id (the PowerShell path of an old Windows): the only device of that name
+            same = [d for d in devs if _same_name(d.get("name"), g.get("name"))]
+            d = same[0] if len(same) == 1 else None
+        loc = d.get("loc") if d else None
+        key = adapter_key(adapters, g.get("name"), loc)
+        out.append({"loc": loc if loc else (ADDR.get(key) if key else None), "vram": VRAM.get(key) if key else None})
+    return out
 
 
 def _programs_count():
@@ -624,10 +648,15 @@ def _build():
     os_full = f"{osname} {r.get('osVer') or ''}".strip()
     cpu = r.get("cpu") or {}
     gpus = [g for g in (r.get("gpus") or []) if g.get("name")]
-    from .telemetry import gpu_kind, gpu_rank
+    from .telemetry import card_order, gpu_kind
     real = [g for g in gpus if gpu_kind(g["name"]) != "virtual"] or gpus
-    discrete = sorted((gpu_rank(g["name"]), i) for i, g in enumerate(real) if gpu_kind(g["name"]) == "discrete")
+    places = _gpu_places(real)
+    # the main card is the one the live readings are of (telemetry's card_order on the same facts): with two cards of
+    # one maker, the one with the most memory, whichever Windows lists first
+    discrete = sorted((card_order(g["name"], places[i]["vram"], places[i]["loc"]), i) for i, g in enumerate(real)
+                      if gpu_kind(g["name"]) == "discrete")
     dgpu = real[discrete[0][1]] if discrete else (real[0] if real else {})
+    place = {id(g): places[i] for i, g in enumerate(real)}
     igpu = next((g for g in real if g is not dgpu and gpu_kind(g["name"]) == "integrated"), None)
     rams = r.get("ram") or []
     ram_total = sum(int(m.get("cap") or 0) for m in rams)
@@ -662,12 +691,21 @@ def _build():
                            [N_("Base clock"), _T("{v} GHz", v={"num": (cpu.get('maxMhz') or 0) / 1000, "d": 1})],
                            [N_("L3 cache"), f"{round((cpu.get('l3') or 0) / 1024)} MB"]]})
     if dgpu:
-        vr = _gpu_vram(dgpu["name"])
+        loc = (place.get(id(dgpu)) or {}).get("loc")
+        vr = _gpu_vram(dgpu["name"], loc)
+        others = []
+        for g in real:  # every other graphics card too, each with its own memory (issues #33 and #10)
+            if g is dgpu or g is igpu:
+                continue
+            gl = (place.get(id(g)) or {}).get("loc")
+            gv = _gpu_vram(g["name"], gl) if gpu_kind(g["name"]) == "discrete" else None
+            others.append({"name": _clean(g["name"]), "kind": gpu_kind(g["name"]), "vram": gv, "driver": g.get("driver") or "",
+                           "loc": list(gl) if gl else None})
         comps.append({"id": "gpu", "name": "Graphics", "title": _clean(dgpu["name"]),
                       "rows": ([[N_("Memory"), f"{vr} GB"]] if vr else []) + ([[N_("Integrated"), _clean(igpu["name"])]] if igpu else []) +
-                              # every other graphics card too (issue #33: a second card was not listed anywhere)
-                              [[N_("Other graphics"), _clean(g["name"])] for g in real if g is not dgpu and g is not igpu] +
-                              [[N_("Driver"), dgpu.get("driver") or "–"]], "vram": vr})
+                              [[N_("Other graphics"), f"{o['name']} · {o['vram']} GB" if o["vram"] else o["name"]] for o in others] +
+                              [[N_("Driver"), dgpu.get("driver") or "–"]], "vram": vr, "loc": list(loc) if loc else None,
+                      "others": others})
     comps.append({"id": "ram", "name": "Memory", "title": f"{round(ram_total / GB)} GB {ram_type}".strip(),
                   "rows": [[N_("Speed"), f"{ram_speed} MT/s" if ram_speed else "–"],
                            [N_("Manufacturer"), (rams[0].get("maker") or "–").strip() if rams else "–"],

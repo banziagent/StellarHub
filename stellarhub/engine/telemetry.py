@@ -144,6 +144,15 @@ class _SEGSIZE(ctypes.Structure):  # D3DKMT_SEGMENTSIZEINFO (KMTQAITYPE_GETSEGME
 # luid key -> dedicated video memory in bytes, filled by _adapters(): the total for every card (AMD, Intel Arc...), not
 # only NVIDIA through NVML; read from the kernel's adapter info, so it does not wake a sleeping GPU either
 VRAM = {}
+# luid key -> (bus, device, function) of the adapter on the PCI bus, filled by _adapters() (D3DKMT ADAPTERADDRESS).
+# Two cards are told apart by where they sit, never by their order or name (issue #10: with an RX 7900 XTX and an
+# RX 6900 XT, Home named one card and showed the other's 24 GB): the same place is what SetupAPI (power state, PnP
+# id, so WMI), ADL and NVML report for the card
+ADDR = {}
+
+
+class _ADDRESS(ctypes.Structure):  # D3DKMT_ADAPTERADDRESS (KMTQAITYPE_ADAPTERADDRESS = 6)
+    _fields_ = [("BusNumber", wintypes.UINT), ("DeviceNumber", wintypes.UINT), ("FunctionNumber", wintypes.UINT)]
 
 
 _RE_LUID = re.compile(r"luid_0x([0-9a-f]+)_0x([0-9a-f]+)(?:_phys_\d+_eng_(\d+))?", re.I)
@@ -175,6 +184,10 @@ def _adapters():
             q = _QUERY(a.hAdapter, 3, ctypes.cast(ctypes.byref(seg), ctypes.c_void_p), ctypes.sizeof(seg))
             if gdi.D3DKMTQueryAdapterInfo(ctypes.byref(q)) == 0 and seg.DedicatedVideoMemorySize:
                 VRAM[key] = seg.DedicatedVideoMemorySize
+            ad = _ADDRESS()
+            q = _QUERY(a.hAdapter, 6, ctypes.cast(ctypes.byref(ad), ctypes.c_void_p), ctypes.sizeof(ad))
+            if gdi.D3DKMTQueryAdapterInfo(ctypes.byref(q)) == 0 and ad.BusNumber != 0xFFFFFFFF:  # none for Basic Render
+                ADDR[key] = (ad.BusNumber, ad.DeviceNumber, ad.FunctionNumber)
             out.append((key, name))
             gdi.D3DKMTCloseAdapter(ctypes.byref(wintypes.UINT(a.hAdapter)))
         return out
@@ -205,18 +218,39 @@ def gpu_kind(name):
     return "discrete"
 
 
-def adapter_vram(name):
-    """Dedicated video memory of the adapter called `name`, in whole GB (what Task Manager shows), or None."""
-    for key, n in _adapters():
-        if n and n.strip().lower() == (name or "").strip().lower() and VRAM.get(key):
-            return round(VRAM[key] / GB)
-    return None
+def _same_name(a, b):
+    return bool(a) and (a or "").strip().lower() == (b or "").strip().lower()
+
+
+def adapter_key(adapters, name=None, loc=None):
+    """The luid key of one adapter in [(key, name)]: the one at PCI location `loc` when it is known, else the only one
+    called `name`. None when it is not sure which (two cards with the same name and no location)."""
+    if loc is not None:
+        hit = [k for k, _n in adapters if ADDR.get(k) == tuple(loc)]
+        if len(hit) == 1:
+            return hit[0]
+    same = [k for k, n in adapters if _same_name(n, name)]
+    return same[0] if len(same) == 1 else None
+
+
+def adapter_vram(name, loc=None):
+    """Dedicated video memory of the adapter at PCI location `loc` (or else the only one called `name`), in whole GB
+    (what Task Manager shows), or None."""
+    key = adapter_key(_adapters(), name, loc)
+    return round(VRAM[key] / GB) if key and VRAM.get(key) else None
 
 
 def gpu_rank(name):
     """Which discrete card is the main one: NVIDIA, then AMD, then Intel Arc, then anything else."""
     n = (name or "").lower()
     return 0 if "nvidia" in n else 1 if ("radeon" in n or "amd" in n) else 2 if "intel" in n else 3
+
+
+def card_order(name, vram=None, loc=None):
+    """Sort key of the discrete cards, the main one first: the maker (gpu_rank), then the most video memory (bytes),
+    then the lowest PCI bus. Home (from WMI) and the sampler (from D3DKMT) use it on the same facts, so they pick the
+    same card: with an RX 7900 XTX and an RX 6900 XT, the 7900 XTX whichever Windows lists first."""
+    return (gpu_rank(name), -(vram or 0), tuple(loc) if loc else (1 << 16,))
 
 
 def _is_integrated(name):
@@ -235,9 +269,11 @@ class _DEVINFO(ctypes.Structure):
 _GUID_DISPLAY = _GUID(0x4d36e968, 0xe325, 0x11ce, (ctypes.c_ubyte * 8)(0xbf, 0xc1, 0x08, 0x00, 0x2b, 0xe1, 0x03, 0x18))
 
 
-def _display_power_states():
-    """{device name: D-state} (1 = D0 working ... 4 = D3 off). Empty dict if it cannot be read."""
-    out = {}
+def _display_devices():
+    """[{"id": PnP instance id, "name": Device Manager name, "loc": (bus, device, function) or None, "state": D-state
+    or None}] of the display adapters that are present, read from the PnP manager (SetupAPI: no wake-up). D-state:
+    1 = D0 working ... 4 = D3 off. Empty list if it cannot be read."""
+    out = []
     try:
         sa = ctypes.WinDLL("setupapi")
         sa.SetupDiGetClassDevsW.restype = ctypes.c_void_p
@@ -245,26 +281,43 @@ def _display_power_states():
         sa.SetupDiEnumDeviceInfo.argtypes = [ctypes.c_void_p, wintypes.DWORD, ctypes.POINTER(_DEVINFO)]
         sa.SetupDiGetDeviceRegistryPropertyW.argtypes = [ctypes.c_void_p, ctypes.POINTER(_DEVINFO), wintypes.DWORD,
                                                          ctypes.c_void_p, ctypes.c_void_p, wintypes.DWORD, ctypes.c_void_p]
+        sa.SetupDiGetDeviceInstanceIdW.argtypes = [ctypes.c_void_p, ctypes.POINTER(_DEVINFO), wintypes.LPWSTR,
+                                                   wintypes.DWORD, ctypes.c_void_p]
         sa.SetupDiDestroyDeviceInfoList.argtypes = [ctypes.c_void_p]
         h = sa.SetupDiGetClassDevsW(ctypes.byref(_GUID_DISPLAY), None, None, 0x2)  # DIGCF_PRESENT
         if not h or h == ctypes.c_void_p(-1).value:
             return out
+
+        def dword(d, prop):
+            v = wintypes.DWORD()
+            return v.value if sa.SetupDiGetDeviceRegistryPropertyW(h, ctypes.byref(d), prop, None, ctypes.byref(v), 4, None) else None
         i = 0
         while True:
             d = _DEVINFO()
             d.cbSize = ctypes.sizeof(d)
             if not sa.SetupDiEnumDeviceInfo(h, i, ctypes.byref(d)):
                 break
+            i += 1
             name = ctypes.create_unicode_buffer(256)
             sa.SetupDiGetDeviceRegistryPropertyW(h, ctypes.byref(d), 0x0, None, name, 512, None)  # SPDRP_DEVICEDESC
+            inst = ctypes.create_unicode_buffer(400)
+            sa.SetupDiGetDeviceInstanceIdW(h, ctypes.byref(d), inst, 400, None)
             pdata = (ctypes.c_ubyte * 64)()
+            state = None
             if sa.SetupDiGetDeviceRegistryPropertyW(h, ctypes.byref(d), 0x1E, None, pdata, 64, None):  # SPDRP_DEVICE_POWER_DATA
-                out[name.value] = int.from_bytes(bytes(pdata[4:8]), "little")  # CM_POWER_DATA.PD_MostRecentPowerState
-            i += 1
+                state = int.from_bytes(bytes(pdata[4:8]), "little")  # CM_POWER_DATA.PD_MostRecentPowerState
+            bus, addr = dword(d, 0x15), dword(d, 0x1C)  # SPDRP_BUSNUMBER, SPDRP_ADDRESS (device << 16 | function)
+            loc = (bus, addr >> 16, addr & 0xFFFF) if bus is not None and addr is not None and inst.value.upper().startswith("PCI\\") else None
+            out.append({"id": inst.value, "name": name.value, "loc": loc, "state": state})
         sa.SetupDiDestroyDeviceInfoList(h)
     except Exception:
         pass
     return out
+
+
+def _display_power_states():
+    """{device name: D-state} (1 = D0 working ... 4 = D3 off). Empty dict if it cannot be read."""
+    return {d["name"]: d["state"] for d in _display_devices() if d["state"] is not None}
 
 
 # ---------- NVML (NVIDIA Management Library) through ctypes ----------
@@ -276,12 +329,19 @@ class _NvMem(ctypes.Structure):
     _fields_ = [("total", ctypes.c_ulonglong), ("free", ctypes.c_ulonglong), ("used", ctypes.c_ulonglong)]
 
 
+class _NvPci(ctypes.Structure):  # nvmlPciInfo_t
+    _fields_ = [("busIdLegacy", ctypes.c_char * 16), ("domain", ctypes.c_uint), ("bus", ctypes.c_uint), ("device", ctypes.c_uint),
+                ("pciDeviceId", ctypes.c_uint), ("pciSubSystemId", ctypes.c_uint), ("busId", ctypes.c_char * 32)]
+
+
 class _Nvml:
-    """Lazy NVML session. init() costs ~40 ms once; each read ~0.05 ms (vs ~116 ms per nvidia-smi run)."""
+    """Lazy NVML session. init() costs ~40 ms once; each read ~0.05 ms (vs ~116 ms per nvidia-smi run). With several
+    NVIDIA cards each one is read by its place on the PCI bus (read(loc)), the same place D3DKMT reports."""
 
     def __init__(self):
         self.lib = None
         self.dev = None
+        self.by_loc = {}       # (bus, device) -> handle of every NVIDIA GPU
         self.missing = False
         self._lock = threading.RLock()  # shutdown (from whoever hides the window) must not cut a read short
 
@@ -303,10 +363,27 @@ class _Nvml:
                 self.lib.nvmlShutdown()
                 return False
             self.dev = dev
+            self.by_loc = self._places()
             return True
         except (OSError, AttributeError):
             self.missing = True  # no NVIDIA driver on this PC (or one too old to have nvmlInit_v2)
             return False
+
+    def _places(self):
+        """{(bus, device): handle}; empty when the driver can't tell (then the first GPU is the only one read)."""
+        out, L = {}, self.lib
+        try:
+            n = ctypes.c_uint(0)
+            if L.nvmlDeviceGetCount_v2(ctypes.byref(n)) != 0:
+                return out
+            info = getattr(L, "nvmlDeviceGetPciInfo_v3", None) or L.nvmlDeviceGetPciInfo_v2
+            for i in range(n.value):
+                h, pci = ctypes.c_void_p(), _NvPci()
+                if L.nvmlDeviceGetHandleByIndex_v2(i, ctypes.byref(h)) == 0 and info(h, ctypes.byref(pci)) == 0:
+                    out[(pci.bus, pci.device)] = h
+        except (OSError, AttributeError):
+            return {}
+        return out
 
     def shutdown(self):
         with self._lock:
@@ -316,15 +393,24 @@ class _Nvml:
                 except OSError:
                     pass
             self.dev = None
+            self.by_loc = {}
 
-    def read(self):
+    def read(self, loc=None, strict=False):
+        """Sensors of the NVIDIA GPU at PCI location `loc` (bus, device, function), or of the first one (not with
+        `strict`: then None when the driver can't say which GPU is where)."""
         with self._lock:
-            return self._read()
+            return self._read(loc, strict)
 
-    def _read(self):
+    def _read(self, loc=None, strict=False):
         if not self.init():
             return None
         L, d = self.lib, self.dev
+        if strict and not (loc and self.by_loc):
+            return None
+        if loc and self.by_loc:
+            d = self.by_loc.get((loc[0], loc[1]))
+            if d is None:
+                return None  # not one of NVML's GPUs: never another card's values
         u, temp, power, clock, fan, mem = _NvUtil(), ctypes.c_uint(), ctypes.c_uint(), ctypes.c_uint(), ctypes.c_uint(), _NvMem()
         ok = lambda rc: rc == 0
         return {
@@ -336,6 +422,14 @@ class _Nvml:
             "vramTotal": round(mem.total / GB) if ok(L.nvmlDeviceGetMemoryInfo(d, ctypes.byref(mem))) else None,
             "vramUsed": round(mem.used / GB, 2) if mem.total else None,
         }
+
+
+def _state_at(loc, devices):
+    """The D-state of the display adapter at PCI location `loc` in _display_devices(), or None when it isn't there."""
+    if not loc:
+        return None
+    hit = [d["state"] for d in devices if d.get("loc") == tuple(loc)]
+    return hit[0] if len(hit) == 1 else None
 
 
 def _power_state_of(name, states):
@@ -361,11 +455,12 @@ def nvidia_asleep():
     return bool(nv) and all(s > 1 for s in nv)
 
 
-def nvml_once():
-    """One NVML reading (temperature, memory, ...) for callers outside the sampler, or None without an NVIDIA driver."""
+def nvml_once(loc=None):
+    """One NVML reading (temperature, memory, ...) for callers outside the sampler, or None without an NVIDIA driver.
+    `loc` (bus, device, function): that GPU's, never another's."""
     nv = _Nvml()
     try:
-        return nv.read()
+        return nv.read(loc, strict=bool(loc))
     finally:
         nv.shutdown()
 
@@ -511,18 +606,18 @@ class Sampler:
         if getattr(self, "_amd", None) is not None:
             self._amd.close()
 
-    def _amd_read(self, name):
-        """AMD sensors (engine/adl.py) for the adapter called `name`, or None."""
+    def _amd_read(self, name, loc=None):
+        """AMD sensors (engine/adl.py) for the adapter at PCI location `loc` (else called `name`), or None."""
         if getattr(self, "_amd", None) is None:
             from .adl import Adl
             self._amd = Adl()
         if self._amd.missing:
             return None
-        return self._amd.read(name)
+        return self._amd.read(name, loc)
 
-    def _amd_safe(self, name):
+    def _amd_safe(self, name, loc=None):
         try:
-            return self._amd_read(name)
+            return self._amd_read(name, loc)
         except Exception:  # noqa: BLE001  same rule as NVML: a failing driver call costs only its own values
             return None
 
@@ -604,7 +699,7 @@ class Sampler:
             "batteryDesignWh": b.get("designWh"), "batteryFullWh": b.get("fullWh"),
             "gpu": g.get("gpu"), "gpuTemp": g.get("temp"), "gpuPower": g.get("power"), "gpuClock": g.get("clock"),
             "vram": g.get("vram"), "vramTotal": g.get("vramTotal"), "fanGpu": g.get("fan"), "fanCpu": None,
-            "igpu": g.get("igpu"), "gpuState": g.get("state"),
+            "igpu": g.get("igpu"), "gpuState": g.get("state"), "gpus": g.get("gpus"),
             "uptime": int(time.time() - psutil.boot_time()), "ts": time.time(),
         }
         return fakepc.telemetry(out) if fakepc.active() else out  # developer-only: a test copy posing as a tower
@@ -616,8 +711,11 @@ class Sampler:
             self._adapters = _adapters()
             self._adapters_at = now
         names = dict(self._adapters)
-        discrete = sorted((gpu_rank(n), i, k) for i, (k, n) in enumerate(self._adapters) if gpu_kind(n) == "discrete")
-        dgpu = discrete[0][2] if discrete else None
+        # every dedicated card, the main one first (the same choice as Home's: card_order); each one keyed by its LUID
+        # and paired with its sensors by its PCI location, never by its place in a list (issue #10)
+        cards = [k for _o, _i, k in sorted((card_order(n, VRAM.get(k), ADDR.get(k)), i, k)
+                                           for i, (k, n) in enumerate(self._adapters) if gpu_kind(n) == "discrete")]
+        dgpu = cards[0] if cards else None
         igpu = next((k for k, n in self._adapters if gpu_kind(n) == "integrated"), None)
         per_engine = {}
         for inst, v in self._pdh.array("eng", nonzero=True):
@@ -639,54 +737,85 @@ class Sampler:
             out.update(gpu=out["igpu"], state="integrated" if igpu else None)
             iname = names.get(igpu, "")
             if igpu and self.gpu_wanted and ("amd" in iname.lower() or "radeon" in iname.lower()):
-                a = self._amd_safe(iname)  # an APU's graphics are always awake: its sensors cost nothing
+                a = self._amd_safe(iname, ADDR.get(igpu))  # an APU's graphics are always awake: its sensors cost nothing
                 if a:
                     out.update(temp=a["temp"], power=a["power"], clock=a["clock"])
             return out
-        out["gpu"] = round(util.get(dgpu, 0.0), 1) if util else None
-        out["vram"] = round(ded[dgpu] / GB, 2) if dgpu in ded else None
-        dedicated = round(VRAM[dgpu] / GB) if VRAM.get(dgpu) else None
-        # power state of the dedicated GPU (cheap; refreshed every 2 s)
+        # power state of the dedicated GPUs (cheap; refreshed every 2 s)
         if now - self._pstate_at > 2:
-            self._pstate = _display_power_states()
+            devs = _display_devices()
+            self._devs = devs
+            self._pstate = {d["name"]: d["state"] for d in devs if d["state"] is not None}
             self._pstate_at = now
-        dname = names.get(dgpu, "")
-        dstate = _power_state_of(dname, self._pstate)
-        if dstate is not None and dstate > 1:
-            self._release_gpu()
-            out["state"] = "asleep"  # D3: powered down, nothing to read without waking it
-            out["vramTotal"] = self._nv_last.get("vramTotal") or dedicated
-            return out
-        busy = (out["gpu"] or 0) >= 1
+        busy = (util.get(dgpu, 0.0) or 0) >= 1
         if busy:
             self._dgpu_quiet_since = None
         elif self._dgpu_quiet_since is None:
             self._dgpu_quiet_since = now
         quiet_for = 0 if busy else now - (self._dgpu_quiet_since or now)
-        if not self.gpu_wanted or (on_battery and quiet_for > 15):
-            # on battery an idle dGPU must be left alone or it never reaches D3cold
-            self._release_gpu()
-            out["state"] = "idle"
-            out["vramTotal"] = self._nv_last.get("vramTotal") or dedicated
-            return out
-        try:
-            nv = self._nv.read() if "nvidia" in dname.lower() else None
-        except Exception:  # noqa: BLE001  a driver that fails a call must not take every other reading with it
-            nv = None
-        out["vramTotal"] = dedicated
-        if nv:
-            self._nv_last = nv
-            out.update(temp=nv["temp"], power=nv["power"], clock=nv["clock"], fan=nv["fan"], vramTotal=nv["vramTotal"] or dedicated)
-            if out["gpu"] is None:
-                out["gpu"] = nv["gpu"]
-            if out["vram"] is None:
-                out["vram"] = nv["vramUsed"]
-        elif "amd" in dname.lower() or "radeon" in dname.lower():
-            a = self._amd_safe(dname)  # AMD's own driver library (ADL): temperature, power, clock, fan
-            if a:
-                out.update(temp=a["temp"], power=a["power"], clock=a["clock"], fan=a["fanPct"])
-        out["state"] = "active"
+        used = set()  # the driver sessions (NVML, ADL) a card was read through this time; the others are let go
+        per = [self._card(k, names.get(k, ""), util, ded, i == 0, on_battery, quiet_for, used) for i, k in enumerate(cards)]
+        if "nv" not in used:
+            self._nv.shutdown()  # so a sleeping or idle card can power down
+        if "amd" not in used and getattr(self, "_amd", None) is not None:
+            self._amd.close()
+        main = per[0]
+        out.update({k: v for k, v in main.items() if k not in ("name", "loc")})
+        if len(per) > 1:
+            out["gpus"] = per  # every dedicated card with its own values, the main one first (issue #10)
         return out
+
+    def _card(self, k, name, util, ded, main, on_battery, quiet_for, used):
+        """The values of one dedicated card (luid key `k`): usage and memory in use from PDH (never wakes it), its
+        memory total from the kernel, and its sensors from its maker's library while it is awake and wanted."""
+        loc = ADDR.get(k)
+        c = {"name": name, "loc": list(loc) if loc else None, "gpu": round(util.get(k, 0.0), 1) if util else None,
+             "vram": round(ded[k] / GB, 2) if k in ded else None}
+        dedicated = round(VRAM[k] / GB) if VRAM.get(k) else None
+        if main:
+            last = self._nv_last
+        else:
+            if not hasattr(self, "_card_last"):
+                self._card_last = {}
+            last = self._card_last.setdefault(k, {})
+        state = _state_at(loc, getattr(self, "_devs", ()))
+        if state is None:
+            state = _power_state_of(name, self._pstate)
+        if state is not None and state > 1:
+            c.update(state="asleep", vramTotal=last.get("vramTotal") or dedicated)  # D3: nothing to read without waking it
+            return c
+        if not self.gpu_wanted or (on_battery and (not main or quiet_for > 15)):
+            # on battery an idle dGPU must be left alone or it never reaches D3cold
+            c.update(state="idle", vramTotal=last.get("vramTotal") or dedicated)
+            return c
+        low = name.lower()
+        c["vramTotal"] = dedicated
+        if "nvidia" in low:
+            used.add("nv")
+            try:
+                # the main card may fall back to NVML's first GPU on a driver that can't say where its GPUs are;
+                # another card never does (it would show the main card's values)
+                nv = self._nv.read(loc) if main else self._nv.read(loc, strict=True)
+            except Exception:  # noqa: BLE001  a driver that fails a call must not take every other reading with it
+                nv = None
+            if nv:
+                if main:
+                    self._nv_last = nv
+                else:
+                    last.clear()
+                    last.update(nv)
+                c.update(temp=nv["temp"], power=nv["power"], clock=nv["clock"], fan=nv["fan"], vramTotal=nv["vramTotal"] or dedicated)
+                if c["gpu"] is None:
+                    c["gpu"] = nv["gpu"]
+                if c["vram"] is None:
+                    c["vram"] = nv["vramUsed"]
+        elif "amd" in low or "radeon" in low:
+            used.add("amd")
+            a = self._amd_safe(name, loc)  # AMD's own driver library (ADL): temperature, power, clock, fan
+            if a:
+                c.update(temp=a["temp"], power=a["power"], clock=a["clock"], fan=a["fanPct"])
+        c["state"] = "active"
+        return c
 
     # ---------- battery (IOCTL; WMI is ~1000x more expensive) ----------
     def _battery(self):

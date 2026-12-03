@@ -15,7 +15,8 @@ def raw(gpus, disks, sysdisk="0"):
 
 def build(r):
     with mock.patch.object(S, "_query", return_value=r), mock.patch.object(S, "_programs_count", return_value=0), \
-            mock.patch.object(S, "_gpu_vram", return_value=16), mock.patch("psutil.sensors_battery", return_value=None):
+            mock.patch.object(S, "_gpu_vram", return_value=16), mock.patch("psutil.sensors_battery", return_value=None), \
+            mock.patch.object(S, "_gpu_places", side_effect=lambda gpus: [{"loc": None, "vram": None} for _g in gpus]):
         return {c["id"]: c for c in S._build()["components"]}
 
 
@@ -26,7 +27,8 @@ class EveryComponent(unittest.TestCase):
         self.assertEqual(gpu["title"], "NVIDIA GeForce GTX 1060 6GB")  # NVIDIA first among dedicated cards, as before
         rows = dict((k, v) for k, v in gpu["rows"] if k != "Other graphics")
         self.assertEqual(rows["Integrated"], "AMD Radeon Graphics")
-        self.assertEqual([v for k, v in gpu["rows"] if k == "Other graphics"], ["AMD Radeon RX 7800 XT"])  # not the virtual adapter
+        # not the virtual adapter; each other card with its own memory (issue #10)
+        self.assertEqual([v for k, v in gpu["rows"] if k == "Other graphics"], ["AMD Radeon RX 7800 XT · 16 GB"])
 
     def test_every_drive_is_named(self):
         disks = [{"id": "1", "name": "Samsung SSD 990 PRO 2TB", "media": "SSD", "bus": "NVMe", "size": 2_000_398_934_016},

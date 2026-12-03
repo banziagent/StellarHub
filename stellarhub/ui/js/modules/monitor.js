@@ -267,10 +267,13 @@ const R = {};
 /* short names for headers */
 const short = s => String(s || '').replace(/^(NVIDIA|Intel|AMD)\s+/i, '').replace(/GeForce\s+/i, '').replace(/\s+GPU$/i, '').replace(/\(R\)|\(TM\)/g, '').trim();
 const gpuTitle = () => comp('gpu').title || 'GPU';
+const ryzenNoIgpu = () => /\b(ryzen|threadripper)\b/i.test(comp('cpu').title || '') && !/amd|radeon/i.test(row('gpu', LBL.igpu) || '') && !/amd radeon(\(tm\))? graphics|radeon \d{3}m/i.test(gpuTitle());
 const NA = (why) => `<span class="na" title="${esc(why)}">—</span>`;
 /* short explanation of a value that does not arrive */
 const why = {
-  cpuTemp: () => _t('Windows only exposes the ACPI thermal zone, and on this PC it is missing or a fixed placeholder. Reading the processor\'s own sensors needs a kernel driver, which antivirus software flags, so StellarHub does not install one. If LibreHardwareMonitor, HWiNFO (with shared memory on) or Core Temp is open, StellarHub reads the temperature from it.'),
+  /* a Ryzen without graphics of its own (5900X, 5800X3D...) has no AMD graphics driver to report it either (issue #10) */
+  cpuTemp: () => ryzenNoIgpu() ? _t('Your Ryzen has no built-in graphics, so AMD’s graphics driver can’t report its temperature, and Windows doesn’t either. Reading it needs a kernel driver, which StellarHub doesn’t install because antivirus software flags them. Open HWiNFO (with Shared Memory Support on), Core Temp or LibreHardwareMonitor and StellarHub reads the temperature from it.')
+    : _t('Windows only exposes the ACPI thermal zone, and on this PC it is missing or a fixed placeholder. Reading the processor\'s own sensors needs a kernel driver, which antivirus software flags, so StellarHub does not install one. If LibreHardwareMonitor, HWiNFO (with shared memory on) or Core Temp is open, StellarHub reads the temperature from it.'),
   gpuState: { asleep: _t('The dedicated GPU is powered down to save energy. StellarHub does not wake it just to read its sensors: they come back as soon as a program uses it.'),
     idle: _t('On battery and idle: sensor reading is paused so the dedicated GPU can power down. Usage and video memory are still live.') },
   fan: _t('Windows does not report fan speed; the manufacturer\'s firmware or its own app controls it.'),
@@ -356,8 +359,13 @@ function iNote(igpu, v) {
     : _t('Drives the laptop screen and saves battery. The dedicated GPU kicks in when a program asks for it.');
 }
 
+/* the other dedicated cards (pc_info's gpu.others) and each one's live values in telemetry's gpus, matched by the
+   card's place on the PCI bus (two cards of the same model have the same name) */
+const otherCards = () => (comp('gpu').others || []).filter(o => o.kind === 'discrete');
+const liveCard = (v, o) => { const all = (v && v.gpus) || [], at = o.loc ? all.find(c => c.loc && String(c.loc) === String(o.loc)) : null;
+  if (at) return at; const same = all.slice(1).filter(c => short(c.name) === short(o.name)); return same.length === 1 ? same[0] : null; };
 R.gpu = (el, t) => {
-  const g = comp('gpu'), igpu = row('gpu', LBL.igpu);
+  const g = comp('gpu'), igpu = row('gpu', LBL.igpu), others = otherCards();
   const mons = (comp('display').monitors || []);
   el.innerHTML = `<div class="grid g-gpu">
     <div class="pan wide" data-asm>${head(esc(short(gpuTitle())), _t('driver {v}', { v: `<span id="gDrv">${esc(row('gpu', LBL.driver) || '–')}</span>` }))}
@@ -372,6 +380,10 @@ R.gpu = (el, t) => {
     <div class="pan" data-asm>${head(esc(short(igpu) || _t('Integrated graphics')), _t('Integrated'))}
       ${igpu ? `<div class="igu"><div class="big"><span id="gI">–</span><small>%</small></div><div class="chwrap sm">${cv('gICh')}</div></div>` : ''}
       <p class="mnote" id="gINote">${iNote(igpu, V())}</p></div>
+    ${others.map((o, i) => `<div class="pan og" data-asm>${head(esc(short(o.name)), _t('Other graphics'))}
+      <div class="stats s3">${stat(_t('Usage'), `gO${i}u`, '%')}${stat(_t('Temperature'), `gO${i}t`, '°C')}${stat(_tc('Power'), `gO${i}p`, 'W')}</div>
+      <div class="vram"><span>${_t('Video memory')}</span><b>${_t('{used} of {total} GB', { used: `<span id="gO${i}v">–</span>`, total: `<span id="gO${i}vt">${o.vram || '–'}</span>` })}</b><div class="bar acc"><span id="gO${i}vb"></span></div></div>
+      <p class="mnote gstate" id="gO${i}s" hidden></p></div>`).join('')}
     <div class="pan" data-asm>${head(_t('Using the GPU'), procInfo.gpuPerProcess === false ? _t('not available') : '')}<div class="tops" id="gTop"></div></div>
     <div class="pan" data-asm>${head(_t('Displays'), `${mons.length || '–'}`)}<div class="rows">
       ${mons.map(m => `<div class="row"><span class="ri">${ic('display')}</span><span class="rt"><b>${m.internal ? _t('Laptop screen') : _t('External monitor')}</b><span>${esc([m.vendor, m.name || m.code].filter(Boolean).join(' '))}${m.inches ? `, ${m.inches}"` : ''}</span></span><span class="chip ok">${_t('Active')}</span></div>`).join('') || SH.emptyState({ art: 'none', small: true, title: _t('No display data.') })}</div></div>
@@ -388,6 +400,14 @@ R.gpu = (el, t) => {
   });
   if (S(el, 'gI')) { num(t, S(el, 'gI'), v => v.igpu); chart(t, S(el, 'gICh'), { series: [{ key: 'igpu', col: 'accent2', fill: true, label: _t('Usage') }] }); }
   num(t, S(el, 'gV'), v => v.vram, fmt1); num(t, S(el, 'gVT'), v => v.vramTotal); bar(t, S(el, 'gVB'), v => v.vramTotal ? v.vram / v.vramTotal : 0);
+  /* every other dedicated card with its own values (issue #10: a PC with an RX 7900 XTX and an RX 6900 XT) */
+  others.forEach((o, i) => {
+    const L = v => liveCard(v, o) || {};
+    num(t, S(el, `gO${i}u`), v => L(v).gpu); num(t, S(el, `gO${i}t`), v => L(v).temp); num(t, S(el, `gO${i}p`), v => L(v).power);
+    num(t, S(el, `gO${i}v`), v => L(v).vram, fmt1); num(t, S(el, `gO${i}vt`), v => L(v).vramTotal || o.vram);
+    bar(t, S(el, `gO${i}vb`), v => { const c = L(v), tot = c.vramTotal || o.vram; return tot ? c.vram / tot : 0; });
+    fn(t, v => { const st = S(el, `gO${i}s`), msg = why.gpuState[L(v).state] || ''; if (st.textContent !== msg) { st.textContent = msg; st.hidden = !msg; } });
+  });
   chart(t, S(el, 'gCh'), { series: [{ key: 'gpu', col: 'accent', fill: true, label: _t('Usage') }, { key: 'gpuTemp', col: 'accent2', dash: [5, 4], w: 1.5, label: _tc('Temp.'), unit: ' °C', opt: true }] });
   topList(t, S(el, 'gTop'), 'gpu', 6, pct, 0);
   load('gpu', 'gpu_info').then(gi => {
