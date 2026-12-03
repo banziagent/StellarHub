@@ -16,6 +16,7 @@ import sys
 import threading
 import time
 from ctypes import wintypes
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 from ..i18n import tr
@@ -642,6 +643,51 @@ def _dup_skipped(path):
     return False
 
 
+class _DupHalt(Exception):
+    """A file being read for duplicates after the search already has enough groups (or was cancelled)."""
+
+
+_IOCTL_STORAGE_QUERY_PROPERTY = 0x2D1400
+_SEEK_PENALTY_PROPERTY = 7       # StorageDeviceSeekPenaltyProperty
+
+
+def _seek_penalty(drive):
+    """True for a spinning disk (it pays for every seek), False for an SSD, None when Windows can't say (a network
+    share, a drive that does not answer). Asked of the volume with no access rights: no administrator mode."""
+    if os.name != "nt" or not drive or len(drive) < 2 or drive[1] != ":":
+        return None
+    k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    k32.CreateFileW.restype = wintypes.HANDLE
+    k32.CreateFileW.argtypes = [wintypes.LPCWSTR, wintypes.DWORD, wintypes.DWORD, ctypes.c_void_p, wintypes.DWORD,
+                                wintypes.DWORD, wintypes.HANDLE]
+    k32.DeviceIoControl.argtypes = [wintypes.HANDLE, wintypes.DWORD, ctypes.c_void_p, wintypes.DWORD, ctypes.c_void_p,
+                                    wintypes.DWORD, ctypes.POINTER(wintypes.DWORD), ctypes.c_void_p]
+    k32.CloseHandle.argtypes = [wintypes.HANDLE]
+    h = k32.CreateFileW("\\\\.\\" + drive[:2], 0, 3, None, 3, 0, None)
+    if not h or h == wintypes.HANDLE(-1).value:
+        return None
+    try:
+        q = (wintypes.DWORD * 3)(_SEEK_PENALTY_PROPERTY, 0, 0)     # PropertyId, PropertyStandardQuery
+        out = (ctypes.c_ubyte * 12)()
+        got = wintypes.DWORD()
+        if not k32.DeviceIoControl(h, _IOCTL_STORAGE_QUERY_PROPERTY, q, ctypes.sizeof(q), out, ctypes.sizeof(out),
+                                   ctypes.byref(got), None) or got.value < 9:
+            return None
+        return bool(out[8])
+    finally:
+        k32.CloseHandle(h)
+
+
+def _dup_workers(paths_):
+    """How many files the duplicate search reads at once: one on a spinning disk (several readers make it seek
+    back and forth), several on SSDs."""
+    drives = {os.path.splitdrive(p)[0].upper() for p in paths_}
+    pens = [_seek_penalty(d) for d in drives]
+    if any(x is True for x in pens):
+        return 1
+    return 6 if pens and all(x is False for x in pens) else 3
+
+
 def duplicates(job, min_mb=1):
     """Groups by size, then by a partial hash (start + end) and finally by a full hash."""
     return _duplicates(job, min_mb, _get())
@@ -671,6 +717,7 @@ def _duplicates(job, min_mb, s):
     total = sum(sz * len(g) for sz, g in paths) or 1
     done_b = 0
     groups = []
+    halt = threading.Event()      # enough groups (or cancelled): files still being read stop at their next block
 
     def part(p, sz):
         h = hashlib.blake2b(digest_size=16)
@@ -687,37 +734,69 @@ def _duplicates(job, min_mb, s):
             while True:
                 if job.cancelled:
                     job.stop()
+                if halt.is_set():
+                    raise _DupHalt()
                 b = fh.read(4 * 1024 * 1024)
                 if not b:
                     break
                 h.update(b)
         return h.hexdigest()
 
-    for sz, group in paths:
-        job.check()
+    def parts(sz, group):
+        """The files of one size by their start + end: [[(path, entry), ...]] in the order they came."""
         sub = {}
         for p, ent in group:
             try:
                 sub.setdefault(part(p, sz), []).append((p, ent))
             except OSError:
                 pass
-        for lst in sub.values():
-            if len(lst) < 2:
-                continue
-            fulls = {}
-            for p, ent in lst:
-                job.progress(done_b / total, p, groups=len(groups))
-                try:
-                    fulls.setdefault(full(p) if sz > 131072 else "x", []).append((p, ent))
-                except OSError:
-                    pass
-                done_b += sz
-            for lst2 in fulls.values():
-                if len(lst2) > 1:
-                    groups.append({"name": lst2[0][1][1], "size": sz, "ext": lst2[0][1][4], "type": ftype(lst2[0][1][1], lst2[0][1][4]),
-                                   "copies": [{"path": p, "dir": os.path.dirname(p), "mtime": int(e[3] * 1000)} for p, e in sorted(lst2, key=lambda x: x[1][3])]})
-        if len(groups) >= 300:
-            break
+        return list(sub.values())
+
+    def whole(p, sz):
+        return full(p) if sz > 131072 else "x"
+
+    # Several files are read at once (file reads and blake2b let go of the interpreter lock): the start + end of the
+    # next sizes, and each whole file to compare as soon as its size's starts are known. The answers are taken in the
+    # same order as one thread took them, so the groups, the 300-group stop and the progress are what they were.
+    workers = _dup_workers([g[0][0] for _, g in paths])
+    ahead = workers * 4
+    with ThreadPoolExecutor(max_workers=workers) as ex:
+        first, second = {}, {}     # size index -> its start+end future; -> [(files, [whole-file futures])]
+
+        def promote(j, wait):
+            if j in second or (not wait and not first[j].done()):
+                return
+            subs = first[j].result()
+            sz = paths[j][0]
+            second[j] = [(lst, [ex.submit(whole, p, sz) for p, _ in lst]) for lst in subs if len(lst) > 1]
+        try:
+            for i, (sz, group) in enumerate(paths):
+                job.check()
+                for j in range(i, min(len(paths), i + ahead)):
+                    if j not in first:
+                        first[j] = ex.submit(parts, *paths[j])
+                for j in range(i, min(len(paths), i + ahead)):
+                    promote(j, j == i)
+                first.pop(i)
+                for lst, futs in second.pop(i):
+                    fulls = {}
+                    for (p, ent), f in zip(lst, futs):
+                        job.progress(done_b / total, p, groups=len(groups))
+                        try:
+                            fulls.setdefault(f.result(), []).append((p, ent))
+                        except OSError:
+                            pass
+                        done_b += sz
+                    for lst2 in fulls.values():
+                        if len(lst2) > 1:
+                            groups.append({"name": lst2[0][1][1], "size": sz, "ext": lst2[0][1][4], "type": ftype(lst2[0][1][1], lst2[0][1][4]),
+                                           "copies": [{"path": p, "dir": os.path.dirname(p), "mtime": int(e[3] * 1000)} for p, e in sorted(lst2, key=lambda x: x[1][3])]})
+                if len(groups) >= 300:
+                    break
+        finally:
+            halt.set()
+            for f in list(first.values()) + [f for v in second.values() for _, fs in v for f in fs]:
+                f.cancel()
     groups.sort(key=lambda g: g["size"] * (len(g["copies"]) - 1), reverse=True)
     return {"groups": groups[:200], "wasted": sum(g["size"] * (len(g["copies"]) - 1) for g in groups),
             "skippedPrograms": skipped}
