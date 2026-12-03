@@ -474,8 +474,11 @@ class Ui(unittest.TestCase):
 
     def test_it_loads_before_the_modules_that_register(self):
         html = read("index.html")
-        self.assertLess(html.index("js/admin-resume.js"), html.index("js/modules/monitor.js"))
         self.assertLess(html.index("js/shell.js"), html.index("js/admin-resume.js"))
+        # the modules' files load after every script of the page (shell.js SH.modulesReady, after the boot), and the
+        # ticket of an administrator start waits for them before it looks for its action
+        self.assertNotIn("js/modules/", html)
+        self.assertIn("SH.modulesReady().then(() => SH.resume.restore(resumeT))", read("js", "shell.js"))
 
 
 if __name__ == "__main__":

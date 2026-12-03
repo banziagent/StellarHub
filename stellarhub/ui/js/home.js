@@ -208,6 +208,7 @@ function renderRecent() {
     : `<div class="nx-empty"><span>${t('What you do with StellarHub will show up here.')}</span></div>`;
 }
 SH.on('setting', ({ key }) => { if (key === 'activity') renderRecent(); if (key === 'autopilotRoutines') renderNext(); });
+SH.on('modules:loaded', renderNext); /* the next run's text comes from autopilot.js, loaded after the window shows */
 function bindNx() {
   $('#nxSeg').addEventListener('click', e => {
     const b = e.target.closest('button'); if (!b || b.classList.contains('on')) return;

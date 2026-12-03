@@ -443,6 +443,8 @@ function go(name, opts = {}) {
   if (name === 'settings') { openSettings(opts.section); return; }
   if (name === 'admin') { askAdmin(); return; }
   const m = modById(name); if (!m) return;
+  /* its file loads right after the window shows (SH.modulesReady): a link, the dock or Ctrl+1..9 before that waits for it */
+  if (SH.modulesPending && name !== 'home' && !registry.modules[name]) { SH.modulesReady().then(() => go(name, opts)); return; }
   /* asked for from outside the sheet (a module or quick action in the tray panel or menu, a notification, a toast's
      View): shown, not left under Settings or the palette. Quiet when the navigate sound follows */
   const quiet = name !== state.view && !opts.silent;
@@ -623,6 +625,7 @@ function openPal() {
   anim($('.scrim', o), [{ opacity: 0 }, { opacity: 1 }], { d: 220 });
   anim($('#pal'), [{ opacity: 0, transform: 'translate3d(0,-14px,0) scale(.95)', filter: 'blur(8px)' }, { opacity: 1, transform: 'translate3d(0,0,0) scale(1)', filter: 'blur(0px)' }], { d: 380, e: EASE.spring });
   const inp = $('#palIn'); inp.value = ''; renderPal(''); setTimeout(() => inp.focus(), 10);
+  if (SH.modulesPending) SH.modulesReady().then(() => { if (state.palOpen) renderPal(inp.value); }); /* the modules' own actions */
 }
 /* quiet: what comes next makes its own sound (the item run from it, the settings sheet opening) */
 function closePal(quiet) {
@@ -1084,6 +1087,7 @@ function openSettings(section) {
   anim($('.scrim', o), [{ opacity: 0 }, { opacity: 1 }], { d: 240 });
   anim(sheet, [{ opacity: 0, transform: 'translate3d(48px,0,0) scale(.97)', filter: 'blur(8px)' }, { opacity: 1, transform: 'translate3d(0,0,0) scale(1)', filter: 'blur(0px)' }], { d: 460, e: EASE.spring });
   requestAnimationFrame(() => showSection(section || secOn, true));
+  if (SH.modulesPending) SH.modulesReady().then(() => { if (state.setOpen && SH.settingsSections[secOn]) showSection(secOn); }); /* Privacy's section is privacy.js's */
 }
 function closeSettings(quiet) {
   if (!state.setOpen) return; state.setOpen = false; const o = $('#setO');
@@ -1364,6 +1368,27 @@ function bootDone() {
   setTimeout(() => bootEl.remove(), 500);
 }
 setTimeout(bootDone, 120000);  /* never leave it up for good, whatever happens */
+/* The modules' own files (js/modules/*.js, css/modules/*.css: 1.3 MB of script and 0.37 MB of style) are not on the
+   start's path any more: the window shows Home first and they load right after it is on screen, in index.html's order
+   (<meta name="sh-modules">, where their stylesheets go, so the cascade is the same). Whatever needs one before that
+   waits for SH.modulesReady(): a view opened by a link, the dock, Ctrl+1..9 or the controller (go), the palette's
+   actions, an administrator resume ticket, Settings' Privacy section; a later 'boot' listener still runs (core.js).
+   Before, every start read and ran all of them before the boot: on a start without WebView2's cache (after an
+   install or an update) the window showed ~0.3 s later. */
+const modMeta = document.querySelector('meta[name="sh-modules"]');
+let modulesP = null;
+SH.modulesPending = !!modMeta;
+SH.modulesReady = () => modulesP || (modulesP = !modMeta ? Promise.resolve() : new Promise(done => {
+  const ids = modMeta.content.split(/\s+/).filter(Boolean);
+  let left = ids.length * 2;
+  const one = () => { if (--left) return; SH.modulesPending = false; SH.emit('modules:loaded'); done(); };
+  for (const id of ids) {
+    const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = `css/modules/${id}.css`; l.onload = l.onerror = one;
+    modMeta.parentNode.insertBefore(l, modMeta);
+    const sc = document.createElement('script'); sc.src = `js/modules/${id}.js`; sc.async = false; sc.onload = sc.onerror = one; /* in order, as before */
+    document.body.appendChild(sc);
+  }
+}));
 SH.boot = async () => {
   computeAutoZoom();
   SH.call('phase', 'boot begins');
@@ -1391,7 +1416,8 @@ SH.boot = async () => {
   if (!state.admin && S().adminHints && !seen) setTimeout(() => { try { sessionStorage.setItem('sh.noteAuto', '1'); } catch {} if (!state.setOpen && !state.palOpen) showNote(true); }, 4200);
   SH.emit('boot');
   /* startup time goes to the log; ui_ready reveals the window and answers whether it is on screen ('shown': the start sound) */
-  SH.booted = true; requestAnimationFrame(() => SH.call('ui_ready').then(v => SH.emit('shown', { shown: v !== false })));
+  SH.booted = true; requestAnimationFrame(() => SH.call('ui_ready').then(v => { SH.emit('shown', { shown: v !== false }); SH.modulesReady(); }));
+  setTimeout(SH.modulesReady, 3000);
   bootDone();
   /* the page can reload (language change) while a task keeps running in Python: its waiters are gone, so say it is
      still running and report how it ended */
@@ -1410,7 +1436,7 @@ SH.boot = async () => {
   try { const sec = sessionStorage.getItem('sh.reopenSettings'); if (sec) { sessionStorage.removeItem('sh.reopenSettings'); setTimeout(() => openSettings(sec), 350); } } catch {}
   SH.on('view', d => SH.setSetting('lastView', d.to));
   /* reopened as administrator from the prompt: its place comes before the start view and the test routes */
-  if (resumeT) { setTimeout(() => SH.resume.restore(resumeT), 350); return; }
+  if (resumeT) { setTimeout(() => SH.modulesReady().then(() => SH.resume.restore(resumeT)), 350); return; }
   /* test routes: #drivers/all opens that tab, #drivers/* walks through all of them, #home=bento forces a Home view */
   const h = decodeURIComponent(location.hash.slice(1));
   const hv = h.match(/^home=(\w+)$/); if (hv) setTimeout(() => SH.setSetting('homeVariant', hv[1]), 50);

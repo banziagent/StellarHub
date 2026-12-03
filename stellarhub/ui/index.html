@@ -49,17 +49,9 @@ html[data-mode=light][data-theme=eclipse] #boot{background:radial-gradient(600px
 <link rel="stylesheet" href="css/sheet.css">
 <link rel="stylesheet" href="css/home/bento.css">
 <link rel="stylesheet" href="css/home/model3d.css">
-<link rel="stylesheet" href="css/modules/monitor.css">
-<link rel="stylesheet" href="css/modules/drivers.css">
-<link rel="stylesheet" href="css/modules/remover.css">
-<link rel="stylesheet" href="css/modules/updater.css">
-<link rel="stylesheet" href="css/modules/storage.css">
-<link rel="stylesheet" href="css/modules/optimizer.css">
-<link rel="stylesheet" href="css/modules/tester.css">
-<link rel="stylesheet" href="css/modules/autopilot.css">
-<link rel="stylesheet" href="css/modules/hangar.css">
-<link rel="stylesheet" href="css/modules/privacy.css">
-<link rel="stylesheet" href="css/modules/benchmark.css">
+<!-- the modules' files (js/modules + css/modules, in this order) load right after the window is on screen, their
+     stylesheets here: shell.js, SH.modulesReady -->
+<meta name="sh-modules" content="monitor drivers remover updater storage optimizer tester autopilot hangar privacy benchmark">
 <link rel="stylesheet" href="css/backups.css">
 <link rel="stylesheet" href="css/selfupdate.css">
 <link rel="stylesheet" href="css/gamepad.css">
@@ -144,17 +136,6 @@ html[data-mode=light][data-theme=eclipse] #boot{background:radial-gradient(600px
 <script src="js/shell.js"></script>
 <script src="js/select.js"></script>
 <script src="js/admin-resume.js"></script>
-<script src="js/modules/monitor.js"></script>
-<script src="js/modules/drivers.js"></script>
-<script src="js/modules/remover.js"></script>
-<script src="js/modules/updater.js"></script>
-<script src="js/modules/storage.js"></script>
-<script src="js/modules/optimizer.js"></script>
-<script src="js/modules/tester.js"></script>
-<script src="js/modules/autopilot.js"></script>
-<script src="js/modules/hangar.js"></script>
-<script src="js/modules/privacy.js"></script>
-<script src="js/modules/benchmark.js"></script>
 <script src="js/backups.js"></script>
 <script src="js/selfupdate.js"></script>
 <script src="js/home/bento.js"></script>

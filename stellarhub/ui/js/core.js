@@ -51,7 +51,9 @@ const motion = () => FACT[effInt()] ?? 1;
 
 /* simple events between parts of the UI */
 const bus = {};
-const on = (ev, fn) => { (bus[ev] ||= new Set()).add(fn); return () => bus[ev].delete(fn); };
+/* 'boot' happens once: a listener that comes later (a module's file loads after the window is shown, shell.js
+   SH.modulesReady) is called right after the code that added it */
+const on = (ev, fn) => { (bus[ev] ||= new Set()).add(fn); if (ev === 'boot' && window.SH && SH.booted) setTimeout(() => { try { fn(); } catch (e) { console.error(e); } }, 0); return () => bus[ev].delete(fn); };
 const emit = (ev, data) => (bus[ev] || []).forEach(fn => { try { fn(data); } catch (e) { console.error(e); } });
 /* the active profile (Profiles, 3.0.0): registered first, so every other 'profile' listener already reads the new state */
 on('profile', d => {
