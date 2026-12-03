@@ -214,11 +214,19 @@ def get_icon(p, extract=True):
                 data = f.read()
         else:  # .exe, .dll or .ico
             data = _hicon_png(path, idx or 0)
+        # written whole under a temporary name, then renamed: another thread extracting the same icon (programs that
+        # share one, such as NVIDIA's NVI2.dll) never reads a file just created and still empty, which means "no
+        # icon here" and sent it to the next candidate
+        tmp = f"{cache}.{threading.get_ident()}.tmp"
         try:
-            with open(cache, "wb") as f:
+            with open(tmp, "wb") as f:
                 f.write(data or b"")
+            os.replace(tmp, cache)
         except OSError:
-            pass
+            try:
+                os.remove(tmp)
+            except OSError:
+                pass
         if data:
             return _uri(data)
     return type_icon(".exe") if had_exe and p.get("source") != "file" else None
@@ -271,8 +279,16 @@ def _com():
         pass
 
 
+_shell_lock = threading.RLock()
+
+
 def _index_png(i):
-    """Icon number i of the system image list at 48 px (the "extra large" list)."""
+    """Icon number i of the system image list at 48 px (the "extra large" list). One thread at a time (see _shell_png)."""
+    with _shell_lock:
+        return _index_png_locked(i)
+
+
+def _index_png_locked(i):
     global _sys_list
     if _sys_list is None:
         try:
@@ -293,12 +309,15 @@ def _index_png(i):
 
 
 def _shell_png(name, attrs=0x80, flags=0x10):
-    """Icon Explorer shows for a name (SHGFI_USEFILEATTRIBUTES: the file does not need to exist) or a PIDL."""
+    """Icon Explorer shows for a name (SHGFI_USEFILEATTRIBUTES: the file does not need to exist) or a PIDL.
+    The system image list (one for the whole process) is asked by one thread at a time: several modules extract icons
+    on 4-6 threads at once, and these calls take a few milliseconds."""
     _com()
-    info = _SHFILEINFOW()
-    if not _shell32.SHGetFileInfoW(name, attrs, ctypes.byref(info), ctypes.sizeof(info), 0x4000 | flags):  # SYSICONINDEX
-        return None
-    return _index_png(info.iIcon)
+    with _shell_lock:
+        info = _SHFILEINFOW()
+        if not _shell32.SHGetFileInfoW(name, attrs, ctypes.byref(info), ctypes.sizeof(info), 0x4000 | flags):  # SYSICONINDEX
+            return None
+        return _index_png_locked(info.iIcon)
 
 
 def _parsed_png(parsing_name):
@@ -313,12 +332,19 @@ def _parsed_png(parsing_name):
         _ole32.CoTaskMemFree(pidl)
 
 
+_mem_lock = threading.RLock()
+
+
 def _mem_get(key, make):
+    """One icon per key, made once, by one thread at a time: four threads asking for the first .exe icon at once got
+    it in one and an empty answer in the other three, and the last answer to arrive was the one kept."""
     if key not in _mem:
-        try:
-            _mem[key] = make()
-        except Exception:
-            _mem[key] = None
+        with _mem_lock:
+            if key not in _mem:
+                try:
+                    _mem[key] = make()
+                except Exception:
+                    _mem[key] = None
     return _mem[key]
 
 

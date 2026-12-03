@@ -5,6 +5,7 @@ import json
 import os
 import re
 import subprocess
+import threading
 import winreg
 import xml.etree.ElementTree as ET
 
@@ -435,24 +436,32 @@ def get_programs(include_store=True):
 
 # ---------------------------------------------------------------- sizes
 _SIZE_CACHE = None
+_SIZE_LOCK = threading.Lock()
 
 
 def _size_cache():
     global _SIZE_CACHE
     if _SIZE_CACHE is None:
-        try:
-            with open(paths.data_path("cache", "sizes.json"), encoding="utf-8") as f:
-                _SIZE_CACHE = json.load(f)
-        except Exception:
-            _SIZE_CACHE = {}
+        with _SIZE_LOCK:            # the background's threads ask at the same time: read the file once
+            if _SIZE_CACHE is None:
+                try:
+                    with open(paths.data_path("cache", "sizes.json"), encoding="utf-8") as f:
+                        c = json.load(f)
+                except Exception:
+                    c = {}
+                _SIZE_CACHE = c if isinstance(c, dict) else {}
     return _SIZE_CACHE
 
 
 def save_size_cache():
+    """Writes the sizes measured so far (also while the background is still measuring: a copy is written, whole)."""
     if _SIZE_CACHE is not None:
         try:
-            with open(paths.data_path("cache", "sizes.json"), "w", encoding="utf-8") as f:
-                json.dump(_SIZE_CACHE, f)
+            snap = _SIZE_CACHE.copy()
+            path = paths.data_path("cache", "sizes.json")
+            with open(path + ".tmp", "w", encoding="utf-8") as f:
+                json.dump(snap, f)
+            os.replace(path + ".tmp", path)
         except OSError:
             pass
 
@@ -478,6 +487,6 @@ def real_size(p, cached_only=False):
         return hit[1]
     if cached_only:
         return None
-    size = paths.folder_size(loc)[0]
+    size = paths.folder_size_parallel(loc)[0]
     c[key] = [mt, size]
     return size

@@ -166,56 +166,49 @@ def icons(ids):
     return out
 
 
-def background(job):
-    """After the list is drawn: missing icons, refreshed Store apps and real sizes.
-    Everything reaches the UI in batches through job.progress(..., icons=..., sizes=..., store=...)."""
-    if not _progs:
-        programs_list()
-    # 1. icons
-    missing = [p for p in _all() if not _icons.get_icon(p, extract=False)]
-    batch = {}
-    for n, p in enumerate(missing):
-        job.check()
-        ic = _icons.get_icon(p)
-        if ic:
-            batch[p["id"]] = ic
-        if len(batch) >= 10:
-            job.progress(n / max(1, len(missing)) * .3, tr("Icons"), force=True, icons=batch, sizes={}, store=None)
-            batch = {}
-    if batch:
-        job.progress(.3, tr("Icons"), force=True, icons=batch, sizes={}, store=None)
-    threading.Thread(target=index.warm, daemon=True, name="index-warm").start()
-    # 2. Store
-    if settings.load().get("show_store", True):
-        job.check()
-        store = _pm.get_store_apps()
-        if store:
-            _pm.save_store_cache(store)
-            with _progs_lock:
-                for k in [k for k, v in _progs.items() if v.get("source") == "store"]:
-                    del _progs[k]
-                for p in store:
-                    _progs[p["id"]] = p
-            job.progress(.45, "Microsoft Store", force=True, icons={}, sizes={},
-                         store=[{**_ui(p), "icon": _icons.get_icon(p, extract=False)} for p in store])
-            sb = {}
-            for p in store:
-                job.check()
-                if not _icons.get_icon(p, extract=False):
-                    ic = _icons.get_icon(p)
-                    if ic:
-                        sb[p["id"]] = ic
-            if sb:
-                job.progress(.5, tr("Store icons"), force=True, icons=sb, sizes={}, store=None)
-    # 3. real sizes on disk
+def _extract_icons(job, progs, base, span, label):
+    """Icons not on disk yet, extracted 4 at a time (each one waits on the disk and the antivirus: ~70 ms cold here),
+    in the list's order (by name) so the rows on screen come first; sent in batches of 10."""
     from concurrent.futures import ThreadPoolExecutor, as_completed
-    progs = _all()
-    sizes, last, done = {}, time.time(), 0
-    with ThreadPoolExecutor(max_workers=4) as ex:
+    missing = sorted((p for p in progs if not _icons.get_icon(p, extract=False)), key=lambda p: p["name"].lower())
+    if not missing:
+        return
+    batch, done = {}, 0
+    ex = ThreadPoolExecutor(max_workers=4, thread_name_prefix="remover-icon")
+    try:
+        futs = {ex.submit(_icons.get_icon, p): p for p in missing}
+        for fut in as_completed(futs):
+            job.check()
+            done += 1
+            try:
+                ic = fut.result()
+            except Exception:
+                ic = None
+            if ic:
+                batch[futs[fut]["id"]] = ic
+            if len(batch) >= 10:
+                job.progress(base + span * done / len(missing), label, force=True, icons=batch, sizes={}, store=None)
+                batch = {}
+    finally:
+        ex.shutdown(wait=True, cancel_futures=True)
+    if batch:
+        job.progress(base + span, label, force=True, icons=batch, sizes={}, store=None)
+
+
+def _measure_sizes(job, progs, base, span, between=None):
+    """Real sizes on disk of the programs' folders (4 programs at a time, each folder listed by 4 threads); the size
+    cache is written every few seconds, so a long first measurement isn't lost if the module is left before it ends.
+    between(): called on this thread after each folder (the Store's answer is sent as soon as it comes)."""
+    from concurrent.futures import ThreadPoolExecutor, as_completed
+    sizes, last, saved, done = {}, time.time(), time.time(), 0
+    ex = ThreadPoolExecutor(max_workers=4, thread_name_prefix="remover-size")
+    try:
         futs = {ex.submit(_pm.real_size, p): p for p in progs}
         for fut in as_completed(futs):
             if job.cancelled:
                 break
+            if between:
+                between()
             done += 1
             p = futs[fut]
             try:
@@ -226,11 +219,62 @@ def background(job):
                 p["size"] = s
                 sizes[p["id"]] = s
             if sizes and time.time() - last > 0.3:
-                job.progress(.5 + .5 * done / max(1, len(progs)), tr("Sizes"), force=True, icons={}, sizes=sizes, store=None)
+                job.progress(base + span * done / max(1, len(progs)), tr("Sizes"), force=True, icons={}, sizes=sizes, store=None)
                 sizes, last = {}, time.time()
-    _pm.save_size_cache()
+            if time.time() - saved > 5:
+                _pm.save_size_cache()
+                saved = time.time()
+    finally:
+        ex.shutdown(wait=True, cancel_futures=True)   # a cancelled job doesn't measure the folders not started yet
     if sizes:
-        job.progress(1, tr("Sizes"), force=True, icons={}, sizes=sizes, store=None)
+        job.progress(base + span, tr("Sizes"), force=True, icons={}, sizes=sizes, store=None)
+
+
+def background(job):
+    """After the list is drawn: missing icons, refreshed Store apps and real sizes.
+    Everything reaches the UI in batches through job.progress(..., icons=..., sizes=..., store=...).
+    The Store query (Get-AppxPackage, ~1 s) runs while the icons and the desktop programs' sizes are done; the Store
+    apps' own icons and sizes follow its answer, as before."""
+    from concurrent.futures import ThreadPoolExecutor
+    if not _progs:
+        programs_list()
+    want_store = settings.load().get("show_store", True)
+    pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix="remover-store")
+    f_store = pool.submit(_pm.get_store_apps) if want_store else None
+    pool.shutdown(wait=False)
+    sent = []
+
+    def store_now(wait=False):
+        """The refreshed Store list to the UI (once), then the Store icons that are missing."""
+        if f_store is None or sent or not (wait or f_store.done()):
+            return
+        sent.append(True)
+        job.check()
+        store = f_store.result()
+        if store:
+            _pm.save_store_cache(store)
+            with _progs_lock:
+                for k in [k for k, v in _progs.items() if v.get("source") == "store"]:
+                    del _progs[k]
+                for p in store:
+                    _progs[p["id"]] = p
+            job.progress(.75, "Microsoft Store", force=True, icons={}, sizes={},
+                         store=[{**_ui(p), "icon": _icons.get_icon(p, extract=False)} for p in store])
+            _extract_icons(job, store, .75, .05, tr("Store icons"))
+    try:
+        # 1. icons
+        _extract_icons(job, _all(), 0, .3, tr("Icons"))
+        threading.Thread(target=index.warm, daemon=True, name="index-warm").start()
+        # 2. real sizes of the desktop programs; 3. the Store's list as soon as it comes, at the latest after them
+        _measure_sizes(job, [p for p in _all() if p.get("source") != "store"], .3, .4, between=store_now)
+        store_now(wait=True)
+        # 4. real sizes of the Store apps
+        if not job.cancelled:
+            _measure_sizes(job, [p for p in _all() if p.get("source") == "store"], .8, .2)
+    finally:
+        if f_store is not None and not f_store.done():
+            f_store.cancel()
+        _pm.save_size_cache()
     return True
 
 
