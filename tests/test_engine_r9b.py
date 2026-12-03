@@ -158,13 +158,24 @@ class MonitorHealthTests(unittest.TestCase):
         def fake_ps(script, timeout=90, as_list=False):
             scripts.append(script)
             return ev
+        from stellarhub.engine import wevt
         with mock.patch.object(drivers, "present_devices", lambda: iter(self.DEVS)), \
+                mock.patch.object(wevt, "events", side_effect=OSError("event log can't be read")), \
                 mock.patch.object(monitor, "ps_json", fake_ps):
             r = monitor.health()
-        self.assertEqual(scripts, [monitor._EVENTS_PS])
+        self.assertEqual(scripts, [monitor._EVENTS_PS])     # only when the event log can't be read in this process
         self.assertEqual(len(r["errors"]), 2)
         self.assertEqual([(e["id"], e["count"]) for e in r["events"]], [(7, 2)])
         self.assertIsInstance(r["fastStartup"], bool)
+
+    def test_no_powershell_when_the_event_log_can_be_read(self):
+        from stellarhub.engine import monitor, wevt
+        rows = [{"src": "disk", "id": 7, "level": 2, "filetime": 134406399900747788, "msg": "bad block\r\nmore"}] * 2
+        with mock.patch.object(drivers, "present_devices", lambda: iter(self.DEVS)), \
+                mock.patch.object(wevt, "events", return_value=rows), \
+                mock.patch.object(monitor, "ps_json", side_effect=AssertionError("no PowerShell")):
+            r = monitor.health()
+        self.assertEqual([(e["id"], e["count"], e["msg"]) for e in r["events"]], [(7, 2, "bad block")])
 
     def test_the_whole_script_when_setupapi_fails(self):
         from stellarhub.engine import monitor

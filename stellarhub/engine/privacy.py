@@ -949,12 +949,23 @@ def defender_normal(mode):
     return "normal" in m and "passive" not in m and "pasiv" not in m and "пассив" not in m
 
 
+def _native_or_ps(name, script):
+    """One of the two scripts' answers read inside this process (secstatus.py: WMI, SetupAPI, the shell; 0.8 s and
+    2.9 s here, the time is Windows' update list) or, when that can't be done, the script itself (2.9 s and 4.9 s,
+    two powershell.exe)."""
+    try:
+        from . import secstatus
+        return getattr(secstatus, name)()
+    except Exception:  # noqa: BLE001
+        return ps_json(script, 60)
+
+
 def protection(job):
     adm = _admin()
     job.progress(.05, tr("Asking Windows Security…"))
     with ThreadPoolExecutor(max_workers=2) as ex:
-        f1 = ex.submit(ps_json, _SC2_PS, 60)
-        f2 = ex.submit(ps_json, _QFE_PS, 60)
+        f1 = ex.submit(_native_or_ps, "sc2", _SC2_PS)
+        f2 = ex.submit(_native_or_ps, "qfe", _QFE_PS)
         job.progress(.2, tr("Reading device security…"))
         lua = _reg(HKLM, _POL_SYS, "EnableLUA", V64)
         consent = _reg(HKLM, _POL_SYS, "ConsentPromptBehaviorAdmin", V64)

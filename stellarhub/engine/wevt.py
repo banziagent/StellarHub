@@ -3,6 +3,7 @@
     count(channel, xpath, cap=5000) -> how many events match (stops counting at cap)
     first_xml(channel, xpath, newest=True) -> the XML of the newest (or oldest) matching event, or None
     times(channel, xpath, cap=500) -> the matching events' times (epoch seconds), newest first
+    events(channel, xpath, cap=60) -> newest first: {src, id, level, filetime, msg} as Get-WinEvent shows them
 
 Used by Health over time (engine/health.py) once a day: crashes, blue screens, disk and hardware errors in the
 System log, and Windows' own boot time (Diagnostics-Performance event 100, readable as administrator). A bad XPath or
@@ -37,6 +38,13 @@ def _wevt():
                                 ctypes.POINTER(wintypes.DWORD)]
         w.EvtClose.restype = wintypes.BOOL
         w.EvtClose.argtypes = [H]
+        w.EvtCreateRenderContext.restype = H
+        w.EvtCreateRenderContext.argtypes = [wintypes.DWORD, ctypes.c_void_p, wintypes.DWORD]
+        w.EvtOpenPublisherMetadata.restype = H
+        w.EvtOpenPublisherMetadata.argtypes = [H, wintypes.LPCWSTR, wintypes.LPCWSTR, wintypes.DWORD, wintypes.DWORD]
+        w.EvtFormatMessage.restype = wintypes.BOOL
+        w.EvtFormatMessage.argtypes = [H, H, wintypes.DWORD, wintypes.DWORD, ctypes.c_void_p, wintypes.DWORD,
+                                       wintypes.DWORD, ctypes.c_void_p, ctypes.POINTER(wintypes.DWORD)]
         _api = w
     return _api
 
@@ -130,3 +138,85 @@ def data(xml, name):
     """The text of <Data Name="name"> in an event's XML, or None."""
     m = re.search(r"<Data Name=['\"]" + re.escape(name) + r"['\"]>([^<]*)</Data>", xml or "")
     return m.group(1) if m else None
+
+
+class _VARIANT(ctypes.Structure):       # EVT_VARIANT
+    _fields_ = [("v", ctypes.c_uint64), ("count", wintypes.DWORD), ("type", wintypes.DWORD)]
+
+
+_EvtRenderContextSystem, _EvtRenderEventValues, _EvtFormatMessageEvent = 1, 0, 1
+_SYS_PROVIDER, _SYS_EVENTID, _SYS_LEVEL, _SYS_TIME = 0, 2, 4, 8
+_EvtVarTypeNull, _EvtVarTypeString = 0, 1
+# EvtFormatMessage errors .NET's EventLogRecord.FormatDescription takes the text of anyway (a value it could not put in)
+_PARTIAL = {15029, 15030, 15031}        # ERROR_EVT_UNRESOLVED_VALUE_INSERT, _PARAMETER_INSERT, MAX_INSERTS_REACHED
+
+
+def _values(ctx, ev):
+    w = _wevt()
+    used, n = wintypes.DWORD(), wintypes.DWORD()
+    w.EvtRender(ctx, ev, _EvtRenderEventValues, 0, None, ctypes.byref(used), ctypes.byref(n))
+    if ctypes.get_last_error() != _ERROR_INSUFFICIENT_BUFFER:
+        return None
+    buf = (ctypes.c_byte * used.value)()
+    if not w.EvtRender(ctx, ev, _EvtRenderEventValues, used.value, buf, ctypes.byref(used), ctypes.byref(n)):
+        return None
+    vals = (_VARIANT * n.value).from_buffer(buf)
+
+    def get(i):
+        if i >= n.value or vals[i].type == _EvtVarTypeNull:
+            return None
+        if vals[i].type == _EvtVarTypeString:
+            return ctypes.wstring_at(vals[i].v) if vals[i].v else None
+        return vals[i].v
+    return get(_SYS_PROVIDER), get(_SYS_EVENTID), get(_SYS_LEVEL), get(_SYS_TIME), buf
+
+
+def _message(pub, ev):
+    """The event's text as EventLogRecord.FormatDescription() gives it, or None."""
+    if not pub:
+        return None
+    w = _wevt()
+    used = wintypes.DWORD()
+    if not w.EvtFormatMessage(pub, ev, 0, 0, None, _EvtFormatMessageEvent, 0, None, ctypes.byref(used)):
+        err = ctypes.get_last_error()
+        if err != _ERROR_INSUFFICIENT_BUFFER and err not in _PARTIAL:
+            return None
+    if not used.value:
+        return None
+    buf = ctypes.create_unicode_buffer(used.value + 1)
+    if not w.EvtFormatMessage(pub, ev, 0, 0, None, _EvtFormatMessageEvent, used.value, buf, ctypes.byref(used)):
+        if ctypes.get_last_error() not in _PARTIAL:
+            return None
+    return buf.value
+
+
+def events(channel, xpath, cap=60):
+    """The matching events, newest first, at most cap: {"src": ProviderName, "id": Id, "level": Level, "filetime":
+    TimeCreated (FILETIME, UTC), "msg": Message, None when it has none}, as Get-WinEvent reads them (the provider's
+    text in the Windows display language: locale 0, as Get-WinEvent's text comes out; the user's format locale can
+    have no text at all, es-ES on an es-MX Windows)."""
+    w = _wevt()
+    ctx = w.EvtCreateRenderContext(0, None, _EvtRenderContextSystem)
+    if not ctx:
+        raise OSError(ctypes.get_last_error(), "EvtCreateRenderContext failed")
+    pubs, out = {}, []
+    h = None
+    try:
+        h = _query(channel, xpath, reverse=True)
+        for ev in _each(h, cap):
+            got = _values(ctx, ev)
+            if not got:
+                continue
+            prov, eid, level, ft, _buf = got
+            if prov not in pubs:
+                pubs[prov] = w.EvtOpenPublisherMetadata(None, prov, None, 0, 0) if prov else None
+            out.append({"src": prov, "id": None if eid is None else eid & 0xFFFF, "level": None if level is None else level & 0xFF,
+                        "filetime": ft, "msg": _message(pubs[prov], ev)})
+    finally:
+        for p in pubs.values():
+            if p:
+                w.EvtClose(p)
+        if h:
+            w.EvtClose(h)
+        w.EvtClose(ctx)
+    return out

@@ -118,11 +118,15 @@ class NvmeHealthLog(unittest.TestCase):
 
 class DisksEndToEnd(unittest.TestCase):
     def test_disks_tidies_every_drive(self):
+        """The PowerShell way (used when WMI can't answer) gives tidy rows; WMI's own rows are in test_native_reads."""
         phys = [counters(), counters(id="0", name="WD PC SN5000S SDEQNSJ-1T00-1002", bus="NVMe", media="SSD", temp=44, tempMax=101)]
 
         def fake_ps(script, timeout=None, as_list=False):
             return [dict(p) for p in phys] if script is M._PHYS_PS else []
         with mock.patch.object(M, "ps_json", side_effect=fake_ps), \
+                mock.patch.object(M, "_phys_wmi", side_effect=OSError("no WMI in tests")), \
+                mock.patch.object(M, "_vols_wmi", side_effect=OSError("no WMI in tests")), \
+                mock.patch.object(M, "_trim_reg", side_effect=OSError("no registry in tests")), \
                 mock.patch.object(M, "_nvme_query", side_effect=lambda n, t, v, l: health_log() if v == M._NVME_LOG_HEALTH else identify()), \
                 mock.patch.object(M.subprocess, "run", side_effect=OSError("no fsutil in tests")), \
                 mock.patch.object(M, "_admin", return_value=True):

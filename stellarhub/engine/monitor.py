@@ -499,21 +499,26 @@ def gpu_info():
 
 # ======================================================================================= disks
 def disks():
-    """Physical disks (with SMART when running as administrator) and partitions with their space."""
+    """Physical disks (with SMART when running as administrator) and partitions with their space. Read inside this
+    process (WMI's Storage namespace and the registry, ~0.2-0.6 s); the PowerShell scripts and fsutil (2.8 / 1.7 s, 2 s
+    of CPU in child processes) only when WMI can't answer."""
     def get_phys():
-        return ps_json(_PHYS_PS, timeout=40, as_list=True)
+        try:
+            return _phys_wmi()
+        except Exception:  # noqa: BLE001
+            return ps_json(_PHYS_PS, timeout=40, as_list=True)
 
     def get_vols():
-        return ps_json(_VOLS_PS, timeout=30, as_list=True)
+        try:
+            return _vols_wmi()
+        except Exception:  # noqa: BLE001
+            return ps_json(_VOLS_PS, timeout=30, as_list=True)
 
     def get_trim():
         try:
-            out = subprocess.run(["fsutil", "behavior", "query", "DisableDeleteNotify"], capture_output=True, timeout=5,
-                                 creationflags=NO_WINDOW).stdout.decode("cp850", "replace")
-            m = re.search(r"NTFS\s+DisableDeleteNotify\s*=\s*(\d)", out)
-            return (m.group(1) == "0") if m else None
-        except Exception:
-            return None
+            return _trim_reg()
+        except Exception:  # noqa: BLE001
+            return _trim_fsutil()
     phys, vols, trim = gather(get_phys, get_vols, get_trim)  # three independent reads, at the same time
     phys = [_with_nvme(_tidy_smart(dict(x))) for x in (phys or []) if isinstance(x, dict)]
     return {"physical": phys, "volumes": vols, "admin": _admin(), "trim": trim}
@@ -650,6 +655,112 @@ _VOLS_PS = r"""
 Get-Partition | Where-Object { $_.Type -ne 'Reserved' } | ForEach-Object { $v = $null; try { $v = $_ | Get-Volume -ErrorAction Stop } catch {}
   [pscustomobject]@{ disk=$_.DiskNumber; letter="$($_.DriveLetter)".Trim(); type="$($_.Type)"; size=$_.Size; hidden=[bool]$_.IsHidden -or -not $_.DriveLetter
     label= if ($v) { $v.FileSystemLabel } else { '' }; fs= if ($v) { $v.FileSystem } else { '' }; free= if ($v) { $v.SizeRemaining } else { $null } } }"""
+
+
+_STORAGE_NS = r"root\Microsoft\Windows\Storage"
+# what the Storage module's type data (Storage.types.ps1xml) shows for these numbers: "$($_.BusType)" in _PHYS_PS
+_BUS = {0: "Unknown", 1: "SCSI", 2: "ATAPI", 3: "ATA", 4: "1394", 5: "SSA", 6: "Fibre Channel", 7: "USB", 8: "RAID",
+        9: "iSCSI", 10: "SAS", 11: "SATA", 12: "SD", 13: "MMC", 14: "Virtual", 15: "File Backed Virtual", 16: "Spaces",
+        17: "NVMe", 18: "SCM", 19: "UFS"}
+_MEDIA = {0: "Unspecified", 3: "HDD", 4: "SSD", 5: "SCM"}
+_HEALTH = {0: "Healthy", 1: "Warning", 2: "Unhealthy", 5: "Unknown"}
+_OPSTATUS = {1: "Other", 2: "OK", 3: "Degraded", 4: "Stressed", 5: "Predictive Failure", 6: "Error",
+             7: "Non-Recoverable Error", 8: "Starting", 9: "Stopping", 10: "Stopped", 11: "In Service", 12: "No Contact",
+             13: "Lost Communication", 14: "Aborted", 15: "Dormant", 16: "Supporting Entity in Error", 17: "Completed",
+             18: "Power Mode", 19: "Relocating", 53252: "Failed Media", 53253: "Split", 53254: "Stale Metadata",
+             53255: "IO Error", 53256: "Unrecognized Metadata", 53269: "Removing From Pool",
+             53270: "In Maintenance Mode", 53271: "Updating Firmware", 53272: "Device Hardware Error",
+             53273: "Not Usable", 53274: "Transient Error", 53276: "Starting Maintenance Mode",
+             53277: "Stopping Maintenance Mode", 53285: "Threshold Exceeded", 53286: "Abnormal Latency"}
+_MBR_TYPE = {1: "FAT12", 2: "Xenix", 3: "Xenix", 4: "FAT16", 5: "Extended", 6: "Logical", 7: "IFS", 10: "OS/2 BootMgr",
+             11: "FAT32", 12: "FAT32 XINT13", 14: "XINT13", 15: "XINT13 Extended", 65: "PReP", 66: "LDM", 99: "Unix",
+             231: "Space Protective"}
+_GPT_TYPE = {"{c12a7328-f81f-11d2-ba4b-00a0c93ec93b}": "System", "{e3c9e316-0b5c-4db8-817d-f92df00215ae}": "Reserved",
+             "{ebd0a0a2-b9e5-4433-87c0-68b6b72699c7}": "Basic", "{5808c8aa-7e8f-42e0-85d2-e1e90434cfb3}": "LDM Metadata",
+             "{af9b60a0-1431-4f62-bc68-3311714a69ad}": "LDM Data", "{de94bba4-06d1-4d40-a16a-bfd50179d6ac}": "Recovery",
+             "{e75caf8f-f680-4cee-afa3-b001e56efc2d}": "Space Protective", "{eeff8352-dd2a-44db-ae83-bee1cf7481dc}": "S2D Cache",
+             "{03aaa829-ebfc-4e7e-aac9-c4d76c63b24b}": "S2D Cache Metadata"}
+_RELIABILITY = ("Temperature", "TemperatureMax", "Wear", "PowerOnHours", "StartStopCycleCount", "ReadErrorsTotal",
+                "WriteErrorsTotal")
+
+
+def _op_status(values):
+    """MSFT_PhysicalDisk.OperationalStatus as "$($_.OperationalStatus)" reads it (the type data's script: an unknown
+    number says "Unknown" ahead of the known ones)."""
+    vals = values if isinstance(values, list) else [] if values is None else [values]
+    unknown = ["Unknown" for v in vals if v not in _OPSTATUS]
+    return " ".join(unknown + [_OPSTATUS[v] for v in vals if v in _OPSTATUS])
+
+
+def _partition_type(mbr, gpt):
+    if mbr is not None and mbr > 0:
+        return _MBR_TYPE.get(mbr, "Unknown")
+    return _GPT_TYPE.get(str(gpt or "").lower(), "Unknown")
+
+
+def _phys_wmi():
+    """_PHYS_PS's rows from WMI (MSFT_PhysicalDisk and, as administrator, its MSFT_StorageReliabilityCounter)."""
+    from . import wmi
+    rows = wmi.query(_STORAGE_NS, "MSFT_PhysicalDisk", ["ObjectId", "DeviceId", "FriendlyName", "MediaType", "BusType",
+                                                        "Size", "HealthStatus", "OperationalStatus", "FirmwareVersion",
+                                                        "SpindleSpeed"],
+                     related=("MSFT_StorageReliabilityCounter", list(_RELIABILITY)))
+    out = []
+    for d in rows:
+        r = (d.get("_related") or [None])[0]
+        g = (lambda k: r.get(k)) if r else (lambda k: None)
+        bus = d.get("BusType")
+        out.append({"id": d.get("DeviceId"), "name": d.get("FriendlyName"), "media": _MEDIA.get(d.get("MediaType"), "Unspecified"),
+                    "bus": "" if bus is None else _BUS.get(bus, "Unknown"), "size": d.get("Size"),
+                    "health": _HEALTH.get(d.get("HealthStatus"), "Unknown"), "op": _op_status(d.get("OperationalStatus")),
+                    "fw": d.get("FirmwareVersion"), "spindle": d.get("SpindleSpeed"),
+                    "temp": g("Temperature"), "tempMax": g("TemperatureMax"), "wear": g("Wear"), "hours": g("PowerOnHours"),
+                    "starts": g("StartStopCycleCount"), "readErr": g("ReadErrorsTotal"), "writeErr": g("WriteErrorsTotal"),
+                    "smart": bool(r)})
+    return out
+
+
+def _vols_wmi():
+    """_VOLS_PS's rows from WMI (MSFT_Partition, without the reserved ones, and each one's MSFT_Volume)."""
+    from . import wmi
+    rows = wmi.query(_STORAGE_NS, "MSFT_Partition", ["ObjectId", "DiskNumber", "DriveLetter", "MbrType", "GptType", "Size",
+                                                     "IsHidden"],
+                     related=("MSFT_Volume", ["FileSystemLabel", "FileSystem", "SizeRemaining"]))
+    out = []
+    for p in rows:
+        kind = _partition_type(p.get("MbrType"), p.get("GptType"))
+        if kind == "Reserved":
+            continue
+        v = (p.get("_related") or [None])[0]
+        dl = p.get("DriveLetter")
+        letter = "" if dl is None else str(dl).strip()
+        out.append({"disk": p.get("DiskNumber"), "letter": letter, "type": kind, "size": p.get("Size"),
+                    "hidden": bool(p.get("IsHidden")) or dl in (None, "", "\x00"),
+                    "label": v.get("FileSystemLabel") if v else "", "fs": v.get("FileSystem") if v else "",
+                    "free": v.get("SizeRemaining") if v else None})
+    return out
+
+
+def _trim_reg():
+    """TRIM as `fsutil behavior query DisableDeleteNotify` says it for NTFS: the registry value it reads (0: on; not
+    set: fsutil says so and there is no answer)."""
+    import winreg
+    try:
+        with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, r"SYSTEM\CurrentControlSet\Control\FileSystem") as k:
+            v, _ = winreg.QueryValueEx(k, "DisableDeleteNotification")
+    except FileNotFoundError:
+        return None
+    return int(v) == 0
+
+
+def _trim_fsutil():
+    try:
+        out = subprocess.run(["fsutil", "behavior", "query", "DisableDeleteNotify"], capture_output=True, timeout=5,
+                             creationflags=NO_WINDOW).stdout.decode("cp850", "replace")
+        m = re.search(r"NTFS\s+DisableDeleteNotify\s*=\s*(\d)", out)
+        return (m.group(1) == "0") if m else None
+    except Exception:
+        return None
 
 
 # ======================================================================================= network
@@ -1015,6 +1126,37 @@ _EVENTS_PS = r"""
   [pscustomobject]@{ src=$_.ProviderName; id=$_.Id; level=$_.Level; t=$_.TimeCreated.ToString('o'); msg=(($_.Message -split "`n")[0]).Trim() } })"""
 
 
+def _events_xpath():
+    """The query Get-WinEvent builds from @{Level=1,2; StartTime=(Get-Date).AddDays(-7)}, character for character
+    (-Verbose shows it): local now minus 7 days, in UTC to the second, the hour written on a 12-hour clock (Windows
+    PowerShell 5.1 formats it with "hh": after 13:00 UTC the window reaches 12 hours further back). Kept as it was so
+    the list stays the same."""
+    import datetime
+    start = (datetime.datetime.now() - datetime.timedelta(days=7)).astimezone(datetime.timezone.utc)
+    return ("*[(System/TimeCreated[@SystemTime>='" + start.strftime("%Y-%m-%dT%I:%M:%S") + ".000Z']) and "
+            "((System/Level=1) or (System/Level=2))]")
+
+
+def _filetime_iso(ft):
+    """A FILETIME as .NET's TimeCreated.ToString('o') writes it: local time, 7 decimals, the offset
+    ("2026-12-02T00:06:30.0747788+01:00")."""
+    import datetime
+    dt = datetime.datetime.fromtimestamp((ft - 116444736000000000) // 10_000_000, datetime.timezone.utc).astimezone()
+    return dt.strftime("%Y-%m-%dT%H:%M:%S") + ".%07d" % (ft % 10_000_000) + dt.isoformat()[-6:]
+
+
+def _events():
+    """_EVENTS_PS's rows from the event log inside this process (wevt.py, ~0.15 s; PowerShell took ~0.5 s and a
+    process), PowerShell when that can't be read."""
+    try:
+        from . import wevt
+        rows = wevt.events("System", _events_xpath(), 60)
+    except Exception:  # noqa: BLE001
+        return ps_json(_EVENTS_PS, timeout=60, as_list=True)
+    return [{"src": r["src"], "id": r["id"], "level": r["level"], "t": _filetime_iso(r["filetime"]) if r["filetime"] else None,
+             "msg": (r["msg"] or "").split("\n")[0].strip()} for r in rows]
+
+
 def _health_devices():
     """(errors, classes) as _HEALTH_PS gives them, from SetupAPI in this process (~20 ms; Win32_PnPEntity and
     Get-PnpDevice took ~2.2 s of the PowerShell script): the connected devices with a problem, and the connected
@@ -1042,14 +1184,14 @@ def _fast_startup():
 
 
 def _health_data():
-    """The health data: devices from SetupAPI and the System log's errors from PowerShell, at the same time; the
+    """The health data: devices from SetupAPI and the System log's errors from the event log, at the same time; the
     whole PowerShell script when SetupAPI cannot list the devices."""
     def devices():
         try:
             return _health_devices()
         except Exception:  # noqa: BLE001
             return None
-    dev, events = gather(devices, lambda: ps_json(_EVENTS_PS, timeout=60, as_list=True))
+    dev, events = gather(devices, _events)
     if dev is None:
         return ps_json(_HEALTH_PS, timeout=60) or {}
     import datetime

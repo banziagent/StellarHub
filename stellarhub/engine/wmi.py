@@ -51,8 +51,12 @@ def _py(v):
         return str(v)
 
 
-def query(namespace, cls, props=None, where=None, timeout=TIMEOUT_S):
-    """Rows of `cls` in `namespace` as dicts of the requested properties (all of them if props is None)."""
+def query(namespace, cls, props=None, where=None, timeout=TIMEOUT_S, related=None):
+    """Rows of `cls` in `namespace` as dicts of the requested properties (all of them if props is None).
+    related=(class, [properties]): each row also gets "_related", the rows of that class associated with it (what a
+    cmdlet piped one object to the next asks: Get-PhysicalDisk | Get-StorageReliabilityCounter): [] when there are
+    none or Windows keeps them back (a counter that needs administrator mode), None when asking failed. The key
+    property of `cls` must be among props for that (it is the object's path)."""
     TimeSpan, EnumerationOptions, ManagementObjectSearcher, ManagementScope, ObjectQuery = _dotnet()
     text = "SELECT " + (", ".join(props) if props else "*") + " FROM " + cls + (" WHERE " + where if where else "")
     try:
@@ -65,7 +69,10 @@ def query(namespace, cls, props=None, where=None, timeout=TIMEOUT_S):
         for obj in searcher.Get():
             try:
                 names = list(props) if props else [p.Name for p in obj.Properties]
-                out.append({n: _py(obj[n]) for n in names})
+                row = {n: _py(obj[n]) for n in names}
+                if related:
+                    row["_related"] = _related(obj, *related)
+                out.append(row)
             finally:
                 obj.Dispose()
         return out
@@ -73,6 +80,19 @@ def query(namespace, cls, props=None, where=None, timeout=TIMEOUT_S):
         raise
     except Exception as e:  # System.Management.ManagementException, access denied, timeout...
         raise WmiError(f"{namespace}: {text}: {e}") from e
+
+
+def _related(obj, cls, props):
+    rows = []
+    try:
+        for r in obj.GetRelated(cls):
+            try:
+                rows.append({n: _py(r[n]) for n in props})
+            finally:
+                r.Dispose()
+    except Exception:  # noqa: BLE001
+        return None
+    return rows
 
 
 def cim_datetime(value):
