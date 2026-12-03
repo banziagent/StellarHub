@@ -1889,8 +1889,13 @@ def _sig_cache_file():
     return _dpath("signatures.json")
 
 
+SIG_WORKERS = 8     # files whose signature is read at once (the time is Windows' catalog and certificate lookups)
+
+
 def _signatures(files):
-    """Authenticode status and signer of each file, cached by path + size + date."""
+    """Authenticode status and signer of each file, cached by path + size + date. Read inside this process
+    (authenticode.py: WTGetSignatureInfo for catalog signatures, then WinVerifyTrust, as Get-AuthenticodeSignature
+    does), several files at once; PowerShell only if that can't be used."""
     cache = _read_json(_sig_cache_file(), {}) or {}
     out, todo = {}, []
     for f in {f for f in files if f}:
@@ -1903,13 +1908,31 @@ def _signatures(files):
             out[f] = cache[k]
         else:
             todo.append((f, k))
-    chunks = [todo[i:i + 120] for i in range(0, len(todo), 120)]
+    if todo:
+        try:
+            from . import authenticode
+            got = authenticode.check_many([f for f, _ in todo], workers=SIG_WORKERS)
+        except Exception:  # noqa: BLE001  (no wintrust API, a failure in it: the old way)
+            got = _signatures_ps([f for f, _ in todo])
+        for f, k in todo:
+            r = got.get(f)
+            if r:
+                cache[k] = out[f] = {"st": r.get("st") or "", "signer": r.get("signer") or ""}
+        try:
+            _write_json(_sig_cache_file(), cache)
+        except OSError:
+            pass
+    return out
 
+
+def _signatures_ps(files):
+    """{path: {st, signer}} from Get-AuthenticodeSignature, in batches of 120 files, 3 PowerShells at once (3.0's
+    way; 68 s for the first Auto-starts check here)."""
     def check(chunk):
         fd, tmp = tempfile.mkstemp(suffix=".txt")
         try:
             with os.fdopen(fd, "w", encoding="utf-8") as fh:
-                fh.write("\n".join(f for f, _ in chunk))
+                fh.write("\n".join(chunk))
             rows = ps_json("Get-Content -LiteralPath '" + tmp.replace("'", "''") + "' -Encoding UTF8 | ForEach-Object { "
                            "$s = Get-AuthenticodeSignature -LiteralPath $_ -ErrorAction SilentlyContinue; "
                            "[pscustomobject]@{ p=[string]$_; s=[string]$s.Status; c=$(if ($s.SignerCertificate) { $s.SignerCertificate.GetNameInfo(0, $false) } else { '' }) } }",
@@ -1919,19 +1942,14 @@ def _signatures(files):
                 os.remove(tmp)
             except OSError:
                 pass
-        return {r.get("p"): r for r in rows if r.get("p")}
+        return {r.get("p"): {"st": r.get("s") or "", "signer": r.get("c") or ""} for r in rows if r.get("p")}
 
+    out = {}
+    chunks = [files[i:i + 120] for i in range(0, len(files), 120)]
     if chunks:
         with ThreadPoolExecutor(max_workers=3) as ex:
-            for res in ex.map(check, chunks):
-                for f, k in todo:
-                    r = res.get(f)
-                    if r:
-                        cache[k] = out[f] = {"st": r.get("s") or "", "signer": r.get("c") or ""}
-        try:
-            _write_json(_sig_cache_file(), cache)
-        except OSError:
-            pass
+            for res in ex.map(check, chunks):      # each batch's own rows (it went over every file for every batch)
+                out.update(res)
     return out
 
 
