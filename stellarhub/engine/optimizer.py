@@ -229,7 +229,8 @@ _IMPACT_CACHE = {}
 def _packaged_startup():
     """Store apps with a startup task (what Task Manager lists besides Run and the Startup folder)."""
     with ThreadPoolExecutor(max_workers=2) as ex:  # both queries at once
-        f_pk = ex.submit(_main_packages)
+        f_pk = ex.submit(ps_json, "Get-AppxPackage -PackageTypeFilter Main | Select-Object Name, PackageFamilyName, PackageFullName, "
+                         "InstallLocation, @{n='Pub';e={$_.PublisherDisplayName}}", timeout=60, as_list=True)
         f_sa = ex.submit(_start_apps)
         pk, start_apps = f_pk.result(), f_sa.result()
     names = {}
@@ -279,17 +280,6 @@ def _packaged_startup():
     with ThreadPoolExecutor(max_workers=8) as ex:
         list(ex.map(one, pk))
     return out
-
-
-def _main_packages():
-    """The user's Store apps as Get-AppxPackage -PackageTypeFilter Main lists them: read in this process (appx.py,
-    ~0.1 s), the cmdlet (1-6 s) when that can't be done."""
-    try:
-        from . import appx
-        return appx.main_packages()
-    except Exception:  # noqa: BLE001
-        return ps_json("Get-AppxPackage -PackageTypeFilter Main | Select-Object Name, PackageFamilyName, PackageFullName, "
-                       "InstallLocation, @{n='Pub';e={$_.PublisherDisplayName}}", timeout=60, as_list=True)
 
 
 _SA = {"t": 0, "d": [], "lock": threading.Lock()}
