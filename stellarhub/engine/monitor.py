@@ -1207,13 +1207,12 @@ _EVENTS_PS = r"""
 
 
 def _events_xpath():
-    """The query Get-WinEvent builds from @{Level=1,2; StartTime=(Get-Date).AddDays(-7)}, character for character
-    (-Verbose shows it): local now minus 7 days, in UTC to the second, the hour written on a 12-hour clock (Windows
-    PowerShell 5.1 formats it with "hh": after 13:00 UTC the window reaches 12 hours further back). Kept as it was so
-    the list stays the same."""
+    """Errors and critical events of the last 7 days (local now minus 7 days, in UTC to the second). Windows
+    PowerShell 5.1 wrote this hour on a 12-hour clock ("hh"), so its window could reach 12 hours further back; the
+    native read keeps the real 7 days."""
     import datetime
     start = (datetime.datetime.now() - datetime.timedelta(days=7)).astimezone(datetime.timezone.utc)
-    return ("*[(System/TimeCreated[@SystemTime>='" + start.strftime("%Y-%m-%dT%I:%M:%S") + ".000Z']) and "
+    return ("*[(System/TimeCreated[@SystemTime>='" + start.strftime("%Y-%m-%dT%H:%M:%S") + ".000Z']) and "
             "((System/Level=1) or (System/Level=2))]")
 
 

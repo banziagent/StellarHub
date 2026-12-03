@@ -80,11 +80,14 @@ class Formats(unittest.TestCase):
         self.assertEqual(monitor._partition_type(7, None), "IFS")
         self.assertEqual(monitor._partition_type(0, "{e3c9e316-0b5c-4db8-817d-f92df00215ae}"), "Reserved")
 
-    def test_event_window_as_get_winevent_writes_it(self):
+    def test_event_window_is_the_last_7_days(self):
+        import datetime
         x = monitor._events_xpath()
-        m = re.search(r"@SystemTime>='\d{4}-\d\d-\d\dT(\d\d):\d\d:\d\d\.000Z'", x)
+        m = re.search(r"@SystemTime>='(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d)\.000Z'", x)
         self.assertTrue(m, x)
-        self.assertTrue(1 <= int(m.group(1)) <= 12, x)      # "hh": a 12-hour clock, as Windows PowerShell 5.1
+        start = datetime.datetime.strptime(m.group(1), "%Y-%m-%dT%H:%M:%S").replace(tzinfo=datetime.timezone.utc)
+        age = datetime.datetime.now(datetime.timezone.utc) - start
+        self.assertLess(abs(age - datetime.timedelta(days=7)), datetime.timedelta(minutes=1), x)   # 24-hour clock
         self.assertIn("((System/Level=1) or (System/Level=2))", x)
 
 
@@ -136,7 +139,13 @@ class SameAsPowerShell(unittest.TestCase):
         new = monitor._events()
         if len(new) != len(old):    # an error logged between the two reads
             old, new = ps_json(monitor._EVENTS_PS, timeout=60, as_list=True), monitor._events()
-        self.assertEqual(new, old)
+        # PowerShell 5.1's window edge depends on the time of day (it writes the hour on a 12-hour clock): compare
+        # the events well inside both windows (both lists are newest first and capped at the same count)
+        import datetime
+        cut = (datetime.datetime.now() - datetime.timedelta(days=6, hours=12)).strftime("%Y-%m-%dT%H:%M:%S")
+        inside = lambda rows: [r for r in rows if (r.get("t") or "")[:19] >= cut]
+        self.assertEqual(inside(new), inside(old))
+        self.assertLessEqual(len(new), 60)
 
     def test_updates_and_tpm(self):
         from stellarhub.engine.ps import ps_json
