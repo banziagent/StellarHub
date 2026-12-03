@@ -315,12 +315,18 @@ html[data-int=min] #v-optimizer .phase .bar.indet>span{animation:none;width:100%
 #v-optimizer .pf-now b{font-weight:500}
 #v-optimizer .pf-ctl .seg{width:100%}
 #v-optimizer .pf-ctl .seg button{font-size:var(--fs-sm);padding:0 6px;height:30px}
+/* a narrow window (issue #43): the labels wrap inside their buttons ("Наилучшее быстродействие") instead of running
+   out of the control; the buttons share the width evenly and grow in height together */
+#v-optimizer :is(.pf-ctl,.pf-bgr) .seg{grid-auto-columns:minmax(0,1fr)}
+#v-optimizer :is(.pf-ctl,.pf-bgr) .seg button{white-space:normal;overflow-wrap:anywhere;hyphens:auto;line-height:1.15;height:auto;padding-block:4px}
+#v-optimizer .pf-ctl .seg button{min-height:30px}
+#v-optimizer .pf-tg .toggle{flex:none}
 #v-optimizer .pf-two{display:flex;flex-direction:column;gap:var(--sp-sm)}
 #v-optimizer .pf-two span{display:block;font-size:var(--fs-cap);margin-bottom:4px}
 #v-optimizer .pf-tg{display:flex;align-items:center;justify-content:space-between;gap:var(--sp-md);font-size:var(--fs-body);padding:6px 2px}
 #v-optimizer .pf-bg{display:flex;flex-direction:column;gap:6px}
 #v-optimizer .pf-bgr{display:grid;grid-template-columns:80px 1fr;align-items:center;gap:var(--sp-sm);font-size:var(--fs-sm)}
-#v-optimizer .pf-bgr .seg button{height:26px;font-size:var(--fs-cap)}
+#v-optimizer .pf-bgr .seg button{font-size:var(--fs-cap);min-height:26px}
 #v-optimizer .pf-empty{display:flex;gap:var(--sp-md);align-items:flex-start;padding:12px;border-radius:var(--r-m);border:1px dashed var(--line2);font-size:var(--fs-sm);color:var(--mute)}
 #v-optimizer .pf-empty svg{color:var(--accent2);margin-top:2px}
 #v-optimizer .pf-d{font-size:var(--fs-sm);color:var(--mute);line-height:1.45}

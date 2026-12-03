@@ -190,6 +190,9 @@ html[data-int=min] #v-updater .u-qrow.st-inst .u-qbar>span{animation:none}
 #v-updater .u-wmain,#v-updater .u-wside{display:flex;flex-direction:column;gap:var(--sp-md);min-width:0;min-height:0}
 #v-updater .u-wmain.u-scroll{padding:0 6px 12px 0}
 #v-updater .u-wside>.u-pause{flex:none}
+/* the five week buttons fit the side column at its narrowest (1024 px wide, issue #43): 6 px a side, not 10 */
+#v-updater .u-pw{grid-auto-columns:minmax(0,1fr)}
+#v-updater .u-pw button{padding:0 6px}
 #v-updater .u-wside>.u-fp{flex:1}
 #v-updater .u-hist .rt b,#v-updater .u-hist .rt span{white-space:normal}
 #v-updater .u-wmain .pan,#v-updater .u-wside .pan{padding:14px 8px 8px}

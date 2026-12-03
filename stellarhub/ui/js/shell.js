@@ -849,8 +849,21 @@ sheet.addEventListener('change', e => {
   const r = e.target.closest('.rng'); if (r) { state.settings[r.dataset.key] = undefined; SH.setSetting(r.dataset.key, +r.value); if (r.dataset.key === 'soundVolume') SH.sound('click', { preview: true }); return; }
   const c = e.target.closest('input[data-color]'); if (c) { state.settings[c.dataset.color] = undefined; SH.setSetting(c.dataset.color, c.value); $$('.swatch', sheet).forEach(x => x.classList.remove('on')); }
 });
+/* a segmented control that changes size (the window made smaller, a card reflowing, a label wrapping) moves its
+   indicator with the selected button: it was placed once and stayed where the button used to be (issue #43) */
+function segWatch(s) {
+  if (s._segSz || typeof ResizeObserver !== 'function') return;
+  const size = g => g.offsetWidth + 'x' + g.offsetHeight;
+  const ro = segWatch.ro || (segWatch.ro = new ResizeObserver(es => es.forEach(({ target: g }) => {
+    if (!g.isConnected) { segWatch.ro.unobserve(g); g._segSz = null; return; }
+    const z = size(g); if (z !== g._segSz) { g._segSz = z; placeSeg(g, true); }
+  })));
+  s._segSz = size(s); ro.observe(s);
+}
 function placeSeg(s, snap) {
-  const on = $('button.on', s), ind = $('.ind', s); if (!on) return;
+  if (!s) return;
+  segWatch(s);
+  const on = $('button.on', s), ind = $('.ind', s); if (!on || !ind) return;
   ind.style.width = on.offsetWidth + 'px'; const x = on.offsetLeft - 3;
   if (snap || !ind.dataset.x) { ind.getAnimations().forEach(a => a.cancel()); ind.style.transform = `translateX(${x}px)`; ind.dataset.x = x; return; }
   anim(ind, [{ transform: `translateX(${ind.dataset.x}px) scaleX(1)` }, { transform: `translateX(${(+ind.dataset.x + x) / 2}px) scaleX(1.12)`, offset: .45 }, { transform: `translateX(${x}px) scaleX(1)` }], { d: 380 });
