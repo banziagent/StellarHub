@@ -64,8 +64,9 @@ class OpenFilesSnapshot(unittest.TestCase):
         t = time.monotonic()
         got = handles.open_files(pids)
         self.assertLess(time.monotonic() - t, 10)
-        mine = [os.path.normcase(p) for pid in pids for p in got.get(pid, [])]
-        # the handle table gives long names; TEMP may be an 8.3 path (CI), so compare the long form
+        # a handle's name is the path as the program opened it, and TEMP may be an 8.3 path (CI): compare long forms,
+        # as the cleaner does (cleaner._norm)
+        mine = [os.path.normcase(os.path.realpath(p)) for pid in pids for p in got.get(pid, [])]
         self.assertIn(os.path.normcase(os.path.realpath(self.file)), mine)
         self.assertNotIn(os.path.normcase(os.path.realpath(self.sub)), mine)  # a folder handle is not an open file
 
