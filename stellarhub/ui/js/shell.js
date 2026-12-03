@@ -795,6 +795,7 @@ function sectionHTML(id) {
       <div class="set inline"><div class="lbl"><div>${t('Built with')}<span>${t('Python, pywebview and WebView2; three.js for the 3D model; Unbounded and Onest fonts.')}</span></div></div></div>
       <div class="set inline"><div class="lbl"><div>${t('Sounds')}<span>${t('Orbital, an original set made for StellarHub (CC0). The soft hover sound is based on “UI hover” by unfa on Freesound (CC0).')}</span></div></div><button class="btn sec" data-act="freesound">${ic('external')}Freesound</button></div>
       <div class="set inline"><div class="lbl"><div>${t('Notification sound')}<span>${t('The notification sound is “UI_Single_Set 2_01” from “UI Utility Pack Vol 1” by JC Sounds on OpenGameArt, licensed under CC BY 4.0; trimmed, faded and loudness-normalized.')}</span></div></div><button class="btn sec" data-act="jcsounds">${ic('external')}OpenGameArt</button></div>
+      ${extRows('about') /* 3.1: LibreHardwareMonitorLib and PawnIO (js/cputemp.js) */}
       <div class="set inline"><div class="lbl"><div>${t('This PC')}<span>${esc(SH.PC.model)}, ${esc(SH.PC.os)}</span></div></div></div>`;
   }
   return '';

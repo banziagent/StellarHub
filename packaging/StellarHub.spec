@@ -41,6 +41,10 @@ a = Analysis(  # noqa: F821
     datas=[
         (os.path.join(ROOT, "stellarhub", "ui"), os.path.join("stellarhub", "ui")),
         (os.path.join(ASSETS, "project_stats.json"), "stellarhub"),
+        # LibreHardwareMonitorLib 0.9.6 (MPL-2.0) and the four .NET Framework helpers it needs (MIT), loaded only when
+        # PawnIO is installed and StellarHub runs as administrator (engine/lhm.py); their licenses and NOTICE.txt with
+        # them. 1.5 MB. Data files, not binaries: nothing of Python's links to them, .NET loads them from this folder.
+        (os.path.join(ROOT, "stellarhub", "vendor", "lhm"), os.path.join("stellarhub", "vendor", "lhm")),
     ],
     # engine modules are loaded by name when the UI first asks for them
     hiddenimports=collect_submodules("stellarhub.engine") + ["pystray._win32"],

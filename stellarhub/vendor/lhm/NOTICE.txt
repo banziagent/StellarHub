@@ -1,0 +1,34 @@
+Third-party files in this folder (stellarhub/vendor/lhm)
+=======================================================
+
+StellarHub loads these .NET Framework assemblies only to read the processor's temperature directly (engine/lhm.py),
+and only when the PawnIO driver is installed and StellarHub runs as administrator. Nothing here is run otherwise.
+They are the net472 / net462 builds, for the .NET Framework 4.x runtime pythonnet uses in StellarHub.
+
+LibreHardwareMonitorLib.dll  0.9.6  (runtimes/win-x64/lib/net472)
+  Source: https://www.nuget.org/packages/LibreHardwareMonitorLib/0.9.6
+          https://github.com/LibreHardwareMonitor/LibreHardwareMonitor (commit 3d331e3370efb858411f19511373eff65a218701)
+  License: Mozilla Public License 2.0 (LICENSE-MPL-2.0.txt). Unmodified; its source is at the address above.
+  It talks only to the PawnIO driver (\\?\GLOBALROOT\Device\PawnIO); it contains no WinRing0 or other driver.
+  It embeds the signed PawnIO modules of PawnIO.Modules 0.1.6 by namazso
+  (https://github.com/namazso/PawnIO.Modules/releases/tag/0.1.6), licensed under the GNU Lesser General Public
+  License 2.1 (LICENSE-LGPL-2.1-PawnIO-modules.txt).
+  Package SHA-512 (nuget.org): nwn6J4tEuiQUcBZgxtWHByKSPE6kx9VfQFx36La0TfezjOXJTfljdQjt1jMFWGcNBLX0OHl8rz/owGPNTqJPFA==
+
+System.Memory.dll                          4.6.3  (lib/net462)  https://www.nuget.org/packages/System.Memory/4.6.3
+System.Buffers.dll                         4.6.1  (lib/net462)  https://www.nuget.org/packages/System.Buffers/4.6.1
+System.Runtime.CompilerServices.Unsafe.dll 6.1.2  (lib/net462)  https://www.nuget.org/packages/System.Runtime.CompilerServices.Unsafe/6.1.2
+System.Numerics.Vectors.dll                4.6.1  (lib/net462)  https://www.nuget.org/packages/System.Numerics.Vectors/4.6.1
+  Microsoft Corporation, from https://github.com/dotnet/maintenance-packages. License: MIT (LICENSE-MIT-dotnet.txt).
+  LibreHardwareMonitorLib needs System.Memory, which needs the other three.
+
+Not included: LibreHardwareMonitorLib's other dependencies (HidSharp, DiskInfoToolkit, RAMSPDToolkit-NDD,
+BlackSharp.Core) are used only by its controller, storage and memory sensors, which StellarHub never opens.
+PawnIO itself is not included either: it is installed by the user, from its own package (winget namazso.PawnIO).
+
+SHA-256 of each file (tests/test_lhm.py checks them):
+  6ebc194316536ba61af5be24508ad9fcbb2ecc685e716c12e787c79530f66bf0  LibreHardwareMonitorLib.dll
+  d5e8e4866f9cfa66f7765660f84b210198893e55335487afe5ebda342c0e913d  System.Memory.dll
+  2d78d770c9cb997199154ae8c018b9f1d1efbc86729f7264dde6dbad2a12cac3  System.Buffers.dll
+  08cbd7278b66f1e68425a82d4b97181a4130d93e3dd91831407aba7212ccdacf  System.Runtime.CompilerServices.Unsafe.dll
+  20c2fa81b8c70d651099d762954f285fd4f942e63b2d7217c145dab8d4b2f4c9  System.Numerics.Vectors.dll

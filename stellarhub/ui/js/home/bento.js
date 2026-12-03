@@ -258,7 +258,13 @@ function read() {
   set('gpu', v.gpu); set('gtemp', v.gpuTemp); set('gpow', v.gpuPower);
   const ve = $('[data-l="vram"]', root); if (ve) ve.textContent = nil(v.vram) ? '—' : SH.t('{used} of {total} GB', { used: fmt1(v.vram), total: v.vramTotal || '–' });
   set('cpu', v.cpu); set('freq', v.cpuFreq, fmt1); set('ctemp', v.cpuTemp);
-  const ct = $('[data-l="ctemp"]', root); if (ct) ct.parentElement.title = nil(v.cpuTemp) ? SH.t('Windows does not report the processor temperature on this PC. Open LibreHardwareMonitor, HWiNFO (with shared memory on) or Core Temp and StellarHub will read it from there.') : v.cpuTempSrc && v.cpuTempSrc !== 'acpi' ? SH.t('from {app}', { app: v.cpuTempSrc }) : '';
+  const ct = $('[data-l="ctemp"]', root);
+  if (ct) {
+    /* no temperature and PawnIO could give it (js/cputemp.js): "Turn on" in place of °C; the tile opens the sheet that offers it */
+    const offer = nil(v.cpuTemp) && SH.cpuTemp && SH.cpuTemp.offering(), u = ct.nextElementSibling;
+    ct.parentElement.title = offer ? SH.t('Turn on CPU temperature') : nil(v.cpuTemp) ? SH.t('Windows does not report the processor temperature on this PC. Open LibreHardwareMonitor, HWiNFO (with shared memory on) or Core Temp and StellarHub will read it from there.') : v.cpuTempSrc && v.cpuTempSrc !== 'acpi' ? SH.t('from {app}', { app: v.cpuTempSrc }) : '';
+    if (u && u.classList.contains('ct-on') !== !!offer) { u.classList.toggle('ct-on', !!offer); u.textContent = offer ? SH.t('Turn on') : '°C'; }
+  }
   set('ram', v.ram, fmt1); set('ramt', v.ramTotal, x => Math.round(x)); set('free', nil(v.diskTotal) ? null : v.diskTotal - v.diskUsed);
   set('down', v.down, fmt1); set('up', v.uptime, uptime); set('bat', v.battery); set('bath', nil(v.batteryHealth) ? null : v.batteryHealth, x => SH.fmtPct(x));
   /* a move under 1 % of the bar is invisible and would keep its spring (and a repaint every frame) running for a second */

@@ -487,6 +487,13 @@ Built with [pywebview](https://github.com/r0x0r/pywebview) (BSD-3), [psutil](htt
 (MIT-CMU), [three.js](https://threejs.org/) (MIT) and the [Unbounded](https://github.com/googlefonts/unbounded)
 and [Onest](https://github.com/simpals/onest) fonts (SIL Open Font License 1.1).
 
+The processor's temperature through PawnIO (only after the user installs it) comes from
+[LibreHardwareMonitorLib](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor) 0.9.6 (MPL-2.0, unmodified),
+which embeds the signed [PawnIO modules](https://github.com/namazso/PawnIO.Modules) by namazso (LGPL-2.1), with
+Microsoft's System.Memory, System.Buffers, System.Runtime.CompilerServices.Unsafe and System.Numerics.Vectors (MIT).
+[PawnIO](https://pawnio.eu/) itself (free, closed-source) is not part of StellarHub. Versions, sources, hashes and the
+license texts are in [`stellarhub/vendor/lhm`](stellarhub/vendor/lhm/NOTICE.txt).
+
 Sounds: **Orbital**, an original set made for StellarHub (CC0), except the soft hover of secondary elements, based on
 ["UI hover"](https://freesound.org/people/unfa/sounds/565131/) by unfa on Freesound (CC0; low-passed and shortened), and the notification
 sound, "UI_Single_Set 2_01.wav" from ["UI Utility Pack Vol 1"](https://opengameart.org/content/jc-sounds-ui-utility-pack-vol-1)

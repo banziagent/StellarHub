@@ -599,6 +599,11 @@ class Sampler:
         self._wake.set()
         self._wake_slow.set()
         self._release_gpu()
+        try:  # LibreHardwareMonitorLib's Computer, if PawnIO was read (engine/lhm.py)
+            from . import sensors
+            sensors.close()
+        except Exception:
+            pass
 
     def _release_gpu(self):
         """Let go of the dedicated GPU's driver sessions (NVML, ADL) so it can power down."""
@@ -698,7 +703,7 @@ class Sampler:
             "batteryPower": b.get("power"), "batteryHealth": b.get("health"), "batteryCycles": b.get("cycles"),
             "batteryDesignWh": b.get("designWh"), "batteryFullWh": b.get("fullWh"),
             "gpu": g.get("gpu"), "gpuTemp": g.get("temp"), "gpuPower": g.get("power"), "gpuClock": g.get("clock"),
-            "vram": g.get("vram"), "vramTotal": g.get("vramTotal"), "fanGpu": g.get("fan"), "fanCpu": None,
+            "vram": g.get("vram"), "vramTotal": g.get("vramTotal"), "fanGpu": g.get("fan"), "fanCpu": self._cpu_fan(),
             "igpu": g.get("igpu"), "gpuState": g.get("state"), "gpus": g.get("gpus"),
             "uptime": int(time.time() - psutil.boot_time()), "ts": time.time(),
         }
@@ -859,6 +864,17 @@ class Sampler:
         except Exception:
             t, src = None, None
         return {"cpuTemp": t, "cpuTempSrc": src}
+
+    def _cpu_fan(self):
+        """The processor fan in rpm: Windows never reports it; only a direct reading through PawnIO (engine/lhm.py) does,
+        when the motherboard names that fan. None otherwise (the interface then follows the load)."""
+        if not self._acpi_missing:
+            return None
+        try:
+            from . import sensors
+            return sensors.peek_fan()
+        except Exception:
+            return None
 
     def _cpu_power(self):
         """Processor package power in W from Windows' own energy meter (PDH "Energy Meter", the RAPL counters the

@@ -111,6 +111,7 @@ async function html(id) {
   const left = k.wide ? await displaysHTML() : `
         <div class="cs-big"><b id="csBig">${bv}</b><span>${esc(bl)}</span></div>
         ${k.stats ? `<div class="cs-stats">${k.stats().map(([a, b, hint]) => `<div><span>${a}</span><b${hint ? ` title="${esc(hint)}"` : ''}>${b}</b></div>`).join('')}</div>` : ''}
+        ${id === 'cpu' ? '<div data-ct-slot hidden></div>' /* "Turn on CPU temperature" (js/cputemp.js) when none arrives */ : ''}
         ${k.chart ? `<div class="cs-chart"><span>${k.chart.label}</span><canvas></canvas></div>` : ''}
         ${k.meter ? `<div class="cs-meter"><div><span>${k.meter().label}</span><b>${T.has('batteryHealth') ? SH.fmtPct(k.meter().v * 100) : dash}</b></div><div class="bar ok"><span style="transform:scaleX(0)"></span></div></div>` : ''}
         ${k.list ? `<div class="cs-list">${k.list().map(([i, a, b]) => `<div><span class="ri">${ic(i)}</span><span><b>${esc(a)}</b>${b ? `<small>${esc(b)}</small>` : ''}</span></div>`).join('')}</div>` : ''}`;
@@ -161,6 +162,7 @@ async function openComponent(id, given) {
   open = id; origin = findOrigin(id, given);
   sheet.innerHTML = await html(id); if (open !== id) return;
   chart = $('.cs-chart canvas', sheet); root.classList.add('on'); sheet.classList.toggle('wide', !!CFG[id].wide);
+  if (id === 'cpu' && SH.cpuTemp) SH.cpuTemp.paint(true);
   const to = sheet.getBoundingClientRect();
   anim(scrim, [{ opacity: 0 }, { opacity: 1 }], { d: 260 });
   if (origin) {

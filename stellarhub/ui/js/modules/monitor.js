@@ -321,7 +321,7 @@ R.cpu = (el, t) => {
     <div class="pan wide" data-asm>${head(_t('Processor usage'), _t('last minute'))}
       <div class="hero"><div class="big"><span id="cU">0</span><small>%</small></div>
         <div class="legend"><span><i style="background:var(--accent)"></i>${_t('usage')}</span><span class="ltemp"><i class="dash" style="border-color:var(--accent2)"></i>${_t('temperature')}</span></div></div>
-      <div class="chwrap tall">${cv('cCh')}</div>${axis}</div>
+      <div class="ct-mon" data-ct-slot hidden></div><div class="chwrap tall">${cv('cCh')}</div>${axis}</div>
     <div class="pan" data-asm>${head(_t('Status'), _t('live'))}<div class="stats">
       ${stat(_t('Frequency'), 'cF', 'GHz', _t('base {v}', { v: esc(row('cpu', LBL.base) || '–') }))}${stat(_t('Temperature'), 'cT', '°C', '<span id="cTw"></span>')}
       ${stat(_t('Power draw'), 'cPw', 'W', '<span id="cPwW"></span>')}
@@ -332,6 +332,7 @@ R.cpu = (el, t) => {
     <div class="pan" data-asm>${head(_t('Specifications'))}<dl class="spec">
       <dt>${_t('Model')}</dt><dd>${esc(c.title)}</dd>${specRows(c.rows)}</dl></div>
   </div>`;
+  if (SH.cpuTemp) SH.cpuTemp.paint(true);  /* "Turn on CPU temperature" in the slot above, when none arrives */
   num(t, S(el, 'cU'), v => v.cpu);
   chart(t, S(el, 'cCh'), { series: [{ key: 'cpu', col: 'accent', fill: true, label: _t('Usage') }, { key: 'cpuTemp', col: 'accent2', dash: [5, 4], w: 1.5, label: _tc('Temp.'), unit: ' °C', opt: true }] });
   num(t, S(el, 'cF'), v => v.cpuFreq, fmt1); num(t, S(el, 'cT'), v => v.cpuTemp); num(t, S(el, 'cPw'), v => v.cpuPower, fmt1);

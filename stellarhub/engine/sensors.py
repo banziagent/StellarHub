@@ -10,6 +10,9 @@ give nothing, StellarHub takes the reading from a monitor that is already runnin
 - LibreHardwareMonitor or OpenHardwareMonitor (their WMI namespaces)
 - on AMD processors with Radeon graphics, AMD's own display driver library (engine/adl.py), which reports the
   processor's temperature for its integrated graphics
+- last, when the user has installed PawnIO (a signed driver by namazso, through an explicit "Quick install" in the
+  interface) and StellarHub runs as administrator: LibreHardwareMonitorLib reads the processor's own sensors
+  (engine/lhm.py, loaded only then)
 
 Everything here is read-only and quick; nothing is installed or started.
 """
@@ -196,5 +199,41 @@ def cpu_temp(max_age=2.0):
                 t = None
             if t is not None:
                 val = (t, "AMD Software")
+            else:
+                t, fan = direct()
+                if t is not None:
+                    val = (t, "PawnIO")
     _last.update(at=time.monotonic(), val=val)
     return val
+
+
+_fan = {"at": -1e9, "val": None}
+
+
+def direct():
+    """(°C, processor fan rpm) from the processor's own sensors through PawnIO (engine/lhm.py), or (None, None). The
+    module is imported only here, once every cheaper source has said nothing; it never raises."""
+    try:
+        from . import lhm
+        t, fan = lhm.read()
+    except Exception as e:
+        print("[lhm] read:", e)
+        t, fan = None, None
+    _fan.update(at=time.monotonic(), val=fan)
+    return t, fan
+
+
+def peek_fan(max_age=8.0):
+    """The processor fan's rpm from the last direct reading, if recent (Windows itself never reports it)."""
+    return _fan["val"] if time.monotonic() - _fan["at"] < max_age else None
+
+
+def close():
+    """Lets go of LibreHardwareMonitorLib's Computer, if it was ever loaded (the telemetry stops: quit)."""
+    import sys
+    lhm = sys.modules.get(__package__ + ".lhm")
+    if lhm is not None:
+        try:
+            lhm.close()
+        except Exception as e:
+            print("[lhm] close:", e)

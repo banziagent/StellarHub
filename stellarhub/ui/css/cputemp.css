@@ -1,0 +1,30 @@
+/* StellarHub · "Turn on CPU temperature" (3.1, js/cputemp.js): the offer in Home's CPU sheet and Live Monitor's
+   Processor tab, the hint on Home's CPU tile, the install's progress. Tokens only: it works in both modes. */
+[data-ct-slot][hidden]{display:none}
+.ct-offer{display:flex;flex-direction:column;gap:var(--sp-sm);padding:12px 14px;border-radius:var(--r-m);background:color-mix(in oklab,var(--accent2) 7%,var(--raise));
+  border:1px solid color-mix(in oklab,var(--accent2) 26%,var(--line))}
+.ct-h{display:flex;align-items:center;gap:8px;min-width:0}
+.ct-h svg{width:var(--ic-m);height:var(--ic-m);color:var(--accent2);flex:none}
+.ct-h b{font-weight:600;overflow-wrap:anywhere}
+.ct-offer p{color:var(--mute);font-size:var(--fs-sm);line-height:1.45;overflow-wrap:anywhere}
+.ct-acts{display:flex;flex-wrap:wrap;gap:6px}
+.ct-acts .btn{max-width:100%;white-space:normal;height:auto;min-height:28px;padding-top:4px;padding-bottom:4px;text-align:start}
+.ct-acts .btn.ghost:last-child{margin-left:auto}
+/* Live Monitor: inside the Processor usage panel, between the figure and the chart (the chart gives up the room) */
+#v-monitor .ct-mon{flex:none;margin:2px 0 10px}
+#v-monitor .ct-mon .ct-offer{padding:10px 12px;gap:6px}
+/* a short window: the chart keeps its room; the sentence stays in the offer's tooltip */
+@media (max-height:820px){
+  #v-monitor .ct-mon .ct-offer{flex-direction:row;flex-wrap:wrap;align-items:center;column-gap:var(--sp-md);padding:8px 10px}
+  #v-monitor .ct-mon .ct-offer p{display:none}
+  #v-monitor .ct-mon .ct-acts{flex:1 1 auto}
+}
+/* Home's CPU tile: "Turn on" in place of °C while the offer applies (the tile opens the sheet with it) */
+.hv-bento .nums small.ct-on{color:var(--accent2);font-weight:600;margin-left:6px}
+/* the install's progress in the mini sheet */
+.ct-prog{display:flex;flex-direction:column;gap:10px}
+.ct-step{color:var(--ink);overflow-wrap:anywhere}
+.ct-prog .bar.busy>span{animation:ct-pulse calc(1.4s*var(--f,1)) ease-in-out infinite}
+@keyframes ct-pulse{50%{opacity:.55}}
+.ct-res.success{color:var(--ink)} .ct-res.warning{color:var(--warn)} .ct-res.error{color:var(--bad)}
+@media (max-width:760px){.ct-acts .btn.ghost:last-child{margin-left:0}}
