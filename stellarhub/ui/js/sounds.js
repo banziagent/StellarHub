@@ -218,10 +218,16 @@ const LOADING = [
 const LOAD_SK = 100;     /* a bare .sk block counts from this height (a chart, a panel being read), not a line of text */
 const LOAD_AFTER = 400, LOAD_EVERY = 200;
 /* on screen: SH.onScreen (core.js), the same test count_tick and percent_step use */
+/* looked for in the view in front and outside the views (a dialog, the Settings sheet), not in the whole page: it
+   held every visited module's skeletons, matched five times a second (2 % of a core on Home after visiting them) */
 function loading() {
-  for (const el of $$(LOADING)) {
-    if (el.matches('.sk') && el.getBoundingClientRect().height < LOAD_SK) continue;  /* (a skeleton row counts by itself) */
-    if (SH.onScreen(el)) return true;
+  const roots = [document.getElementById('v-' + state.view), ...[...document.body.children].filter(c => c.id !== 'views')];
+  for (const r of roots) {
+    if (!r) continue;
+    for (const el of r.matches(LOADING) ? [r, ...r.querySelectorAll(LOADING)] : r.querySelectorAll(LOADING)) {
+      if (el.matches('.sk') && el.getBoundingClientRect().height < LOAD_SK) continue;  /* (a skeleton row counts by itself) */
+      if (SH.onScreen(el)) return true;
+    }
   }
   return false;
 }

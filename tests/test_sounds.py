@@ -553,7 +553,9 @@ const el = () => ({ dataset: {}, style: { setProperty: noop }, animate: () => ({
 let DIALOGS = [], LOADERS = [], COVER = null, HIT = null;
 /* LOADERS: loading indicators (see loader() in the tests); COVER: something over the middle of the window; HIT: what
    is under it otherwise (a counter), else the first loader */
-globalThis.document = { documentElement: el(), body: {}, hidden: false, addEventListener: listen, querySelector: () => null,
+globalThis.document = { documentElement: el(), body: { children: [] }, hidden: false, addEventListener: listen, querySelector: () => null,
+  /* the view in front (the loading check looks there): its indicators are the page's, onScreen tells whose they are */
+  getElementById: id => ({ id, matches: () => false, querySelectorAll: s => document.querySelectorAll(s) }),
   querySelectorAll: s => s.includes('.cs-o') ? DIALOGS : s.includes('.du-radar') ? LOADERS : [],
   elementFromPoint: () => COVER || HIT || LOADERS[0] || null, createElement: tag => node(tag) };
 /* a small DOM node, enough for SH.rollNumber's cells */

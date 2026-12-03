@@ -19,7 +19,9 @@ html[data-int=min] #v-drivers .du-radar.on .sweep{animation-duration:4s}
 #v-drivers .du-hero-t .phase{display:block;min-height:20px}
 #v-drivers .du-indet{height:4px;border-radius:var(--r-xs);background:var(--raise2);overflow:hidden;margin-top:12px;max-width:420px;opacity:0;transition:opacity calc(250ms*var(--f))}
 #v-drivers .du-indet.on{opacity:1}
-#v-drivers .du-indet span{display:block;height:100%;width:34%;border-radius:var(--r-xs);background:linear-gradient(90deg,transparent,var(--accent2),transparent);animation:duIndet calc(1400ms*var(--f) + 300ms) cubic-bezier(.5,0,.3,1) infinite}
+#v-drivers .du-indet span{display:block;height:100%;width:34%;border-radius:var(--r-xs);background:linear-gradient(90deg,transparent,var(--accent2),transparent)}
+/* it runs only while it shows (the bar stays in the hero, transparent, between searches: it ran at every frame) */
+#v-drivers .du-indet.on span{animation:duIndet calc(1400ms*var(--f) + 300ms) cubic-bezier(.5,0,.3,1) infinite}
 @keyframes duIndet{from{transform:translateX(-110%)}to{transform:translateX(310%)}}
 #v-drivers .du-hero-a{display:flex;gap:var(--sp-sm);align-items:center}
 #v-drivers .du-time{font-size:var(--fs-sm);color:var(--faint);min-width:44px;text-align:right}

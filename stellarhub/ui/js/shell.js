@@ -464,7 +464,7 @@ function go(name, opts = {}) {
   }
   /* the incoming view starts clean: no leftovers from a previous exit (blur, scale, opacity) */
   to.getAnimations().forEach(a => a.cancel()); to.style.transform = to.style.filter = to.style.opacity = '';
-  to.classList.add('is-on');
+  to.classList.add('is-on'); wakeView(to);
   const cam = S().camera && SH.effInt() !== 'min' && !state.lite;
   let outA;
   if (fromName === 'home') {
@@ -485,11 +485,31 @@ function go(name, opts = {}) {
   }
   const def = registry.modules[name];
   if (def) { try { def.enter && def.enter(); def.enterTab && def.enterTab(modState[name].tab, $(`#v-${name} .tab[data-tab="${modState[name].tab}"]`), ctxFor(m)); } catch (e) { console.error(e); } }
-  if (outA) outA.finished.then(() => { if (token === navToken && state.view !== fromName) from.classList.remove('is-on'); if (token === navToken) SH.homeAnimating = false; }).catch(() => {});
+  if (outA) outA.finished.then(() => { if (token === navToken && state.view !== fromName) { from.classList.remove('is-on'); restViews(); } if (token === navToken) SH.homeAnimating = false; }).catch(() => {});
   $$('.view.is-on').forEach(v => { if (v !== to && v !== from) v.classList.remove('is-on'); });
+  restViews();
   pushHist();
 }
 SH.go = go;
+/* A view out of sight stops its endless animations (a spinner or an indeterminate bar left in place, a skeleton's
+   sweep, the battery's bolt, the benchmark's satellite): even under content-visibility:hidden each one asked for a new
+   frame at every refresh of the screen (144 a second here, where Home alone asks ~20), and Home idled at twice its CPU
+   once the modules had been visited (3.0.0: 18-23 % of a core -> 33-53 %, the page's renderer 8-10 % -> 19-34 %).
+   Paused when the view is hidden (and every 2 s, for one a hidden module starts in the background), played again when
+   the view is shown; one the module paused itself stays paused. */
+const endless = a => a.playState === 'running' && a.effect && a.effect.getComputedTiming().endTime === Infinity;
+function restViews() {
+  for (const a of document.getAnimations()) {
+    if (!endless(a)) continue;
+    const t = a.effect.target, v = t && t.closest && t.closest('.view');
+    if (v && !v.classList.contains('is-on')) { a.pause(); a.shRest = true; }
+  }
+}
+function wakeView(v) {
+  for (const a of v.getAnimations({ subtree: true })) if (a.shRest) { a.shRest = false; if (a.playState === 'paused') a.play(); }
+}
+setInterval(() => { if (!document.hidden) restViews(); }, 2000);
+SH.restViews = restViews;
 const COMP_TAB = { cpu: 'cpu', gpu: 'gpu', ram: 'memory', ssd: 'disks', wifi: 'network', battery: 'battery', display: 'overview', audio: 'overview', sys: 'health' };
 SH.openComponent = id => go('monitor', { tab: COMP_TAB[id] || 'overview' });
 $('#brand').addEventListener('click', () => go('home')); $('#brand').title = SH.t('Go Home');
