@@ -82,6 +82,19 @@ def prepare():
     return Launch(sys.argv)
 
 
+def elevate_early(launch):
+    """Always open as administrator, decided before the start screen and the heavy imports (elevation.elevate_early).
+    Never fails the start: an error just leaves the decision to acquire(). True when this copy must exit."""
+    if launch.handoff:
+        return False
+    try:
+        return elevation.elevate_early()
+    except Exception as e:  # noqa: BLE001
+        print("[start] early elevation:", e, flush=True)
+        elevation._early.clear()
+        return False
+
+
 def show_splash(launch):
     """The start screen comes first, before anything that can wait (StellarHub opens with it, like FL Studio).
     Never two at once: when another copy is starting with its start screen up (StellarHub opened twice), this one

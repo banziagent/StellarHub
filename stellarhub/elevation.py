@@ -230,25 +230,65 @@ def wants_elevation():
         return False
 
 
-def elevate_on_start():
-    """If the user chose permanent administrator mode and this copy is not elevated: relaunch elevated
-    (first through the scheduled task, with no prompt; if it does not exist, with the UAC prompt). Returns True if we must exit.
-    The start screen is already up ("Opening as administrator…") and stays until the elevated copy takes over."""
-    if not wants_elevation():
-        return False
-    hidden = "--tray" in sys.argv
-    phase("elevating")
-    if hidden:  # the task can't take arguments: the elevated copy reads this note and stays in the tray
+# What elevate_early did at this start: "task" with the time it ran the task (the elevated copy is on its way: wait for
+# it, never run the task twice), "prompt" (no usable task: go straight to Windows' prompt), or nothing (it did not run).
+_early = {}
+EARLY_WAIT = 2.0  # s without a start screen of its own while the elevated copy starts; then this copy shows one
+
+
+def _note_hidden():
+    """--tray: the task can't take arguments, so the elevated copy reads this note and stays in the tray."""
+    if "--tray" in sys.argv:
         try:
             Path(START_HIDDEN).parent.mkdir(parents=True, exist_ok=True)
             Path(START_HIDDEN).touch()
         except OSError:
             pass
-    splash = _hand_over_splash()
+
+
+def elevate_early():
+    """Before the start screen and the heavy imports (app.main, right after the log and the language): an all-users
+    install with Always open as administrator runs its task here, and this copy is gone as soon as the elevated one
+    holds the lock (its own start screen is up by then). In 3.0.0 this copy first imported and drew its start screen
+    (0.6 s from main to running the task, median of 19 starts in a real log; over 2 s at a cold logon) only to
+    hand it over. Only the task route: Windows' prompt (UAC) stays after the start screen, which says what is being
+    asked. True when this copy must exit. A copy already running (even elevated) is left to acquire(), which shows it."""
+    _early.clear()
+    if "--wait-pid" in sys.argv or not wants_elevation() or instance.mutex_exists():
+        return False
+    phase("elevating (before the start screen)")
+    if not (uses_admin_task() and task_opens_this_copy(ADMIN_TASK)):
+        _early["route"] = "prompt"
+        return False
+    _note_hidden()
     ran_at = time.time()
+    if not _run_task(ADMIN_TASK):
+        _early["route"] = "prompt"
+        return False
+    _early.update(route="task", at=ran_at)
+    if elevated_copy_started(EARLY_WAIT):
+        phase("elevated copy started (task)")
+        return True
+    return False  # slow (a cold logon, an antivirus scan): the start screen comes up while elevate_on_start waits
+
+
+def elevate_on_start():
+    """If the user chose permanent administrator mode and this copy is not elevated: relaunch elevated
+    (first through the scheduled task, with no prompt; if it does not exist, with the UAC prompt). Returns True if we must exit.
+    The start screen is already up ("Opening as administrator…") and stays until the elevated copy takes over.
+    elevate_early may have run the task already: then this only waits for that copy (or falls back to the prompt)."""
+    if not wants_elevation():
+        return False
+    hidden = "--tray" in sys.argv
+    early, early_at = _early.pop("route", None), _early.pop("at", None)  # used once
+    phase("elevating")
+    _note_hidden()
+    splash = _hand_over_splash()
+    ran_at = early_at or time.time()
     # only an all-users install runs its task: a per-user copy never starts one (the elevated copy Windows' prompt
     # opens below removes a task an earlier version made for it)
-    if uses_admin_task() and task_opens_this_copy(ADMIN_TASK) and _run_task(ADMIN_TASK):
+    if early == "task" or (early is None and uses_admin_task() and task_opens_this_copy(ADMIN_TASK)
+                           and _run_task(ADMIN_TASK)):
         # a copy the task did start but that is slow to reach the lock (a cold logon, an antivirus scan) gets up to a
         # minute: ending it after 8 s brought the Windows prompt at every such logon
         if elevated_copy_started() or (_copy_started_since(ran_at) and elevated_copy_started(52)):

@@ -75,6 +75,8 @@ def main():
     if startup.run_command(sys.argv):
         return
     launch = startup.prepare()
+    if startup.elevate_early(launch):
+        _leave()  # the elevated copy (the administrator task) took over before this one drew anything
     startup.start_prefetch()  # imports and the tray icon load while the start screen comes up
     startup.show_splash(launch)
     if not startup.acquire(launch):
