@@ -18,7 +18,7 @@ import psutil
 from ..i18n import tr
 from .ps import ps_json, gather
 
-EXPORTS = {"processes", "end_process", "open_location", "disks", "network", "public_ip", "dns_test", "set_dns",
+EXPORTS = {"processes", "prepare", "end_process", "open_location", "disks", "network", "public_ip", "dns_test", "set_dns",
            "dns_undo", "battery_report", "health", "gpu_info", "memory_info", "icons"}
 
 NO_WINDOW = 0x08000000
@@ -108,13 +108,18 @@ def _services():
 
 
 def _warm_rows():
-    """What the first processes() needs once its counters are read: System.Drawing (the icons) and the services."""
+    """What the first processes() needs once its counters are read: the services' program files and the two icons most
+    rows without their own get (the Windows logo, the generic program); the icons no longer need .NET (removal/icons.py)."""
     try:
         from .removal import icons
-        icons._dotnet()
+        icons.windows_icon()
+        icons.type_icon(".exe")
     except Exception:  # noqa: BLE001
         pass
-    _services()
+    try:
+        _services()
+    except Exception:  # noqa: BLE001
+        pass
 
 
 def _find_exe(name):
@@ -216,6 +221,10 @@ class _PdhArray:
 
 _pdh = None
 _pdh_next = 0.0      # monotonic time before which a failed PDH setup is not tried again
+_pdh_at = 0.0        # monotonic time of the counters' last reading
+_pdh_read = False    # processes() has read the open query (one opened by prepare() hasn't yet)
+_prep = {"thread": None, "warm": None}
+PREP_KEEP = 90       # seconds a query opened by prepare() waits for Live Monitor before it is closed (it holds 6-8 MB)
 PDH_RETRY = 60       # seconds between attempts to set the counters up again after they failed
 _ps_io = {}          # fallback: pid -> (bytes read+written, time)
 PDH_PATHS = {"pid": r"\Process(*)\ID Process", "cpu": r"\Process(*)\% Processor Time",
@@ -285,20 +294,73 @@ def _read_psutil():
     return inst, {"cpu": cpu, "ram": ram, "io": io}, {}
 
 
+def prepare():
+    """The pointer is on Live Monitor's button (or the keyboard's focus): its process counters open now, on another
+    thread (~0.5 s, with the services' program files), so the visit's first processes() only reads them. Not before:
+    an open query holds 6-8 MB, so it is not opened at start for everyone, and one Live Monitor doesn't read within
+    PREP_KEEP seconds is closed again. Answers whether it started anything."""
+    t = _prep["thread"]
+    if (t is not None and t.is_alive()) or _pdh is not None or time.monotonic() < _pdh_next:
+        return False
+    t = _prep["thread"] = threading.Thread(target=_prepare, daemon=True, name="monitor-prepare")
+    t.start()
+    return True
+
+
+def _prepare():
+    global _pdh, _pdh_next, _pdh_at, _pdh_read
+    try:
+        with _lock:
+            if _pdh is not None or time.monotonic() < _pdh_next:
+                return
+            warm = _prep["warm"] = threading.Thread(target=_warm_rows, daemon=True, name="monitor-warm")
+            warm.start()
+            p = _PdhArray(PDH_PATHS)
+            if not p.healthy():
+                p.close()
+                _pdh_next = time.monotonic() + PDH_RETRY
+                return
+            _pdh, _pdh_at, _pdh_read = p, time.monotonic(), False
+        t = threading.Timer(PREP_KEEP, _drop_unread, args=(p,))
+        t.daemon = True
+        t.start()
+    except Exception:  # noqa: BLE001
+        pass
+
+
+def _drop_unread(p):
+    """The query prepare() opened, never read: closed (Live Monitor wasn't opened after all)."""
+    global _pdh
+    with _lock:
+        if _pdh is p and not _pdh_read:
+            p.close()
+            _pdh = None
+
+
 def processes(known=None):
     """Processes grouped by program (like Task Manager), read in one go with Windows performance counters:
     CPU in % of the total, private RAM in MB, disk in MB/s, GPU in %, network = open connections.
     If the counters don't work (corrupted performance counters) it falls back to psutil (no GPU per process)
     and tries to set the counters up again every PDH_RETRY seconds.
     The icon is only sent for programs the interface does not know yet (`known`)."""
-    global _pdh, _pdh_next
+    global _pdh, _pdh_next, _pdh_at, _pdh_read
     known = set(known or [])
     with _lock:
         data = None
         warm = None
-        if _pdh is None and time.monotonic() >= _pdh_next:
+        if _pdh is not None and not _pdh_read:
+            # opened by prepare(): its first reading is the one to compare with. A moment ago, as the first call
+            # always had (at least 0.25 s); long ago (the pointer passed by earlier), a new one 0.25 s before
+            warm = _prep["warm"]
+            age = time.monotonic() - _pdh_at
+            if age > 2.0:
+                _pdh.collect()
+                time.sleep(0.25)
+            elif age < 0.25:
+                time.sleep(0.25 - age)
+        elif _pdh is None and time.monotonic() >= _pdh_next:
             # the first call: while the counters open (~0.5 s) and take their first reading (0.25 s), what the rows need
-            # next is loaded on another thread (.NET for the icons, ~0.3 s; the services' program files, ~0.1 s)
+            # next is loaded on another thread (the services' program files, ~0.1 s, and the two common icons)
             warm = threading.Thread(target=_warm_rows, daemon=True, name="monitor-warm")
             warm.start()
             _pdh = _PdhArray(PDH_PATHS)
@@ -309,6 +371,7 @@ def processes(known=None):
                 _pdh, _pdh_next = None, time.monotonic() + PDH_RETRY
         if _pdh is not None:
             data = _read_pdh(_pdh)
+            _pdh_at, _pdh_read = time.monotonic(), True
             if data is None:  # it stopped working: drop it and retry later (never cache a failed query forever)
                 _pdh.close()
                 _pdh, _pdh_next = None, time.monotonic() + PDH_RETRY

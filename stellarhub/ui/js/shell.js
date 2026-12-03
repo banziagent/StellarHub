@@ -235,6 +235,12 @@ const dks = $$('.dk', dock).map(el => ({ el, s: new Spring(1, 320, 24), cx: 0, d
 const dseps = $$('.sep', dock).map(el => ({ el, before: dks.filter(d => d.el.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING).length, px: '' }));
 const dotX = new Spring(0, 260, 24); let dockMouse = null, dockCx = false, dockBusy = false, dockHot = false, dockPx = '';
 dock.addEventListener('pointermove', e => dockMouse = e.clientX);
+/* the pointer (or the focus) on Live Monitor's button: its process counters open now (~0.5 s), not at the click
+   (engine monitor.prepare: on another thread, closed again if Live Monitor isn't opened) */
+let monPrepAt = -1e9;
+const monPrep = e => { if (!e.target.closest || !e.target.closest('[data-go="monitor"]') || performance.now() - monPrepAt < 30000 || !SH.tele || SH.tele.simulated) return;
+  monPrepAt = performance.now(); SH.engine('monitor', 'prepare').catch(() => {}); };
+dock.addEventListener('pointerover', monPrep); dock.addEventListener('focusin', monPrep);
 dock.addEventListener('pointerleave', () => { dockMouse = null; dockCx = false; });
 const dotEl = $('#dockDot');
 tickers.add(dt => {
