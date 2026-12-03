@@ -56,6 +56,8 @@ def _dlls():
         k.CloseHandle.argtypes = [wt.HANDLE]
         k.QueryDosDeviceW.restype = wt.DWORD
         k.QueryDosDeviceW.argtypes = [wt.LPCWSTR, wt.LPWSTR, wt.DWORD]
+        k.GetFinalPathNameByHandleW.restype = wt.DWORD
+        k.GetFinalPathNameByHandleW.argtypes = [wt.HANDLE, wt.LPWSTR, wt.DWORD, wt.DWORD]
         _api = (nt, k)
     return _api
 
@@ -140,6 +142,21 @@ def dos_path(native, devices):
     return letter + native[len(root):] if len(native) > len(root) else letter + "\\"
 
 
+def _final_path(k, h):
+    """Windows' own DOS name of an open file (the \\\\?\\ prefix taken off), or None. Used when the device in the
+    native name has no drive letter in this process's device map (a GitHub runner's C: did not map that way)."""
+    buf = ctypes.create_unicode_buffer(1024)
+    n = k.GetFinalPathNameByHandleW(h, buf, 1024, 0)        # FILE_NAME_NORMALIZED | VOLUME_NAME_DOS
+    if not n or n >= 1024:
+        return None
+    p = buf.value
+    if p.startswith("\\\\?\\UNC\\"):
+        return "\\\\" + p[8:]
+    if p.startswith("\\\\?\\"):
+        return p[4:]
+    return p
+
+
 def _open_process(pid):
     """A handle of process pid that may copy its handles, or 0 (gone, protected, or another user's without admin)."""
     return _dlls()[1].OpenProcess(_PROCESS_DUP_HANDLE, False, pid) or 0
@@ -208,10 +225,11 @@ class _Worker(threading.Thread):
             ptr = ctypes.c_void_p.from_buffer(name_buf, ctypes.sizeof(ctypes.c_void_p)).value
             if not ln or not ptr:
                 return None
+            native = ctypes.wstring_at(ptr, ln // 2)
             folder = None
             if k.GetFileInformationByHandleEx(dup, _FileAttributeTagInfo, tag, 8):
                 folder = bool(tag[0] & _FILE_ATTRIBUTE_DIRECTORY)
-            return ctypes.wstring_at(ptr, ln // 2), folder
+            return native, folder, _final_path(k, dup)
         finally:
             k.CloseHandle(dup)
 
@@ -269,8 +287,9 @@ def open_files(order, deadline=None, on_step=None):
             pass
     out = {}
     unsure = set()
-    for _i, pid, native, folder in found:
-        p = dos_path(native, devices)
+    for rec in found:
+        _i, pid, native, folder = rec[:4]
+        p = dos_path(native, devices) or (rec[4] if len(rec) > 4 else None)
         if not p or folder:
             continue
         if folder is None:          # the handle could not say (no read-attributes access): ask the disk, as psutil

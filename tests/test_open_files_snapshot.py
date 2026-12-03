@@ -55,8 +55,9 @@ class OpenFilesSnapshot(unittest.TestCase):
         got = handles.open_files([self.child.pid])
         self.assertLess(time.monotonic() - t, 10)
         mine = [os.path.normcase(p) for p in got.get(self.child.pid, [])]
-        self.assertIn(os.path.normcase(self.file), mine)
-        self.assertNotIn(os.path.normcase(self.sub), mine)      # a folder handle is not an open file (as psutil)
+        # the handle table gives long names; TEMP may be an 8.3 path (CI), so compare the long form
+        self.assertIn(os.path.normcase(os.path.realpath(self.file)), mine)
+        self.assertNotIn(os.path.normcase(os.path.realpath(self.sub)), mine)  # a folder handle is not an open file
 
     def test_the_cleaner_keeps_the_folder_of_a_held_file(self):
         for fn in (cleaner.in_use_paths, cleaner.in_use_isolated):

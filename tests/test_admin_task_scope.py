@@ -160,14 +160,22 @@ class StaleTask(unittest.TestCase):
             elevation.sync_admin_task()
         rm.assert_called_once()
         make.assert_not_called()
+        # an all-users install: a task that opens another copy or was made the old way is brought up to date...
         with mock.patch.object(elevation, "uses_admin_task", return_value=True), \
                 mock.patch.object(elevation.settings, "read", return_value={"alwaysAdmin": True}), \
-                mock.patch.object(elevation, "admin_task_current", return_value=False), \
+                mock.patch.object(elevation, "admin_task_stale", return_value=True), \
                 mock.patch.object(elevation, "remove_unsafe_admin_task") as rm, \
                 mock.patch.object(elevation, "ensure_admin_task") as make:
             elevation.sync_admin_task()
         rm.assert_not_called()
         make.assert_called_once()
+        # ...but a task someone removed is never put back at a start (issue #40)
+        with mock.patch.object(elevation, "uses_admin_task", return_value=True), \
+                mock.patch.object(elevation.settings, "read", return_value={"alwaysAdmin": True}), \
+                mock.patch.object(elevation, "admin_task_stale", return_value=False), \
+                mock.patch.object(elevation, "ensure_admin_task") as make:
+            elevation.sync_admin_task()
+        make.assert_not_called()
 
     def test_the_setting_in_a_per_user_install(self):
         """Turned on while elevated: no task is made (and it is not an error); an old unsafe one goes."""

@@ -34,21 +34,56 @@ def _api():
     return _k32
 
 
-def _families():
-    """Family names (name_publisherid) of the packages in the user's repository."""
-    out = set()
-    with winreg.OpenKey(winreg.HKEY_CURRENT_USER, REPO) as k:
+ALL_USERS = r"SOFTWARE\Microsoft\Windows\CurrentVersion\Appx\AppxAllUserStore\Applications"
+_FOLDERS = (os.path.join(os.environ.get("SystemRoot", r"C:\Windows"), "SystemApps"),
+            os.path.join(os.environ.get("ProgramFiles", r"C:\Program Files"), "WindowsApps"))
+
+
+def _family_of(name):
+    """'name_version_arch_resourceid_publisherid' (a full name) or 'name_publisherid' (a family) -> family, else None."""
+    parts = name.split("_")
+    if len(parts) == 5 and parts[0] and parts[4]:
+        return parts[0] + "_" + parts[4]
+    if len(parts) == 2 and all(parts):
+        return name
+    return None
+
+
+def _subkeys(root, path):
+    out = []
+    with winreg.OpenKey(root, path) as k:
         i = 0
         while True:
             try:
-                n = winreg.EnumKey(k, i)
+                out.append(winreg.EnumKey(k, i))
             except OSError:
                 break
             i += 1
-            parts = n.split("_")
-            if len(parts) == 5:         # name_version_arch_resourceid_publisherid
-                out.add(parts[0] + "_" + parts[4])
     return out
+
+
+def _families():
+    """Family names (name_publisherid) that may be installed for this user. The user's AppModel repository in the
+    registry is the main source (its key missing raises OSError, so the caller uses PowerShell), but it can lag behind
+    what Windows has registered (a GitHub runner's account missed WSL, Feedback Hub and Narrator's quick start there),
+    so the all-users store and the package folders are added too: a family from any of them is only listed when
+    Windows says it is installed for this user (GetPackagesByPackageFamily)."""
+    names = _subkeys(winreg.HKEY_CURRENT_USER, REPO)
+    try:
+        names += _subkeys(winreg.HKEY_LOCAL_MACHINE, ALL_USERS)
+    except OSError:
+        pass
+    for d in _FOLDERS:
+        try:
+            names += os.listdir(d)
+        except OSError:
+            pass
+    out = {}
+    for n in names:
+        f = _family_of(n)
+        if f:
+            out.setdefault(f.lower(), f)
+    return set(out.values())
 
 
 def _installed(family):
@@ -90,10 +125,14 @@ def main_packages():
     except AttributeError as e:     # Windows without the packaging API
         raise OSError(str(e)) from e
     out = []
-    for fam in sorted(_families()):
+    seen = set()
+    for fam in sorted(_families(), key=str.lower):
         for full in _installed(fam):
+            if full.lower() in seen:
+                continue
+            seen.add(full.lower())
             loc = _path(full)
             if _is_main(loc):
-                out.append({"Name": full.split("_")[0], "PackageFamilyName": fam, "PackageFullName": full,
-                            "InstallLocation": loc})
+                out.append({"Name": full.split("_")[0], "PackageFamilyName": _family_of(full) or fam,
+                            "PackageFullName": full, "InstallLocation": loc})
     return out
