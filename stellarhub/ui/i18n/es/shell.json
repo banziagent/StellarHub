@@ -463,5 +463,10 @@
   "Calmer and lighter": "Más tranquilo y más ligero",
   "StellarHub pauses its own background work while you play, and the new features add nothing that runs in the background. Plus many fixes.": "StellarHub pausa su propio trabajo en segundo plano mientras juegas, y las novedades no añaden nada que se ejecute en segundo plano. Y muchas correcciones.",
   "See the full release notes": "Ver las notas completas de la versión",
-  "shell|View": "Ver"
+  "shell|View": "Ver",
+  "Reset this section": "Restablecer esta sección",
+  "Only the settings in {section} go back the way they came. You can undo it.": "Solo los ajustes de {section} vuelven a como venían. Puedes deshacerlo.",
+  "These settings are already the way they came.": "Estos ajustes ya están como venían.",
+  "Reset {section}?": "¿Restablecer {section}?",
+  "{section} settings reset.": "Ajustes de {section} restablecidos."
 }

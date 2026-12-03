@@ -499,5 +499,14 @@
   "{n} uninstalls are kept until the PC restarts: some of their files are still waiting to be moved.": "{n} 件のアンインストールは PC の再起動まで保持されます。一部のファイルがまだ移動を待っています。",
   "Confidence": "信頼度",
   "How sure StellarHub is that this belongs to the program, from 0 to 100.": "この項目がプログラムのものである確からしさ (0～100)。",
-  "Interrupted before it was removed: nothing was changed.": "削除する前に中断されました。何も変更されていません。"
+  "Interrupted before it was removed: nothing was changed.": "削除する前に中断されました。何も変更されていません。",
+  "Looking for leftovers: {name}": "残存ファイルを探しています: {name}",
+  "Not waited for": "待機しませんでした",
+  "{name}: its uninstaller left {apps} open. StellarHub did not wait for it; close it when you like.": "{name}: アンインストーラーが {apps} を開いたままにしました。StellarHub は待機していません。都合のよいときに閉じてください。",
+  "{name} has shown no activity for {time}. It may be waiting for an answer in a window you can't see.": "{name} は {time} 動きがありません。見えないウィンドウで応答を待っている可能性があります。",
+  "Show window": "ウィンドウを表示",
+  "Retry with windows": "ウィンドウ付きで再試行",
+  "The uninstaller has no window to show.": "アンインストーラーに表示できるウィンドウはありません。",
+  "The uninstaller opens again with its windows. Follow its steps.": "アンインストーラーがウィンドウ付きでもう一度開きます。画面の手順に従ってください。",
+  "StellarHub stopped waiting. The uninstaller is still open; nothing else was touched.": "StellarHub は待機を中止しました。アンインストーラーは開いたままで、ほかには何も変更していません。"
 }

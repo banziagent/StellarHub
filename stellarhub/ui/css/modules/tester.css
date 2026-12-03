@@ -139,6 +139,11 @@ html[data-int=min] #v-tester .sp-spk.play .sp-cone i,html[data-int=min] #v-teste
 #v-tester .mc-db{display:flex;align-items:baseline;gap:var(--sp-xs);min-width:70px}
 #v-tester .mc-db b{font:500 var(--fs-h2) var(--display)}
 #v-tester .mc-side{display:flex;flex-direction:column;gap:var(--sp-md);min-height:0}
+/* the device list's head: its name and a Refresh button (3.1) */
+#v-tester .mc-dh{display:flex;align-items:center;justify-content:space-between;gap:var(--sp-sm);margin-bottom:10px}
+#v-tester .mc-dh h4{margin-bottom:0}
+#v-tester .mc-re{width:28px;height:28px;margin:-6px -6px -6px 0}
+#v-tester .mc-re svg{width:16px;height:16px}
 #v-tester .mc-sel{width:100%;appearance:none;-webkit-appearance:none;color:var(--ink);cursor:pointer;outline:0;padding-right:12px;text-overflow:ellipsis}
 #v-tester .mc-sel option{background:var(--deep);color:var(--ink)}
 #v-tester .mc-info{font-size:var(--fs-sm);margin-top:8px;min-height:16px}

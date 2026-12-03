@@ -1260,6 +1260,14 @@ function drivesHTML() {
 }
 function paintActions() { if (!actEl) return; actEl.innerHTML = drivesHTML(); requestAnimationFrame(() => SH.placeSeg($('.st-drv', actEl), true)); }
 async function refreshDrives() { try { ST.drives = await SH.engine('storage', 'drives') || ST.drives; } catch (e) { console.error(e); } }
+/* the drive picker follows Windows (3.1): a USB drive plugged in or out (devwatch's 'devices' event) and each visit
+   read the drives again (cheap: GetLogicalDrives and free space); the picker is drawn again only if they changed */
+const drvSig = () => JSON.stringify((ST.drives || []).map(d => [d.root, d.label, d.total]));
+async function drivesChanged() {
+  if (!ST.real) return; const before = drvSig(); await refreshDrives();
+  if (drvSig() !== before && !TM.scanning) paintActions();
+}
+SH.on('devices', drivesChanged);
 /* after a new scan, the other tabs already open are rebuilt with its data */
 const RENDERED = {};
 function rerenderOthers() { for (const [tab, el] of Object.entries(RENDERED)) if (tab !== 'map' && el.isConnected) { el.classList.remove('in'); RENDER[tab](el); } }
@@ -1292,7 +1300,7 @@ SH.module({
   },
   leaveTab() { TM.hover = TM.hoverTop = null; TM.tipA.set(0); },
   leave() { curTab = null; },
-  enter() { const v = $(`#v-${ID} .subnav .on`); curTab = v ? v.dataset.tab : 'map'; },
+  enter() { const v = $(`#v-${ID} .subnav .on`); curTab = v ? v.dataset.tab : 'map'; drivesChanged(); },
 });
 SH.actions.add([
   { t: T('View the largest files on the drive'), go: ID, tab: 'largest', ic: 'file' },

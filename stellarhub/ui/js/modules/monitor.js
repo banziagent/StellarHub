@@ -133,6 +133,11 @@ async function eng(fn_, ...a) { try { return await SH.engine('monitor', fn_, ...
 const cache = {};   /* slow engine results: requested once per tab visit */
 /* a panel whose engine call failed: what happened and Try again (RETRY[tab] asks again), never a skeleton forever */
 const RETRY = {};
+/* lists Windows can change under us (3.1): REREAD[tab]() reads one again quietly; STALE marks a tab to read again when
+   it is shown next. A device plugged in or out (devwatch) does both; the network list is also read again on entering
+   its tab once its 30-second copy is old (cheap), the disks on their Refresh button (slow: PowerShell) */
+const REREAD = {}, STALE = new Set();
+SH.on('devices', () => { delete cache.disks; delete cache.net; ['disks', 'network'].forEach(k => { if (!REREAD[k]) return; if (curTab === k && state.view === ID) REREAD[k](); else STALE.add(k); }); });
 const errState = tab => SH.emptyState({ art: 'error', small: true, title: _t("Couldn't read from Windows"), action: { label: _t('Try again'), data: `data-retry="${tab}"`, icon: 'restore' } });
 async function load(k, fn_, ...a) { if (cache[k] && Date.now() - cache[k].t < 30000) return cache[k].d; const d = await eng(fn_, ...a); if (d !== undefined) cache[k] = { t: Date.now(), d }; return d; }
 /* cores: the first 2×P threads belong to the performance cores (with HT), the rest to the efficient ones (no HT) */
@@ -436,14 +441,19 @@ R.disks = (el, t) => {
     <div class="pan wide" data-asm>${head(_t('Activity'), esc(short(comp('ssd').title)))}
       <div class="pair big2"><div><i style="background:var(--accent2)"></i>${_t('{v} MB/s read', { v: '<b id="dR">–</b>' })}</div><div><i style="background:var(--accent)"></i>${_t('{v} MB/s write', { v: '<b id="dW">–</b>' })}</div></div>
       <div class="chwrap">${cv('dCh')}</div>${axis}</div>
-    <div class="pan" data-asm>${head(_t('Health'), 'SMART')}<div id="dHealth"><div class="sk" style="height:46px"></div><div class="sk" style="height:120px;margin-top:12px"></div></div></div>
+    <div class="pan" data-asm>${head(_t('Health'), `SMART<button class="iconbtn mon-re" data-retry="disks" title="${esc(_t('Refresh'))}" aria-label="${esc(_t('Refresh'))}">${ic('updater')}</button>`)}<div id="dHealth"><div class="sk" style="height:46px"></div><div class="sk" style="height:120px;margin-top:12px"></div></div></div>
     <div class="pan" data-asm>${head(_tc('Space'))}<div id="dVols"><div class="sk" style="height:40px"></div><div class="sk" style="height:40px;margin-top:10px"></div></div>
       <button class="btn sec sm" data-act="storage">${ic('storage')}${_t('See what fills the disk')}</button></div>
     <div class="pan" data-asm>${head(_t('Specifications'))}<dl class="spec" id="dSpec"><dt>${_t('Model')}</dt><dd>${esc(comp('ssd').title)}</dd></dl></div>
   </div>`;
   num(t, S(el, 'dR'), v => v.diskRead); num(t, S(el, 'dW'), v => v.diskWrite);
   chart(t, S(el, 'dCh'), { max: 'auto', min: 100, unit: ' MB/s', series: [{ key: 'diskRead', col: 'accent2', fill: true, label: _tc('Read') }, { key: 'diskWrite', col: 'accent', label: _tc('Write') }] });
-  load('disks', 'disks').then(d => {
+  const model = S(el, 'dSpec').innerHTML;
+  /* read again (3.1): a drive plugged in or out (devwatch's 'devices' event, at once on this tab or when it is shown
+     next), or the Refresh button. The previous read's rings and bars are dropped with their elements. */
+  const fillDisks = () => load('disks', 'disks').then(d => {
+    const tc = tab(t); tc.arcs = tc.arcs.filter(b => b.el.isConnected); tc.bars = tc.bars.filter(b => b.el.isConnected);
+    S(el, 'dSpec').innerHTML = model;
     d = d === undefined ? MOCK_DISKS : d; if (!d) { S(el, 'dHealth').innerHTML = `<p class="mnote">${_t('Could not read the disk.')}</p>`; return; }
     /* one health card per physical disk, the system disk (the one holding C:) first; volumes grouped by disk */
     const vAll = d.volumes || [];
@@ -483,6 +493,7 @@ R.disks = (el, t) => {
       ['TRIM', d.trim == null ? null : d.trim ? _t('On') : _t('Off')], [_t('Disks in this PC'), (d.physical || []).length]].filter(x => x[1] != null).map(([a, b]) => `<dt>${a}</dt><dd>${esc(b)}</dd>`).join(''));
     refresh(t); assembleIn(el);
   });
+  fillDisks(); REREAD.disks = () => { delete cache.disks; return fillDisks(); }; RETRY.disks = REREAD.disks;
 };
 const assembleIn = el => $$('.part, .health-big, .spec dt, .spec dd', el).forEach((x, i) => anim(x, [{ opacity: 0 }, { opacity: 1 }], { d: 300, delay: Math.min(i, 12) * 20, keep: true }));
 
@@ -553,7 +564,8 @@ R.network = (el, t) => {
         b.parentElement.classList.toggle('ok', x === best); b.closest('.dnsr').classList.toggle('best', x === best); });
     });
   });
-  fillNet(); RETRY.network = () => { delete cache.net; S(el, 'nConn').innerHTML = '<div class="sk" style="height:44px"></div><div class="sk" style="height:140px;margin-top:12px"></div>'; fillNet(); };
+  fillNet(); REREAD.network = () => { delete cache.net; return fillNet(); };
+  RETRY.network = () => { delete cache.net; S(el, 'nConn').innerHTML = '<div class="sk" style="height:44px"></div><div class="sk" style="height:140px;margin-top:12px"></div>'; fillNet(); };
   seg.addEventListener('click', e => {
     const b = e.target.closest('button'); if (!b || b.classList.contains('on')) return;
     const again = { action: 'monitor.dns', args: { v: b.dataset.v, adapter: adapter ? adapter.alias : '' } };
@@ -918,6 +930,7 @@ SH.module({
     const tc = T[id]; if (tc) tc.charts.forEach(c => { c.size(); c.replay(); });
     if (id === 'battery' && batChart) batChart.replay();
     if (id === 'processes') renderProcs(true, true);
+    if (REREAD[id] && (STALE.delete(id) || (id === 'network' && !(cache.net && Date.now() - cache.net.t < 30000)))) REREAD[id]();
     if (id === 'health') { const m = $('#v-monitor .okmark'); if (m) { m.classList.remove('go'); void m.getBoundingClientRect(); m.classList.add('go'); } }
   },
   enter() { readColors(); },

@@ -234,5 +234,11 @@
   "Resting at the middle: {x}, {y}.": "Au repos au centre : {x}, {y}.",
   "Rests off center ({x}, {y}) but inside the dead zone, so games should not notice.": "Au repos, il est décentré ({x}, {y}) mais dans la zone morte : les jeux ne devraient rien remarquer.",
   "Rests off center ({x}, {y}), beyond the dead zone. Games will see input you are not making.": "Au repos, il est décentré ({x}, {y}), au-delà de la zone morte. Les jeux verront une entrée que vous ne faites pas.",
-  "Use it": "Utiliser celui-ci"
+  "Use it": "Utiliser celui-ci",
+  "No microphone connected": "Aucun microphone connecté",
+  "No camera connected": "Aucune caméra connectée",
+  "The microphone was disconnected": "Le microphone a été déconnecté",
+  "The test stopped. Plug it in again or choose another microphone, then try again.": "Le test s'est arrêté. Rebranchez-le ou choisissez un autre microphone, puis réessayez.",
+  "The camera was disconnected": "La caméra a été déconnectée",
+  "The test stopped. Plug it in again or choose another camera, then try again.": "Le test s'est arrêté. Rebranchez-la ou choisissez une autre caméra, puis réessayez."
 }

@@ -463,5 +463,10 @@
   "Calmer and lighter": "より静かに、より軽く",
   "StellarHub pauses its own background work while you play, and the new features add nothing that runs in the background. Plus many fixes.": "ゲーム中は StellarHub 自身のバックグラウンド処理を一時停止します。新機能はバックグラウンドで動くものを何も追加しません。そのほか多数の修正があります。",
   "See the full release notes": "リリース ノートをすべて見る",
-  "shell|View": "表示"
+  "shell|View": "表示",
+  "Reset this section": "このセクションをリセット",
+  "Only the settings in {section} go back the way they came. You can undo it.": "「{section}」の設定だけを最初の状態に戻します。元に戻すこともできます。",
+  "These settings are already the way they came.": "これらの設定はすでに最初の状態です。",
+  "Reset {section}?": "「{section}」をリセットしますか?",
+  "{section} settings reset.": "「{section}」の設定をリセットしました。"
 }

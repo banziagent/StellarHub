@@ -72,5 +72,6 @@
   "The update could not be applied: this copy is not where it should be.": "Não foi possível aplicar a atualização: esta cópia não está onde deveria.",
   "Windows protects this entry; it was left as is.": "O Windows protege esta entrada; ela foi mantida como estava.",
   "Other graphics": "Outra placa de vídeo",
-  "Other drive": "Outra unidade"
+  "Other drive": "Outra unidade",
+  "StellarHub stopped waiting": "O StellarHub parou de aguardar"
 }

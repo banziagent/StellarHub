@@ -534,6 +534,10 @@ html[data-int=min] .pal .pa.ind svg{animation:none}
 .set.inline{display:flex;align-items:center;justify-content:space-between;gap:var(--sp-md)}
 .set-note{font-size:var(--fs-sm);color:var(--faint);padding:12px 0 2px;border-top:1px solid var(--line);margin:0}
 .set.inline .lbl{margin:0}
+/* Settings: Reset this section (3.1), last in a section; the question and its two buttons take the button's place */
+.sec-reset{margin-top:6px}
+.sec-reset .sr-btns{display:flex;align-items:center;justify-content:flex-end;flex-wrap:wrap;gap:var(--sp-sm);flex:none;max-width:60%}
+.sec-reset .sr-ask{flex-basis:100%;text-align:right;font-size:var(--fs-sm);color:var(--ink);font-weight:500}
 .set .hint{font-size:var(--fs-cap);color:var(--faint);margin-top:8px}
 .sw-row{display:flex;gap:var(--sp-sm);flex-wrap:wrap}
 .swatch{width:34px;height:34px;border-radius:50%;background:linear-gradient(135deg,var(--s) 50%,var(--s2) 50%);position:relative;transition:transform calc(220ms*var(--f)) var(--e-snap)}

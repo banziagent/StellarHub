@@ -72,5 +72,6 @@
   "The update could not be applied: this copy is not where it should be.": "更新を適用できませんでした: このコピーが本来の場所にありません。",
   "Windows protects this entry; it was left as is.": "Windows がこの項目を保護しています。そのままにしました。",
   "Other graphics": "その他のグラフィックス",
-  "Other drive": "その他のドライブ"
+  "Other drive": "その他のドライブ",
+  "StellarHub stopped waiting": "StellarHub は待機を中止しました"
 }

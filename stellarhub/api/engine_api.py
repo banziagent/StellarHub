@@ -177,3 +177,26 @@ def attach_telemetry(api, window):
             api._sampler.start()
             api._tele_refresh()
     window.events.loaded += lambda: threading.Thread(target=start_sampler, daemon=True).start()
+    watch_devices(api)
+
+
+def devices_changed(api, what):
+    """A device came or went (devwatch): the engine's own short caches are dropped and the page is told, as
+    SH.emit('devices', {what}); each module reads again what is cheap to read (3.1)."""
+    if "devices" in what:
+        import sys
+        drivers = sys.modules.get("stellarhub.engine.drivers")  # only if it was loaded: nothing is imported for this
+        if drivers is not None:
+            try:
+                drivers._cache["at"] = 0
+            except Exception:
+                pass
+    api._js(f"window.SH && SH.emit && SH.emit('devices', {json.dumps({'what': list(what)})})")
+
+
+def watch_devices(api):
+    try:
+        from .. import devwatch
+        devwatch.start(lambda what: devices_changed(api, what))
+    except Exception as e:
+        print("devwatch:", e)

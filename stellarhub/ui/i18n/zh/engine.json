@@ -72,5 +72,6 @@
   "The update could not be applied: this copy is not where it should be.": "无法应用更新：此副本不在应有的位置。",
   "Windows protects this entry; it was left as is.": "Windows 保护此项；已保持原样。",
   "Other graphics": "其他显卡",
-  "Other drive": "其他磁盘"
+  "Other drive": "其他磁盘",
+  "StellarHub stopped waiting": "StellarHub 已停止等待"
 }

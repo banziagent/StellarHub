@@ -499,5 +499,14 @@
   "{n} uninstalls are kept until the PC restarts: some of their files are still waiting to be moved.": "Se conservan {n} desinstalaciones hasta que reinicies el PC: algunos de sus archivos aún esperan para moverse.",
   "Confidence": "Confianza",
   "How sure StellarHub is that this belongs to the program, from 0 to 100.": "Qué tan seguro está StellarHub de que esto pertenece al programa, de 0 a 100.",
-  "Interrupted before it was removed: nothing was changed.": "Se interrumpió antes de quitarlo: no se cambió nada."
+  "Interrupted before it was removed: nothing was changed.": "Se interrumpió antes de quitarlo: no se cambió nada.",
+  "Looking for leftovers: {name}": "Buscando restos: {name}",
+  "Not waited for": "Sin esperar",
+  "{name}: its uninstaller left {apps} open. StellarHub did not wait for it; close it when you like.": "{name}: su desinstalador dejó {apps} abierto. StellarHub no lo ha esperado; ciérralo cuando quieras.",
+  "{name} has shown no activity for {time}. It may be waiting for an answer in a window you can't see.": "{name} no muestra actividad desde hace {time}. Puede que esté esperando una respuesta en una ventana que no ves.",
+  "Show window": "Mostrar ventana",
+  "Retry with windows": "Reintentar con ventanas",
+  "The uninstaller has no window to show.": "El desinstalador no tiene ninguna ventana que mostrar.",
+  "The uninstaller opens again with its windows. Follow its steps.": "El desinstalador se abre de nuevo con sus ventanas. Sigue sus pasos.",
+  "StellarHub stopped waiting. The uninstaller is still open; nothing else was touched.": "StellarHub ha dejado de esperar. El desinstalador sigue abierto; no se ha tocado nada más."
 }

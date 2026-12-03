@@ -234,5 +234,11 @@
   "Resting at the middle: {x}, {y}.": "A riposo al centro: {x}, {y}.",
   "Rests off center ({x}, {y}) but inside the dead zone, so games should not notice.": "A riposo è fuori centro ({x}, {y}) ma dentro la zona morta, quindi i giochi non dovrebbero accorgersene.",
   "Rests off center ({x}, {y}), beyond the dead zone. Games will see input you are not making.": "A riposo è fuori centro ({x}, {y}), oltre la zona morta. I giochi vedranno un input che non stai dando.",
-  "Use it": "Usa questo"
+  "Use it": "Usa questo",
+  "No microphone connected": "Nessun microfono collegato",
+  "No camera connected": "Nessuna fotocamera collegata",
+  "The microphone was disconnected": "Il microfono è stato scollegato",
+  "The test stopped. Plug it in again or choose another microphone, then try again.": "Il test si è fermato. Ricollegalo o scegli un altro microfono, poi riprova.",
+  "The camera was disconnected": "La fotocamera è stata scollegata",
+  "The test stopped. Plug it in again or choose another camera, then try again.": "Il test si è fermato. Ricollegala o scegli un'altra fotocamera, poi riprova."
 }

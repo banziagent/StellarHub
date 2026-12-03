@@ -372,3 +372,7 @@ html[data-int=min] #v-monitor .batt .bolt{animation:none}
 #v-monitor .igu .big{font-size:var(--fs-n2)}
 #v-monitor .igu .chwrap.sm{height:64px;margin-top:0}
 #v-monitor .gstate{margin-top:12px;border-color:color-mix(in srgb,var(--accent2) 35%,var(--line))}
+/* Disks > Health: Refresh reads the disks again (3.1; a plug or unplug does it by itself) */
+#v-monitor .mon-re{width:24px;height:24px;margin:-6px -6px -6px 4px;display:inline-grid;vertical-align:middle;color:var(--faint)}
+#v-monitor .mon-re:hover{color:var(--ink)}
+#v-monitor .mon-re svg{width:15px;height:15px}

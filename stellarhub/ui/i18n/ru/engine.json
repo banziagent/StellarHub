@@ -72,5 +72,6 @@
   "The update could not be applied: this copy is not where it should be.": "Не удалось применить обновление: эта копия находится не на своём месте.",
   "Windows protects this entry; it was left as is.": "Windows защищает этот элемент, он оставлен без изменений.",
   "Other graphics": "Другая видеокарта",
-  "Other drive": "Другой диск"
+  "Other drive": "Другой диск",
+  "StellarHub stopped waiting": "StellarHub больше не ждёт"
 }

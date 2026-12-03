@@ -499,5 +499,14 @@
   "{n} uninstalls are kept until the PC restarts: some of their files are still waiting to be moved.": "Удалений, хранящихся до перезагрузки компьютера: {n}. Некоторые их файлы ещё ожидают перемещения.",
   "Confidence": "Уверенность",
   "How sure StellarHub is that this belongs to the program, from 0 to 100.": "Насколько StellarHub уверен, что это относится к программе, от 0 до 100.",
-  "Interrupted before it was removed: nothing was changed.": "Прервано до удаления: ничего не изменено."
+  "Interrupted before it was removed: nothing was changed.": "Прервано до удаления: ничего не изменено.",
+  "Looking for leftovers: {name}": "Поиск остатков: {name}",
+  "Not waited for": "Без ожидания",
+  "{name}: its uninstaller left {apps} open. StellarHub did not wait for it; close it when you like.": "{name}: программа удаления оставила открытым {apps}. StellarHub не стал его ждать, закройте его, когда удобно.",
+  "{name} has shown no activity for {time}. It may be waiting for an answer in a window you can't see.": "{name} не проявляет активности уже {time}. Возможно, программа ждёт ответа в окне, которого не видно.",
+  "Show window": "Показать окно",
+  "Retry with windows": "Повторить с окнами",
+  "The uninstaller has no window to show.": "У программы удаления нет окна, которое можно показать.",
+  "The uninstaller opens again with its windows. Follow its steps.": "Программа удаления откроется снова, с окнами. Следуйте её шагам.",
+  "StellarHub stopped waiting. The uninstaller is still open; nothing else was touched.": "StellarHub больше не ждёт. Программа удаления всё ещё открыта, больше ничего не изменено."
 }

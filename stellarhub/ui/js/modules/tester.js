@@ -322,16 +322,21 @@ function renderScreen(el) {
       <div class="pan" data-asm><h4>${t('Refresh rate')}</h4><div class="kb-n"><b class="big" id="scHz">–</b><span class="muted">${t('Hz measured')}</span></div><p class="faint sc-p" id="scHzP">${t('Measured from how often this window repaints. It should match the refresh rate set in Display settings.')}</p></div>
       <div class="pan sc-mp" data-asm><h4>${t('Motion clarity')}</h4><div class="sc-motion"><span id="scBall"></span></div><p class="faint sc-p">${t('The block should move with no trail or stutter.')}</p></div>
     </div></div>`;
-  SH.engine('system', 'displays').then(ds => {     // what Windows has each screen set to (inside the app only)
+  readDisplays(el);
+  $('#scGo', el).addEventListener('click', () => openScreen(el, 0));
+  $('.sc-tiles', el).addEventListener('click', e => { const t = e.target.closest('.sc-t'); if (t) openScreen(el, +t.dataset.i); });
+  scr.el = el;
+}
+/* what Windows has each screen set to (inside the app only); read again on entering the tab and when a screen is
+   plugged in or out or its mode changes (3.1) */
+function readDisplays(el) {
+  SH.engine('system', 'displays').then(ds => {
     const p = $('#scHzP', el); if (!p || !Array.isArray(ds) || !ds.length) return;
     const one = d => ds.length > 1 ? t(d.primary ? '{hz} Hz on the main screen ({w}×{h})' : '{hz} Hz on the other screen ({w}×{h})', d) : t('{hz} Hz ({w}×{h})', d);
     const list = ds.map(one); let txt;
     try { txt = new Intl.ListFormat(SH.i18n.locale, { type: 'conjunction' }).format(list); } catch { txt = list.join(', '); }
     p.textContent = t(ds.length > 1 ? "Windows has these screens set to {list}. The measured number should match the screen this window is on; if it's much lower, a game, a power plan or a cable may be limiting it." : "Windows has this screen set to {list}. The measured number should match the screen this window is on; if it's much lower, a game, a power plan or a cable may be limiting it.", { list: txt });
   }).catch(() => {});
-  $('#scGo', el).addEventListener('click', () => openScreen(el, 0));
-  $('.sc-tiles', el).addEventListener('click', e => { const t = e.target.closest('.sc-t'); if (t) openScreen(el, +t.dataset.i); });
-  scr.el = el;
 }
 function markSeen(i) { scr.seen.add(i); if (!scr.el) return; const tile = $(`.sc-t[data-i="${i}"]`, scr.el); if (tile && !tile.classList.contains('seen')) { tile.classList.add('seen'); } $('#scN', scr.el).textContent = t('Seen {n} of {total}', { n: scr.seen.size, total: SCREENS.length }); }
 function openScreen(el, i) {
@@ -469,7 +474,7 @@ function renderMic(el) {
       <div class="mc-live" id="mcLive" hidden><canvas id="mcWave"></canvas>
         <div class="mc-meter"><div class="mc-bar"><span id="mcLvl"></span><i id="mcPeak"></i></div><div class="mc-db"><b id="mcDb">–</b><span class="muted">dB</span></div></div></div></div>
     <div class="mc-side">
-      <div class="pan" data-asm><h4>${t('Device')}</h4><select class="field mc-sel" id="mcDev" disabled><option>${t('No permission yet')}</option></select><div class="mc-info faint" id="mcInfo"></div></div>
+      <div class="pan" data-asm><div class="mc-dh"><h4>${t('Device')}</h4><button class="iconbtn mc-re" data-re="mic" title="${esc(t('Refresh'))}" aria-label="${esc(t('Refresh'))}">${ic('updater')}</button></div><select class="field mc-sel" id="mcDev" disabled><option>${t('No permission yet')}</option></select><div class="mc-info faint" id="mcInfo"></div></div>
       <div class="pan mc-recp" data-asm><h4>${t('Hear yourself')}</h4><p class="muted mc-p">${t("Record 5 seconds and they play back on their own. That's how others hear you.")}</p>
         <button class="btn sec" id="mcRec" disabled>${ic('rec')}${t('Record 5 s')}</button><div class="bar acc mc-recbar"><span id="mcRecP" style="transform:scaleX(0)"></span></div></div>
       <button class="btn ghost" id="mcStop" hidden data-asm>${t('Turn off the microphone')}</button></div></div>`;
@@ -479,6 +484,7 @@ function renderMic(el) {
   $('#mcDev', el).addEventListener('change', e => startMic(e.target.value));
   $('#mcStop', el).addEventListener('click', () => { stopMic(); showMicState(); });
   $('#mcRec', el).addEventListener('click', recordMic);
+  $('.mc-re', el).addEventListener('click', e => devsRefresh('mic', e.currentTarget));
 }
 function showMicState(err, bad, e) {
   const el = mic.el; if (!el) return; $('#mcLive', el).hidden = true; const st = $('#mcState', el); st.hidden = false; st.classList.toggle('bad', !!bad);
@@ -498,8 +504,8 @@ async function startMic(deviceId) {
     mic.an = mic.ctx.createAnalyser(); mic.an.fftSize = 2048; src.connect(mic.an); mic.buf = new Float32Array(mic.an.fftSize);
     const tr = mic.stream.getAudioTracks()[0]; const s = tr.getSettings ? tr.getSettings() : {};
     $('#mcInfo', el).textContent = [s.sampleRate ? `${SH.fmtInt(s.sampleRate)} Hz` : '', s.channelCount ? `${s.channelCount === 1 ? t('mono') : t('{n} channels', { n: s.channelCount })}` : '', s.echoCancellation ? t('with echo cancellation') : ''].filter(Boolean).join(', ');
-    const devs = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === 'audioinput');
-    const sel = $('#mcDev', el); sel.disabled = false; sel.innerHTML = devs.map((d, i) => `<option value="${esc(d.deviceId)}"${d.deviceId === s.deviceId ? ' selected' : ''}>${esc(d.label || t('Microphone {n}', { n: i + 1 }))}</option>`).join('');
+    tr.addEventListener('ended', () => { if (mic.stream === s0) devGone('mic'); });   /* unplugged while in use */
+    await fillDevs('mic', s.deviceId);
     $('#mcState', el).hidden = true; const live = $('#mcLive', el); live.hidden = false; $('#mcStop', el).hidden = false; $('#mcRec', el).disabled = !window.MediaRecorder;
     anim(live, [{ opacity: 0, transform: 'scale(.97)' }, { opacity: 1, transform: 'none' }], { d: 360, e: EASE.spring });
   } catch (e) { stopMic(); showMicState(MEDIA_ERR(e, 'microphone'), true, e); }
@@ -541,7 +547,7 @@ function renderCamera(el) {
     <div class="pan cm-main" data-asm><div class="cm-frame" id="cmFrame"><video id="cmVid" playsinline muted></video><div class="cm-flash"></div>
       <div class="mc-state" id="cmState"><div class="mc-ico">${SH.emptyArt('first')}</div><b>${t('Test your camera')}</b><span class="muted">${t("You'll see the live image, its resolution and frames per second. Nothing leaves your PC.")}</span><div class="mc-btns"><button class="btn pri lg" id="cmGo">${ic('camera')}${t('Turn on the camera')}</button><button class="btn sec lg" id="cmPerm" hidden>${ic('external')}${t('Open Windows permissions')}</button></div></div></div></div>
     <div class="mc-side">
-      <div class="pan" data-asm><h4>${t('Camera')}</h4><select class="field mc-sel" id="cmDev" disabled><option>${t('No permission yet')}</option></select>
+      <div class="pan" data-asm><div class="mc-dh"><h4>${t('Camera')}</h4><button class="iconbtn mc-re" data-re="cam" title="${esc(t('Refresh'))}" aria-label="${esc(t('Refresh'))}">${ic('updater')}</button></div><select class="field mc-sel" id="cmDev" disabled><option>${t('No permission yet')}</option></select>
         <div class="cm-specs"><div><span class="faint">${t('Resolution')}</span><b id="cmRes">–</b></div><div><span class="faint">${t('Frame rate')}</span><b id="cmFps">–</b></div></div>
         <div class="cm-row"><span>${t('Mirror image')}</span><button class="toggle on" id="cmMir" aria-label="${esc(t('Mirror image'))}"><i></i></button></div></div>
       <div class="pan cm-shotp" data-asm><h4>${t('Snapshots')}</h4><button class="btn sec" id="cmShot" disabled>${ic('shot')}${t('Take a snapshot')}</button><div class="cm-shots" id="cmShots"><span class="faint">${t("They'll show up here. They aren't saved.")}</span></div></div>
@@ -553,6 +559,7 @@ function renderCamera(el) {
   $('#cmStop', el).addEventListener('click', () => { stopCam(); camState(); });
   $('#cmMir', el).addEventListener('click', e => { cam.mirror = !cam.mirror; e.currentTarget.classList.toggle('on', cam.mirror); $('#cmFrame', el).classList.toggle('mirror', cam.mirror); });
   $('#cmShot', el).addEventListener('click', shot);
+  $('.mc-re', el).addEventListener('click', e => devsRefresh('cam', e.currentTarget));
 }
 function camState(err, e) {
   const el = cam.el; if (!el) return; const st = $('#cmState', el); st.hidden = false; st.classList.toggle('bad', !!err);
@@ -570,8 +577,8 @@ async function startCam(deviceId) {
     if (!s0) return; cam.stream = s0;
     const v = $('#cmVid', el); v.srcObject = cam.stream; await v.play().catch(() => {});
     const s = cam.stream.getVideoTracks()[0].getSettings(); $('#cmRes', el).textContent = s.width ? `${s.width} × ${s.height}` : '–'; $('#cmFps', el).textContent = s.frameRate ? t('{n} per second', { n: Math.round(s.frameRate) }) : '–';
-    const devs = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === 'videoinput'); const sel = $('#cmDev', el); sel.disabled = false;
-    sel.innerHTML = devs.map((d, i) => `<option value="${esc(d.deviceId)}"${d.deviceId === s.deviceId ? ' selected' : ''}>${esc(d.label || t('Camera {n}', { n: i + 1 }))}</option>`).join('');
+    cam.stream.getVideoTracks()[0].addEventListener('ended', () => { if (cam.stream === s0) devGone('cam'); });
+    await fillDevs('cam', s.deviceId);
     const st = $('#cmState', el); anim(st, [{ opacity: 1 }, { opacity: 0, transform: 'scale(1.03)' }], { d: 240 }).finished.then(() => { if (cam.stream) st.hidden = true; }).catch(() => {});
     $('#cmFrame', el).classList.add('on'); $('#cmFrame', el).classList.toggle('mirror', cam.mirror); $('#cmStop', el).hidden = false; $('#cmShot', el).disabled = false;
   } catch (e) { stopCam(); camState(MEDIA_ERR(e, 'camera'), e); }
@@ -585,6 +592,44 @@ function shot() {
   while (box.children.length > 6) box.lastChild.remove();
   anim($('.cm-flash', el), [{ opacity: .85 }, { opacity: 0 }], { d: 380 }); anim(img, [{ opacity: 0, transform: 'scale(.6) rotate(-6deg)' }, { opacity: 1, transform: 'none' }], { d: 480, e: EASE.spring });
 }
+
+/* ---------- devices plugged in or out (3.1) ----------
+   The lists follow Windows: WebView2's devicechange (cameras and microphones) and StellarHub's own 'devices' event,
+   plus a Refresh button. A device in use that goes away stops its test and says so, instead of a frozen meter. */
+const DEVK = { mic: { kind: 'audioinput', o: mic, sel: '#mcDev', name: n => t('Microphone {n}', { n }), none: () => t('No microphone connected') },
+  cam: { kind: 'videoinput', o: cam, sel: '#cmDev', name: n => t('Camera {n}', { n }), none: () => t('No camera connected') } };
+async function fillDevs(k, curId) {
+  /* null when Windows could not be asked: then nothing is taken for gone */
+  const K = DEVK[k], el = K.o.el; if (!el || !navigator.mediaDevices || !navigator.mediaDevices.enumerateDevices) return null;
+  let devs; try { devs = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === K.kind); } catch { return null; }
+  const sel = $(K.sel, el); if (!sel) return devs;
+  if (!devs.length) { sel.disabled = true; sel.innerHTML = `<option>${esc(K.none())}</option>`; }
+  else if (devs.some(d => d.label)) {   /* names only once access was given; before that the list stays as it is */
+    const cur = curId || sel.value; sel.disabled = false;
+    sel.innerHTML = devs.map((d, i) => `<option value="${esc(d.deviceId)}"${d.deviceId === cur ? ' selected' : ''}>${esc(d.label || K.name(i + 1))}</option>`).join('');
+  }
+  return devs;
+}
+function devGone(k) {
+  if (k === 'mic') { if (!mic.stream) return; stopMic(); showMicState({ t: t('The microphone was disconnected'), m: t('The test stopped. Plug it in again or choose another microphone, then try again.') }, true); }
+  else { if (!cam.stream) return; stopCam(); camState({ t: t('The camera was disconnected'), m: t('The test stopped. Plug it in again or choose another camera, then try again.') }); }
+  SH.sound && SH.sound('warning');
+}
+async function devsCheck(k) {
+  const K = DEVK[k]; if (!K.o.el) return;
+  const s = K.o.stream, tr = s && (k === 'mic' ? s.getAudioTracks() : s.getVideoTracks())[0];
+  const cur = tr && tr.getSettings ? tr.getSettings().deviceId : '';
+  const devs = await fillDevs(k, cur); if (!devs) return;
+  if (s && K.o.stream === s && tr && (tr.readyState === 'ended' || (cur && cur !== 'default' && !devs.some(d => d.deviceId === cur)))) devGone(k);
+}
+async function devsRefresh(k, btn) {
+  if (btn) anim($('svg', btn), [{ transform: 'rotate(0)' }, { transform: 'rotate(360deg)' }], { d: 520, e: EASE.spring });
+  await devsCheck(k);
+}
+let devT = 0;
+const devsChanged = () => { clearTimeout(devT); devT = setTimeout(() => { devsCheck('mic'); devsCheck('cam'); }, 300); };
+if (navigator.mediaDevices && navigator.mediaDevices.addEventListener) navigator.mediaDevices.addEventListener('devicechange', devsChanged);
+SH.on('devices', d => { devsChanged(); if (d && d.what && d.what.includes('display') && scr.el) readDisplays(scr.el); });
 
 /* ========================= Mouse ========================= */
 const ms = { count: { 0: 0, 1: 0, 2: 0, 3: 0, 4: 0 }, wheelUp: 0, wheelDown: 0, dbl: 0, last: {}, bounce: new Set(), pts: [], evs: [], hz: 0, dirty: false };
@@ -912,7 +957,7 @@ SH.module({
   id: 'tester',
   actions(el) { el.innerHTML = `<span class="chip">${ic('info')}${t("These tests don't change anything on your PC")}</span>`; },
   renderTab(tab, el) { RENDER[tab](el); },
-  enterTab(tab) { curTab = tab; if (tab === 'controller') pdCapture(true); },
+  enterTab(tab) { curTab = tab; if (tab === 'controller') pdCapture(true); if (tab === 'screen' && scr.el) readDisplays(scr.el); if (tab === 'mic' || tab === 'camera') devsCheck(tab === 'mic' ? 'mic' : 'cam'); },
   leaveTab(tab) { release(tab); if (curTab === tab) curTab = null; },
   leave() { if (curTab) release(curTab); curTab = null; },
   enter() {},

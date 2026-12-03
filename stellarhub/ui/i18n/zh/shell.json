@@ -465,5 +465,10 @@
   "Calmer and lighter": "更安静、更轻快",
   "StellarHub pauses its own background work while you play, and the new features add nothing that runs in the background. Plus many fixes.": "你玩游戏时，StellarHub 会暂停自己的后台工作，新功能也不会添加任何在后台运行的内容。另有大量修复。",
   "See the full release notes": "查看完整的发行说明",
-  "shell|View": "查看"
+  "shell|View": "查看",
+  "Reset this section": "重置此部分",
+  "Only the settings in {section} go back the way they came. You can undo it.": "仅将“{section}”中的设置恢复为默认值。可以撤销。",
+  "These settings are already the way they came.": "这些设置已是默认值。",
+  "Reset {section}?": "重置“{section}”？",
+  "{section} settings reset.": "“{section}”设置已重置。"
 }

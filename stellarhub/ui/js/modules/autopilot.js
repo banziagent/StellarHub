@@ -1129,7 +1129,8 @@ SH.module({
     if (tab === 'routines' && rEl) { if (R.length && $('#apList', rEl)) { drawList(); refreshMeta(); } else drawRoutines(); }
     if (tab === 'log' && lEl) drawLog(false);
   },
-  enter() { ensure(); if (REAL) loadLog(false); if (mctx) mctx.setBadge('log', LOG.filter(l => l.st === 'warn' || l.st === 'bad').length); },
+  enter() { ensure(); if (REAL) { loadLog(false); loadDrives(); }  /* the drive pickers follow a USB drive plugged in since (3.1) */
+    if (mctx) mctx.setBadge('log', LOG.filter(l => l.st === 'warn' || l.st === 'bad').length); },
 });
 SH.actions.add([
   { t: tr('Create an automatic routine'), go: 'autopilot', tab: 'routines', ic: 'autopilot' },

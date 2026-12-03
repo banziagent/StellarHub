@@ -24,7 +24,7 @@ from .removal.registry import RegRef
 
 EXPORTS = {"init", "programs", "icons", "details", "quarantine_list", "quarantine_delete", "quarantine_empty",
            "history", "clear_history", "set_settings", "traces", "trace_rename", "trace_delete", "hunter_file",
-           "open_path", "open_regedit", "search_web", "export_programs", "forget_scan"}
+           "open_path", "open_regedit", "search_web", "export_programs", "forget_scan", "uninstall_wait"}
 JOBS = {"background", "scan", "remove", "uninstall", "batch_uninstall", "monitor_start", "monitor_stop",
         "trace_scan", "quarantine_restore", "hunter_window"}
 
@@ -35,6 +35,7 @@ UI_FIELDS = ("id", "name", "version", "publisher", "location", "size", "date", "
 _progs = {}
 _progs_lock = threading.Lock()
 _scans = {}              # key -> {"program": p, "items": [...]}
+_watches = {}            # program id -> uninstaller.Watch while its uninstaller runs (uninstall_wait)
 _migrated = False
 
 
@@ -290,6 +291,28 @@ def _step(job, step, status, detail=""):
     job.progress(None, detail or status, force=True, step=step, status=status, detail=detail)
 
 
+def _watch(job, p, **data):
+    """The Watch for one program's uninstaller: Windows' list is asked whether it is gone (an uninstaller that leaves
+    something open is not waited for), and a stall reaches the UI as data.stalled (seconds idle, 0 when it moves)."""
+    w = uninstaller.Watch(gone=lambda: not uninstaller.still_registered(p),
+                          on_stall=lambda idle: job.progress(None, None, force=True, stalled=int(idle), **data))
+    _watches[p["id"]] = w
+    return w
+
+
+def uninstall_wait(pid, action):
+    """The user's answer while an uninstaller shows no activity: 'show' brings its windows to the front, 'windows'
+    stops waiting for the silent run and opens the uninstaller with its windows, 'stop' stops waiting. Nothing is
+    closed. Returns how many windows were shown ('show') or whether an uninstaller was running."""
+    w = _watches.get(pid)
+    if w is None:
+        return 0 if action == "show" else False
+    if action == "show":
+        return uninstaller.show_windows(w.pids)
+    w.stop_waiting(interactive=action == "windows")
+    return True
+
+
 def uninstall(job, pid, opts=None):
     """Restore point -> close the program -> official uninstaller (waiting for all its processes)
     -> leftover scan. Leftovers are NOT deleted here: the UI shows them and the user chooses."""
@@ -321,14 +344,20 @@ def uninstall(job, pid, opts=None):
     run_uninstaller = mode != "forced" or p.get("source") == "store"
     if run_uninstaller:
         _step(job, "uninstall", "running")
-        r = uninstaller.uninstall(p, quiet=(mode == "quiet"), cancel=_Cancel(job),
-                                  on_tick=lambda s, n: _step(job, "uninstall", "running",
-                                                                tr("{s} s, 1 process", s=int(s)) if n == 1 else
-                                                                tr("{s} s, {n} processes", s=int(s), n=n)))
+        try:
+            r = uninstaller.uninstall(p, quiet=(mode == "quiet"), cancel=_Cancel(job), watch=_watch(job, p),
+                                      on_tick=lambda s, n: _step(job, "uninstall", "running",
+                                                                    tr("{s} s, 1 process", s=int(s)) if n == 1 else
+                                                                    tr("{s} s, {n} processes", s=int(s), n=n)))
+        finally:
+            _watches.pop(pid, None)
         out["uninstall"] = r
         if r.get("cancelled"):
             _step(job, "uninstall", "warn", tr("Cancelled"))
             return {**out, "cancelled": True}
+        if r.get("abandoned"):  # "Stop waiting": the uninstaller is left open, nothing else is touched
+            _step(job, "uninstall", "warn", tr("StellarHub stopped waiting"))
+            return {**out, "cancelled": True, "abandoned": True}
         _step(job, "uninstall", "done" if r.get("ok") else "warn",
               "" if r.get("ok") else (tr("The program is still registered") if r.get("still_registered") else r.get("error", "")))
         settings.log("uninstall", p["name"], {"ok": r.get("ok"), "seconds": r.get("seconds"), "mode": mode})
@@ -362,25 +391,39 @@ def batch_uninstall(job, pids, opts=None):
             p = _get(pid)   # inside the try: one program that is gone from the list must not stop the others
             name = p["name"]
             entry["program"] = _ui(p)
-            job.progress(n / max(1, len(pids)), name, force=True, index=n, total=len(pids), pid=pid, status="running")
+            job.progress(n / max(1, len(pids)), name, force=True, index=n, total=len(pids), pid=pid, status="running",
+                         stage="uninstall", stalled=0)
             if (p.get("protected") or {}).get("blocked"):
                 raise PermissionError(tr("Essential Windows component"))
             uninstaller.close_processes(p)
             quiet = bool(opts.get("quiet", True)) and p.get("can_quiet")
-            r = uninstaller.uninstall(p, quiet=quiet, cancel=_Cancel(job))
+            here = {"pid": pid, "index": n, "total": len(pids), "status": "running"}
+            try:
+                r = uninstaller.uninstall(p, quiet=quiet, cancel=_Cancel(job), watch=_watch(job, p, stage="uninstall", **here))
+            finally:
+                _watches.pop(pid, None)
             entry["uninstall"] = r
-            still = uninstaller.still_registered(p)
-            sc = scanner.scan(p, _all(), level=level, still_installed=still)
-            _scans[pid] = {"program": p, "items": sc["items"]}
-            sc["key"] = pid
-            entry["scan"] = sc
             settings.log("uninstall", p["name"], {"ok": r.get("ok"), "mode": "batch"})
-            status = "done" if r.get("ok") else "warn"
+            if r.get("abandoned") and r.get("still_registered", True):
+                # "Stop waiting": the uninstaller is left open and the batch goes on; no leftovers are looked for in a
+                # program that is still being uninstalled
+                entry["abandoned"] = True
+                status = "warn"
+            else:
+                # the leftover search can take a while on a large program: the UI says it is looking, not uninstalling
+                job.progress(None, name, force=True, stage="scan", stalled=0, **here)
+                still = uninstaller.still_registered(p)
+                sc = scanner.scan(p, _all(), level=level, still_installed=still)
+                _scans[pid] = {"program": p, "items": sc["items"]}
+                sc["key"] = pid
+                entry["scan"] = sc
+                status = "done" if r.get("ok") else "warn"
         except Exception as e:
             entry["error"] = str(e)
             status = "error"
         results.append(entry)
-        job.progress((n + 1) / max(1, len(pids)), name, force=True, index=n, total=len(pids), pid=pid, status=status)
+        job.progress((n + 1) / max(1, len(pids)), name, force=True, index=n, total=len(pids), pid=pid, status=status,
+                     stage="end", stalled=0)
     return {"results": results}
 
 

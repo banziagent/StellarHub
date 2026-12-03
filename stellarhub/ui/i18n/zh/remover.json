@@ -499,5 +499,14 @@
   "{n} uninstalls are kept until the PC restarts: some of their files are still waiting to be moved.": "{n} 次卸载会保留到电脑重启：它们的部分文件仍在等待移动。",
   "Confidence": "可信度",
   "How sure StellarHub is that this belongs to the program, from 0 to 100.": "StellarHub 判断此项属于该程序的把握程度，0 到 100。",
-  "Interrupted before it was removed: nothing was changed.": "在删除之前中断：未做任何更改。"
+  "Interrupted before it was removed: nothing was changed.": "在删除之前中断：未做任何更改。",
+  "Looking for leftovers: {name}": "正在查找残留项：{name}",
+  "Not waited for": "未等待",
+  "{name}: its uninstaller left {apps} open. StellarHub did not wait for it; close it when you like.": "{name}：其卸载程序让 {apps} 保持打开。StellarHub 没有等待它；你可以随时关闭它。",
+  "{name} has shown no activity for {time}. It may be waiting for an answer in a window you can't see.": "{name} 已有 {time} 没有任何活动。它可能正在一个你看不到的窗口中等待回答。",
+  "Show window": "显示窗口",
+  "Retry with windows": "以窗口模式重试",
+  "The uninstaller has no window to show.": "卸载程序没有可显示的窗口。",
+  "The uninstaller opens again with its windows. Follow its steps.": "卸载程序将以窗口模式重新打开。请按其步骤操作。",
+  "StellarHub stopped waiting. The uninstaller is still open; nothing else was touched.": "StellarHub 已停止等待。卸载程序仍在运行；其他内容均未改动。"
 }

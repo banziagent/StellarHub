@@ -234,5 +234,11 @@
   "Resting at the middle: {x}, {y}.": "В покое посередине: {x}, {y}.",
   "Rests off center ({x}, {y}) but inside the dead zone, so games should not notice.": "В покое смещён от центра ({x}, {y}), но в пределах мёртвой зоны, так что игры этого не заметят.",
   "Rests off center ({x}, {y}), beyond the dead zone. Games will see input you are not making.": "В покое смещён от центра ({x}, {y}) за пределы мёртвой зоны. Игры будут получать ввод, которого вы не делаете.",
-  "Use it": "Использовать"
+  "Use it": "Использовать",
+  "No microphone connected": "Микрофон не подключён",
+  "No camera connected": "Камера не подключена",
+  "The microphone was disconnected": "Микрофон отключён",
+  "The test stopped. Plug it in again or choose another microphone, then try again.": "Проверка остановлена. Подключите его снова или выберите другой микрофон и попробуйте ещё раз.",
+  "The camera was disconnected": "Камера отключена",
+  "The test stopped. Plug it in again or choose another camera, then try again.": "Проверка остановлена. Подключите её снова или выберите другую камеру и попробуйте ещё раз."
 }

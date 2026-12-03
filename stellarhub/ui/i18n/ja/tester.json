@@ -234,5 +234,11 @@
   "Resting at the middle: {x}, {y}.": "中央で静止: {x}、{y}。",
   "Rests off center ({x}, {y}) but inside the dead zone, so games should not notice.": "静止位置が中央からずれています ({x}、{y}) が、デッドゾーン内のためゲームには影響しないはずです。",
   "Rests off center ({x}, {y}), beyond the dead zone. Games will see input you are not making.": "静止位置が中央からずれており ({x}、{y})、デッドゾーンを超えています。操作していない入力がゲームに伝わります。",
-  "Use it": "これを使う"
+  "Use it": "これを使う",
+  "No microphone connected": "マイクが接続されていません",
+  "No camera connected": "カメラが接続されていません",
+  "The microphone was disconnected": "マイクが取り外されました",
+  "The test stopped. Plug it in again or choose another microphone, then try again.": "テストを停止しました。もう一度接続するか別のマイクを選んで、やり直してください。",
+  "The camera was disconnected": "カメラが取り外されました",
+  "The test stopped. Plug it in again or choose another camera, then try again.": "テストを停止しました。もう一度接続するか別のカメラを選んで、やり直してください。"
 }

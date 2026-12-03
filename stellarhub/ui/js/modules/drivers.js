@@ -660,6 +660,9 @@ async function renderAll(el) {
     }
   });
   load(false);
+  /* a device plugged in or out (3.1, devwatch): the list is read again quietly (SetupAPI, about a second; the
+     engine's copy was already dropped), not while a rollback or a switch is working on it */
+  const offDev = SH.on('devices', () => { if (!scroll.isConnected) { offDev(); return; } if (!listed || busyOp) return; drvCache = null; load(true); });
 }
 
 /* ================= Problems ================= */

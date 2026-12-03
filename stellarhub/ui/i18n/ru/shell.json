@@ -465,5 +465,10 @@
   "Calmer and lighter": "Спокойнее и легче",
   "StellarHub pauses its own background work while you play, and the new features add nothing that runs in the background. Plus many fixes.": "Пока вы играете, StellarHub приостанавливает свою фоновую работу, а новые функции не добавляют ничего, что работает в фоне. И много исправлений.",
   "See the full release notes": "Открыть полные заметки к выпуску",
-  "shell|View": "Посмотреть"
+  "shell|View": "Посмотреть",
+  "Reset this section": "Сбросить этот раздел",
+  "Only the settings in {section} go back the way they came. You can undo it.": "Только параметры раздела «{section}» вернутся к исходным. Это можно отменить.",
+  "These settings are already the way they came.": "Эти параметры уже исходные.",
+  "Reset {section}?": "Сбросить «{section}»?",
+  "{section} settings reset.": "Раздел «{section}» сброшен."
 }

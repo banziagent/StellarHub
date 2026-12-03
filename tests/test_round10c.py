@@ -98,8 +98,9 @@ class Flows(unittest.TestCase):
 
     def test_disk_benchmark_never_offers_sample_drives_in_the_app(self):
         src = read("js", "modules", "benchmark.js")
-        i = src.index("    (async () => {\n      let L = null; if (REAL) { try { L = await SH.engine('benchmark', 'drives');")
-        block = src[i:src.index("    })();", i) + len("    })();")]
+        # (3.1: the reading became readDrives, called again on entering the tab and when a drive comes or goes)
+        i = src.index("    const readDrives = async () => {\n      let L = null; if (REAL) { try { L = await SH.engine('benchmark', 'drives');")
+        block = src[i:src.index("\n    };\n", i) + len("\n    };\n")] + "    const RUN = false; readDrives();"
         out = self.run_js(r"""
           globalThis.Event = class { constructor(t) { this.type = t; } };
           const run = async (REAL, answer) => {

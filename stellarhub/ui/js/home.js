@@ -290,6 +290,9 @@ async function refreshPC(force) {
 }
 setInterval(() => { if (state.view === 'home') refreshPC(); }, 10 * 60e3);
 document.addEventListener('visibilitychange', () => { if (!document.hidden && state.view === 'home') refreshPC(); });
+/* a drive, monitor, battery or card plugged in or out (3.1, devwatch): measured again now if Home is in sight,
+   otherwise the next time it is shown (the 30-minute wait does not apply) */
+SH.on('devices', () => { if (state.view === 'home' && !document.hidden) refreshPC(true); else pcAt = 0; });
 
 /* ---------- entrance ---------- */
 function intro(back) {

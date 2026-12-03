@@ -269,6 +269,62 @@ class RemoverBatch(Node):
         self.assertEqual(out["two"], ["With warnings", "chip warn"])
         self.assertEqual(out["toasts"], [["The program is still registered: maybe you cancelled the uninstaller. Review the leftovers carefully.", "warning"]])
 
+    def test_a_batch_says_each_step_and_asks_when_an_uninstaller_stalls(self):
+        """3.1: the queue says Looking for leftovers once the uninstaller is done (Foxit's long search read as stuck),
+        an uninstaller with no activity gets Show window / Retry with windows / Stop waiting, the long restore point
+        sentence goes to a line above the button (it spilled out of the pill), and a process the uninstaller left open
+        is named."""
+        src = read("js", "modules", "remover.js")
+        code = "\n".join([js_line(src, "const PL = "), js_line(src, "const wait = "), js_line(src, "const fmtMB = "),
+                          js_line(src, "const mmss = "), js_line(src, "const durTxt = "), js_line(src, "const CHK = "),
+                          js_line(src, "const ALLCHK = "), js_function(src, "setTri"), js_line(src, "const triKeys = "),
+                          js_line(src, "const QUEUE_EMPTY = "),
+                          src[src.index("const mapItem = "):src.index("});", src.index("const mapItem = ")) + 3],
+                          js_function(src, "renderBatch")])
+        out = self.run_js(STUBS + r"""
+          const byEid = new Map(), openFlow = noop, calls = [];
+          El.prototype.insertAdjacentHTML = function (pos, h) { const tmp = new El('div'); tmp.innerHTML = h; for (const k of tmp.children.slice()) this.appendChild(k); };
+          El.prototype.replaceWith = function (n) { const p = this.parentElement; const i = p.children.indexOf(this); n.parentElement = p; p.children[i] = n; this.parentElement = null; };
+          PROGRAMS.push({ id: 'r1', eid: 'E1', name: 'Foxit PDF Editor', pub: 'Foxit', mb: 2300, silent: true });
+          PROGRAMS.forEach(p => byEid.set(p.eid, p));
+          SH.engine = async (...a) => { calls.push(a.slice(1)); return a[3] === 'show' ? 0 : true; };
+          let send, finish; const snap = {};
+          SH.job = (m, fn, args, o) => new Promise(res => { send = d => o.onProgress({ kind: 'progress', data: d }); finish = res; });
+          const el = document.body.appendChild(new El('section'));
+          """ + code + r"""
+          renderBatch(el); await tick(5);
+          $('.pr[data-p="r1"]', el).click(); $('#rbGo', el).click(); await tick(5);
+          const chip = () => $('.qi[data-p="r1"] .chip', el).textContent, go = () => $('#rbGo .bl', el).textContent;
+          send({ step: 'restore', status: 'running' });
+          snap.rp = [go(), $('#rbSay', el).textContent, $('#rbSay', el).hidden];
+          send({ step: 'restore', status: 'done', pid: 'E1', stage: 'uninstall', status: 'running', stalled: 0 });
+          snap.un = [chip(), go(), $('#rbSay', el).hidden, $('#rbStall', el).hidden !== false];
+          send({ pid: 'E1', stage: 'uninstall', status: 'running', stalled: 160 });
+          snap.stall = [$('#rbStall', el).hidden, $$('#rbStall [data-w]', el).map(b => b.dataset.w), $('#rbStall p span', el).textContent];
+          $('#rbStall [data-w="show"]', el).click(); await tick(5);
+          snap.shown = [toasts.slice(-1)[0][0], $('#rbStall', el).hidden];
+          $('#rbStall [data-w="stop"]', el).click(); await tick(5);
+          snap.stopped = [$('#rbStall', el).hidden];
+          send({ pid: 'E1', stage: 'scan', status: 'running', stalled: 0 });
+          snap.scan = [chip(), go()];
+          send({ pid: 'E1', stage: 'end', status: 'done', stalled: 0 });
+          finish({ results: [{ program: { id: 'E1', name: 'Foxit PDF Editor' }, uninstall: { ok: true, lingering: ['brave.exe'] }, scan: { key: 'E1', items: [] } }] });
+          await tick(10);
+          /* the ellipsis as three dots: Node's output is read in the console's code page */
+          out(JSON.parse(JSON.stringify({ snap, calls, chip: chip(), toasts: toasts.map(t => t[0]) }).replace(/…/g, '...')));
+        """)
+        s = out["snap"]
+        self.assertEqual(s["rp"], ["Creating the restore point...", "Creating the restore point (0:00). This can take a few minutes.", False])
+        self.assertEqual(s["un"], ["Uninstalling", "Uninstalling Foxit PDF Editor...", True, True])
+        self.assertEqual(s["stall"][0:2], [False, ["show", "windows", "stop"]])
+        self.assertIn("Foxit PDF Editor has shown no activity for 2 min 40 s.", s["stall"][2])
+        self.assertEqual(s["shown"], ["The uninstaller has no window to show.", False])
+        self.assertEqual(s["stopped"], [True])
+        self.assertEqual(s["scan"], ["Looking for leftovers", "Looking for leftovers: Foxit PDF Editor"])
+        self.assertEqual(out["calls"], [["uninstall_wait", "E1", "show"], ["uninstall_wait", "E1", "stop"]])
+        self.assertEqual(out["chip"], "0 leftovers")
+        self.assertIn("Foxit PDF Editor: its uninstaller left brave.exe open. StellarHub did not wait for it; close it when you like.", out["toasts"])
+
 
 if __name__ == "__main__":
     unittest.main()

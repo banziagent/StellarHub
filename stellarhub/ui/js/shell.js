@@ -766,7 +766,7 @@ function showSection(id, first) {
   if (OWN_FILE.has(id) && !SH.settingsSections[id]) id = 'look';
   secOn = id; $$('nav [data-sec]', sheet).forEach(b => b.classList.toggle('on', b.dataset.sec === id));
   const b = $(`nav [data-sec="${id}"]`, sheet); b.scrollIntoView({ block: 'nearest' }); secInd.t = b.offsetTop; if (first) secInd.set(secInd.t); $('#secInd').style.height = b.offsetHeight + 'px';
-  const body = $('#setBody'); body.innerHTML = `<div class="sec">${sectionHTML(id)}</div>`;
+  const body = $('#setBody'); body.innerHTML = `<div class="sec">${sectionHTML(id)}${secResetHTML(id)}</div>`;
   $$('.sec > *', body).forEach((el, i) => anim(el, [{ opacity: 0, transform: 'translate3d(14px,0,0)' }, { opacity: 1, transform: 'translate3d(0,0,0)' }], { d: 380, delay: 30 + i * 35, e: EASE.spring }));
   requestAnimationFrame(() => $$('.seg', body).forEach(s => placeSeg(s, true)));
   if (id === 'about') renderLangs();
@@ -812,6 +812,7 @@ async function runAct(a) {
     SH.setSetting('zoom', 'auto'); computeAutoZoom(); applyZoom(); toast(SH.t('Automatic size: {pct}%.', { pct: Math.round(autoZoom * 100) })); /* 'auto' keeps adapting to the window */
   }
   else if (a === 'widget' && SH.toggleWidget) SH.toggleWidget();
+  else if (a === 'secreset' || a === 'secresetno' || a === 'secresetgo') secReset(a);
   else if (a === 'datadir') { if (await SH.call('open_data_dir') === undefined) toast(SH.t('This only works inside the app.')); }
   else if (a === 'export') { const p = await SH.call('export_settings'); if (p) toast(SH.t('Settings exported.')); }
   else if (a === 'import') {
@@ -892,6 +893,58 @@ function alwaysAdminOn() {
 }
 /* what Reset settings keeps: the user's data, not preferences (engine side: app.py reset_settings, same list) */
 const RESET_KEEP = ['autopilotRoutines', 'autopilotLog', 'autopilotSchema', 'autopilotNotify', 'activity', 'pending', 'hangarKits', 'updIgnored', 'updSchedule', 'cleanExclusions', 'testerKbMissing', 'cpsBest', 'uiPort', 'language', 'trustedAutostart', 'profiles'];
+/* Reset this section (3.1): the settings one section shows go back the way they came, after a confirmation in the row
+   itself, with Undo on the toast. Preferences only: nothing Reset settings keeps (RESET_KEEP: the language, the
+   profiles, the user's data) is listed, so Language and Profiles have no such row, and Data keeps its Reset settings.
+   Each key goes through applySetting, so what lives outside the app follows (the startup entry, always as
+   administrator, the live data rate). SEC_DEFAULT: keys with no entry in DEFAULTS. */
+const SEC_KEYS = {
+  look: ['colorMode', 'theme', 'accent', 'accent2', 'zoom', 'density', 'corners', 'panelAlpha'],
+  background: ['stars', 'starCount', 'starSpeed', 'starBright', 'twinkle', 'shooting', 'nebula'],
+  motion: ['intensity', 'animSpeed', 'camera', 'parallax', 'countUp', 'liquidGlass', 'lightMode'],
+  sound: ['sounds', 'soundVolume', 'soundUi', 'soundAlerts', 'soundTasks', 'soundSystem'],
+  home: ['homeVariant', 'startView', 'quickActions'],
+  widget: ['widgetMode', 'widgetLayout', 'widgetStats'],
+  general: ['startWithWindows', 'trayOnClose', 'gamepadNav', 'autoAnalyze', 'registryCleaner', 'confirmDanger', 'teleRate', 'measurePing', 'weeklyReport'],
+  admin: ['alwaysAdmin', 'adminHints'],
+  updates: ['autoUpdate', 'autoUpdateFeatures'],
+};
+const SEC_DEFAULT = { gamepadNav: true };
+const secDefault = k => k in SEC_DEFAULT ? SEC_DEFAULT[k] : SH.DEFAULTS[k];
+const secNow = k => S()[k] === undefined ? secDefault(k) : S()[k];
+/* the keys of a section that are not the way they came */
+const secChanged = id => (SEC_KEYS[id] || []).filter(k => JSON.stringify(secNow(k)) !== JSON.stringify(secDefault(k)));
+const secName = id => (SECTIONS.find(x => x[0] === id) || [, ''])[1];
+function secResetHTML(id) {
+  if (!SEC_KEYS[id] || SH.settingsSections[id]) return '';
+  const n = secChanged(id).length;
+  return `<div class="set inline sec-reset" id="secReset"><div class="lbl"><div>${SH.t('Reset this section')}<span>${SH.t('Only the settings in {section} go back the way they came. You can undo it.', { section: esc(secName(id)) })}</span></div></div>
+    <div class="sr-btns"><button class="btn sec" data-act="secreset"${n ? '' : ` disabled title="${esc(SH.t('These settings are already the way they came.'))}"`}>${ic('restore')}${SH.t('Reset')}</button></div></div>`;
+}
+/* the button follows the settings as they change with the section open (off while they are all as they came) */
+SH.on('setting', () => {
+  const row = state.setOpen && $('#secReset', sheet), b = row && $('[data-act="secreset"]', row); if (!b) return;
+  const off = !secChanged(secOn).length; b.disabled = off;
+  if (off) b.title = SH.t('These settings are already the way they came.'); else b.removeAttribute('title');
+});
+function secReset(a) {
+  const id = secOn, row = $('#secReset', sheet); if (!row || !SEC_KEYS[id]) return;
+  const btns = $('.sr-btns', row), name = secName(id);
+  if (a === 'secreset') {   /* asked in the row: Cancel takes the focus, so Enter or A on the controller does nothing */
+    btns.innerHTML = `<span class="sr-ask">${esc(SH.t('Reset {section}?', { section: name }))}</span><button class="btn ghost" data-act="secresetno">${SH.t('Cancel')}</button><button class="btn danger" data-act="secresetgo">${SH.t('Reset')}</button>`;
+    anim(btns, [{ opacity: 0, transform: 'translate3d(6px,0,0)' }, { opacity: 1, transform: 'none' }], { d: 260, e: EASE.spring });
+    const c = $('[data-act="secresetno"]', btns); if (c) c.focus({ preventScroll: true }); if (SH.modal) SH.modal.sync();
+    return;
+  }
+  if (a === 'secresetno') { row.outerHTML = secResetHTML(id); return; }
+  const keys = secChanged(id); if (!keys.length) { row.outerHTML = secResetHTML(id); return; }
+  const old = {}; keys.forEach(k => { old[k] = S()[k]; });
+  keys.forEach(k => { const d = secDefault(k); applySetting(k, Array.isArray(d) ? d.slice() : d); });
+  applyAll(); showSection(id); SH.sound('refresh');
+  toast(SH.t('{section} settings reset.', { section: name }), { action: { label: SH.t('Undo'), sound: 'undo', run: () => {
+    Object.entries(old).forEach(([k, v]) => applySetting(k, v)); applyAll(); if (state.setOpen && secOn === id) showSection(id);
+  } }, ms: 7000 });
+}
 /* Interface size: the rules are in js/zoom.js (SH.zoomRule, tested in tests/test_zoom.py). Automatic never leaves the
    layouts less room than they are designed for when a smaller zoom can give it to them (a handheld's 1080p screen at
    150 % gets 90 %), and grows only where there is room to spare. Measured on the window itself (not the screen), so it

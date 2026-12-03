@@ -234,5 +234,11 @@
   "Resting at the middle: {x}, {y}.": "静止时位于中心：{x}，{y}。",
   "Rests off center ({x}, {y}) but inside the dead zone, so games should not notice.": "静止时偏离中心（{x}，{y}），但仍在死区内，游戏一般不会察觉。",
   "Rests off center ({x}, {y}), beyond the dead zone. Games will see input you are not making.": "静止时偏离中心（{x}，{y}），超出死区。游戏会收到你并未做出的输入。",
-  "Use it": "使用它"
+  "Use it": "使用它",
+  "No microphone connected": "未连接麦克风",
+  "No camera connected": "未连接摄像头",
+  "The microphone was disconnected": "麦克风已断开连接",
+  "The test stopped. Plug it in again or choose another microphone, then try again.": "测试已停止。请重新连接，或选择其他麦克风，然后重试。",
+  "The camera was disconnected": "摄像头已断开连接",
+  "The test stopped. Plug it in again or choose another camera, then try again.": "测试已停止。请重新连接，或选择其他摄像头，然后重试。"
 }

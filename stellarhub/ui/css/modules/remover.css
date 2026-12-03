@@ -148,6 +148,20 @@ html[data-int=min] #v-remover .bar.rv-indet>span{animation:none;width:100%;opaci
 #v-remover .qi .rt span{display:block;font-size:var(--fs-sm);color:var(--mute)}
 #v-remover .qi .fill{position:absolute;left:0;bottom:0;height:2px;width:100%;background:var(--accent2);transform-origin:0 50%;transform:scaleX(0)}
 #v-remover .rq .opts{margin-bottom:12px}
+/* the button names the step in a few words and never spills out of its pill (a long one ends in an ellipsis, its
+   whole text in the title); the line above it says the rest and wraps */
+#v-remover .rq .list>*{flex:none}  /* a short queue (the stall box below it) scrolls instead of squeezing its rows */
+#v-remover .rq .rd-acts .btn{max-width:100%;min-width:0}
+#v-remover .rq .rd-acts .btn .bl{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#v-remover .rq-say{font-size:var(--fs-sm);color:var(--mute);line-height:1.4;text-align:center;overflow-wrap:anywhere;margin:0}
+/* an uninstaller with no activity: what StellarHub can do about it (Batch queue and the single uninstall) */
+#v-remover .rq-stall{display:flex;flex-direction:column;gap:var(--sp-sm);margin:0 0 12px;padding:10px 12px;border-radius:var(--r-m);
+  background:color-mix(in oklab,var(--warn) 10%,transparent);border:1px solid color-mix(in oklab,var(--warn) 30%,transparent);font-size:var(--fs-sm);line-height:1.4}
+#v-remover .rq-stall[hidden]{display:none}
+#v-remover .rq-stall p{display:flex;gap:8px;align-items:flex-start;margin:0;color:var(--ink)}
+#v-remover .rq-stall p svg{flex:none;width:var(--ic-m);height:var(--ic-m);color:var(--warn);margin-top:1px}
+#v-remover .rq-sb{display:flex;flex-wrap:wrap;gap:6px}
+#v-remover .unin .rq-stall{margin:14px 0 0;max-width:520px}
 
 /* watched install */
 #v-remover .wv{display:flex;flex-direction:column;gap:var(--sp-md)}

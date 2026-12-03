@@ -863,16 +863,21 @@ const DISK = {
     const seg = $('[data-size]', el); requestAnimationFrame(() => SH.placeSeg(seg, true));
     seg.addEventListener('click', e => { const b = e.target.closest('button'); if (!b || b.classList.contains('on') || RUN) return; $$('button', seg).forEach(x => x.classList.toggle('on', x === b)); SH.placeSeg(seg); DK.size = +b.dataset.v; });
     const sel = $('[data-drive]', el); sel.addEventListener('change', () => { DK.drive = sel.value; });
-    (async () => {
+    /* read on entering the tab and when a drive is plugged in or out (3.1, devwatch), never during a test; a drive
+       that is gone gives way to the first one */
+    const readDrives = async () => {
       let L = null; if (REAL) { try { L = await SH.engine('benchmark', 'drives'); } catch (e) { console.error(e); } }
+      if (RUN && DK.drives) return;
       /* the sample drives only outside the app: when the engine could not list them, the real app offered a made-up
          "D: Games" (the test then failed on a drive that is not there); now the system drive, free space unknown */
       DK.drives = Array.isArray(L) && L.length ? L : REAL ? [{ letter: 'C:', label: '', free: null, total: null, system: true }]
         : [{ letter: 'C:', label: 'Windows', free: 361e9, total: 953e9, system: true }, { letter: 'D:', label: 'Games', free: 412e9, total: 1000e9, system: false }];
+      if (!DK.drives.some(d => d.letter === DK.drive)) DK.drive = '';
       DK.drive = DK.drive || (DK.drives[0] || {}).letter || 'C:';
       sel.innerHTML = DK.drives.map(d => `<option value="${esc(d.letter)}"${d.letter === DK.drive ? ' selected' : ''}>${esc(d.free == null ? d.letter : d.label ? t('{drive} {label}, {free} free', { drive: d.letter, label: d.label, free: SH.fmtBytes(d.free) }) : t('{drive}, {free} free', { drive: d.letter, free: SH.fmtBytes(d.free) }))}</option>`).join('');
       sel.dispatchEvent(new Event('change'));
-    })();
+    };
+    readDrives(); DK.reread = () => { if (!RUN && sel.isConnected) readDrives(); };
   },
   async exec(body, L, setCur) {
     const drive = DK.drive || 'C:';
@@ -1186,12 +1191,14 @@ SH.module({
   renderTab(tab, el, ctx) { RENDER[tab](el, ctx); },
   enterTab(tab, el) {
     if (tab === 'stress') requestAnimationFrame(stDraw);
+    if (tab === 'disk' && DK.reread) DK.reread();
     if (CT[tab] && CT[tab].chart) requestAnimationFrame(() => CT[tab].chart.draw());
     if (tab === 'history' && HI.chart) requestAnimationFrame(() => HI.chart.draw());
     $$('.seg', el).forEach(s => requestAnimationFrame(() => SH.placeSeg(s, true)));
   },
   leaveTab() {}, enter() { actChip(); }, leave() {},
 });
+SH.on('devices', () => { if (DK.reread) DK.reread(); });
 SH.actions.add([
   { t: t('Run the full benchmark'), go: 'benchmark', tab: 'overview', ic: 'benchmark' },
   { t: t('Measure the processor speed'), go: 'benchmark', tab: 'cpu', ic: 'cpu' },
