@@ -328,6 +328,12 @@ def list_drivers(fresh=False, max_age=120):
 
 # ================= Windows Update search =================
 _SEARCH = r"""
+# every device Windows knows, connected or not: an offer can match only a device that was unplugged long ago. Read in
+# a second runspace while Windows Update searches (Get-PnpDevice takes about a second; the search, 10 s to minutes)
+$pp = [powershell]::Create().AddScript({
+  @(Get-PnpDevice -ErrorAction SilentlyContinue | Where-Object { $_.HardwareID -or $_.CompatibleID } | ForEach-Object {
+    [pscustomobject]@{ p=[bool]$_.Present; n=[string]$_.FriendlyName; c=[string]$_.Class; hw=@($_.HardwareID); cid=@($_.CompatibleID) } }) })
+$ph = $pp.BeginInvoke()
 $s = New-Object -ComObject Microsoft.Update.Session
 $s.ClientApplicationID = 'StellarHub'
 $r = $s.CreateUpdateSearcher().Search("IsInstalled=0 and Type='Driver' and IsHidden=0")
@@ -339,9 +345,7 @@ $out = foreach ($u in $r.Updates) {
     mb=[math]::Round($u.MaxDownloadSize / 1MB, 1); reboot=[bool]($u.InstallationBehavior.RebootBehavior -ne 0)
     eula=[bool]$u.EulaAccepted; browse=[bool]$u.BrowseOnly; auto=[bool]$u.AutoSelectOnWebSites }
 }
-# every device Windows knows, connected or not: an offer can match only a device that was unplugged long ago
-$dev = @(Get-PnpDevice -ErrorAction SilentlyContinue | Where-Object { $_.HardwareID -or $_.CompatibleID } | ForEach-Object {
-  [pscustomobject]@{ p=[bool]$_.Present; n=[string]$_.FriendlyName; c=[string]$_.Class; hw=@($_.HardwareID); cid=@($_.CompatibleID) } })
+$dev = @(); try { $dev = @($pp.EndInvoke($ph)) } catch {}; $pp.Dispose()
 ConvertTo-Json -InputObject ([pscustomobject]@{ u=@($out); d=$dev }) -Depth 4 -Compress
 """
 
