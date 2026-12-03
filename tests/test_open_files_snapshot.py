@@ -50,11 +50,21 @@ class OpenFilesSnapshot(unittest.TestCase):
             import shutil
             shutil.rmtree(self.dir, ignore_errors=True)
 
+    def holder_pids(self):
+        """The child and its descendants: in a venv (as on CI) python.exe is a launcher that runs the real interpreter
+        as its own child, which is the process that holds the file."""
+        import psutil
+        try:
+            return [self.child.pid] + [p.pid for p in psutil.Process(self.child.pid).children(recursive=True)]
+        except psutil.Error:
+            return [self.child.pid]
+
     def test_a_file_another_program_holds_is_found_but_not_its_folder(self):
+        pids = self.holder_pids()
         t = time.monotonic()
-        got = handles.open_files([self.child.pid])
+        got = handles.open_files(pids)
         self.assertLess(time.monotonic() - t, 10)
-        mine = [os.path.normcase(p) for p in got.get(self.child.pid, [])]
+        mine = [os.path.normcase(p) for pid in pids for p in got.get(pid, [])]
         # the handle table gives long names; TEMP may be an 8.3 path (CI), so compare the long form
         self.assertIn(os.path.normcase(os.path.realpath(self.file)), mine)
         self.assertNotIn(os.path.normcase(os.path.realpath(self.sub)), mine)  # a folder handle is not an open file
