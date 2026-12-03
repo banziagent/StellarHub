@@ -296,10 +296,15 @@ _SA = {"t": 0, "d": [], "lock": threading.Lock()}
 
 
 def _start_apps():
-    """Get-StartApps (Start menu apps), shared by Startup and Performance for a minute: it's a slow query."""
+    """Get-StartApps' rows (Start menu apps), shared by Startup and Performance for a minute. Read inside this process
+    (startapps.py, ~0.15 s), the cmdlet (0.6-2 s) when that can't be done."""
     with _SA["lock"]:
         if time.time() - _SA["t"] > 60:
-            _SA["d"] = ps_json("Get-StartApps | Select-Object Name, AppID", timeout=40, as_list=True)
+            try:
+                from . import startapps
+                _SA["d"] = startapps.start_apps()
+            except Exception:  # noqa: BLE001
+                _SA["d"] = ps_json("Get-StartApps | Select-Object Name, AppID", timeout=40, as_list=True)
             _SA["t"] = time.time()
         return _SA["d"]
 
