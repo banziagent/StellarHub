@@ -365,11 +365,19 @@
   "Older": "Mais antigo",
   "This driver is older than the one in use ({date}).": "Este driver é mais antigo que o que está em uso ({date}).",
   "Another kind": "De outro tipo",
-  "It would replace a driver of another kind ({from}) with this one ({to}), as when a storage controller driver from the manufacturer is swapped for a generic one. Install it only if you know you need it.": "Substituiria um driver de outro tipo ({from}) por este ({to}), como quando o driver da controladora de armazenamento do fabricante é trocado por um genérico. Instale-o só se souber que precisa dele.",
   "Optional driver": "Opcional",
   "Windows lists it under Optional updates and does not install it by itself. Install it if a device is not working as it should.": "O Windows o lista em Atualizações opcionais e não o instala sozinho. Instale-o se um dispositivo não estiver funcionando como deveria.",
   "Only drivers Windows would install by itself, for devices that are connected, are ticked. Optional drivers, older ones and drivers for devices that are no longer connected are left for you to choose.": "Só ficam marcados os drivers que o Windows instalaria sozinho, para dispositivos conectados. Os opcionais, os mais antigos e os de dispositivos que não estão mais conectados ficam para você escolher.",
   "This driver is for a device that is not connected, older than the one in use or of another kind.": "Este driver é para um dispositivo que não está conectado, é mais antigo que o que está em uso ou é de outro tipo.",
   "{n} of them is for a device that is not connected, older than the driver in use or of another kind.": "{n} deles é para um dispositivo que não está conectado, é mais antigo que o driver em uso ou é de outro tipo.",
-  "{n} of them are for devices that are not connected, older than the drivers in use or of another kind.": "{n} deles são para dispositivos que não estão conectados, são mais antigos que os drivers em uso ou são de outro tipo."
+  "{n} of them are for devices that are not connected, older than the drivers in use or of another kind.": "{n} deles são para dispositivos que não estão conectados, são mais antigos que os drivers em uso ou são de outro tipo.",
+  "No device on this PC matches it": "Nenhum dispositivo deste PC corresponde",
+  "New for this PC": "Novo para este PC",
+  "Now {from}; Windows Update doesn’t give the new version": "Agora {from}; o Windows Update não informa a versão nova",
+  "Windows Update doesn’t give the version": "O Windows Update não informa a versão",
+  "Other provider": "Outro fornecedor",
+  "A different provider: {to} instead of {from}. The driver this device uses now ({now}) would be replaced with {to}’s. Install it only if you know you need it.": "Outro fornecedor: {to} em vez de {from}. O driver que este dispositivo usa agora ({now}) seria substituído pelo da {to}. Instale-o só se souber que precisa dele.",
+  "This controller now uses a storage controller driver ({now}), such as Intel Rapid Storage Technology. This one is the standard AHCI driver for {kind}: the disks would be run by it instead, even at the same version. Install it only if you know you need it.": "Esta controladora usa agora um driver de controladora de armazenamento ({now}), como o Intel Rapid Storage Technology. Este é o driver AHCI padrão de {kind}: os discos passariam a funcionar com ele, mesmo na mesma versão. Instale-o só se souber que precisa dele.",
+  "Windows Update files this driver under a different kind from the one in use ({now}) and doesn’t say which file or service it installs. Install it only if you know you need it.": "O Windows Update classifica este driver em um tipo diferente do que está em uso ({now}) e não diz qual arquivo ou serviço ele instala. Instale-o só se souber que precisa dele.",
+  "The device now uses a driver of the kind {from} ({now}); this one installs as {to}. Install it only if you know you need it.": "O dispositivo usa agora um driver do tipo {from} ({now}); este é instalado como {to}. Instale-o só se souber que precisa dele."
 }

@@ -365,11 +365,19 @@
   "Older": "古い",
   "This driver is older than the one in use ({date}).": "このドライバーは使用中のドライバー ({date}) より古いです。",
   "Another kind": "別の種類",
-  "It would replace a driver of another kind ({from}) with this one ({to}), as when a storage controller driver from the manufacturer is swapped for a generic one. Install it only if you know you need it.": "別の種類のドライバー ({from}) がこのドライバー ({to}) に置き換わります。メーカーのストレージ コントローラー ドライバーが汎用のものに置き換わる場合などです。必要だとわかっている場合にのみインストールしてください。",
   "Optional driver": "オプション",
   "Windows lists it under Optional updates and does not install it by itself. Install it if a device is not working as it should.": "Windows はこれを [オプションの更新プログラム] に表示し、自動ではインストールしません。デバイスが正しく動作しない場合にインストールしてください。",
   "Only drivers Windows would install by itself, for devices that are connected, are ticked. Optional drivers, older ones and drivers for devices that are no longer connected are left for you to choose.": "チェックされるのは、接続されているデバイス用で、Windows が自動でインストールするドライバーだけです。オプションのドライバー、古いドライバー、接続されなくなったデバイス用のドライバーは、ご自身で選んでください。",
   "This driver is for a device that is not connected, older than the one in use or of another kind.": "このドライバーは、接続されていないデバイス用か、使用中のものより古いか、別の種類です。",
   "{n} of them is for a device that is not connected, older than the driver in use or of another kind.": "そのうち {n} 個は、接続されていないデバイス用か、使用中のドライバーより古いか、別の種類です。",
-  "{n} of them are for devices that are not connected, older than the drivers in use or of another kind.": "そのうち {n} 個は、接続されていないデバイス用か、使用中のドライバーより古いか、別の種類です。"
+  "{n} of them are for devices that are not connected, older than the drivers in use or of another kind.": "そのうち {n} 個は、接続されていないデバイス用か、使用中のドライバーより古いか、別の種類です。",
+  "No device on this PC matches it": "この PC に一致するデバイスはありません",
+  "New for this PC": "この PC 用の新しいドライバー",
+  "Now {from}; Windows Update doesn’t give the new version": "現在 {from}。Windows Update は新しいバージョンを示していません",
+  "Windows Update doesn’t give the version": "Windows Update はバージョンを示していません",
+  "Other provider": "別の提供元",
+  "A different provider: {to} instead of {from}. The driver this device uses now ({now}) would be replaced with {to}’s. Install it only if you know you need it.": "提供元が異なります: {from} ではなく {to} です。このデバイスが現在使っているドライバー ({now}) が {to} のものに置き換わります。必要だとわかっている場合にのみインストールしてください。",
+  "This controller now uses a storage controller driver ({now}), such as Intel Rapid Storage Technology. This one is the standard AHCI driver for {kind}: the disks would be run by it instead, even at the same version. Install it only if you know you need it.": "このコントローラーは現在ストレージ コントローラー ドライバー ({now}) を使っています (Intel Rapid Storage Technology など)。これは {kind} 用の標準 AHCI ドライバーで、バージョンが同じでもディスクはこのドライバーで動くようになります。必要だとわかっている場合にのみインストールしてください。",
+  "Windows Update files this driver under a different kind from the one in use ({now}) and doesn’t say which file or service it installs. Install it only if you know you need it.": "Windows Update はこのドライバーを使用中のもの ({now}) とは別の種類に分類しており、どのファイルやサービスをインストールするかは示していません。必要だとわかっている場合にのみインストールしてください。",
+  "The device now uses a driver of the kind {from} ({now}); this one installs as {to}. Install it only if you know you need it.": "このデバイスは現在 {from} の種類のドライバー ({now}) を使っています。このドライバーは {to} としてインストールされます。必要だとわかっている場合にのみインストールしてください。"
 }

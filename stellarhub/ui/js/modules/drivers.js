@@ -151,6 +151,14 @@ const UPDATES = [
 /* an offer that only matches a graphics card taken out long ago (a "ghost" device): never ticked, and said so */
 UPDATES.push({ id: 'u5', title: 'NVIDIA - Display - 23.21.13.9135', ver: '23.21.13.9135', date: '2018-03-23', mb: 412.6, reboot: true, present: false, optional: true, device: 'NVIDIA GeForce GT 730',
   d: { name: 'NVIDIA GeForce GT 730', icon: clsInfo('DISPLAY')[1], clsName: clsInfo('DISPLAY')[0], version: '', provider: 'NVIDIA' } });
+/* issue #8: an offer of another kind whose title names no version (Intel RST in use, the plain AHCI driver offered),
+   and a chipset INF from Intel for a device on Microsoft's own driver */
+UPDATES.push({ id: 'u6', title: 'Intel - HDC - Intel(R) 600 Series Chipset SATA AHCI Controller', ver: '', date: '2026-04-14', mb: .4, reboot: true, present: true, optional: true,
+  classChange: true, curClsKey: 'SCSIADAPTER', offerClsKey: 'HDC', curCls: clsInfo('SCSIADAPTER')[0], offerCls: clsInfo('HDC')[0], curProv: 'Intel Corporation', offerProv: 'Intel', curNow: 'Intel Corporation, iaStorVD, 19.5.0.1037',
+  d: { name: 'Intel(R) RST VMD Controller 467F', icon: clsInfo('SCSIADAPTER')[1], clsName: clsInfo('SCSIADAPTER')[0], version: '19.5.0.1037', provider: 'Intel' } },
+{ id: 'u7', title: 'INTEL - System - 10.1.37.7', ver: '10.1.37.7', date: '2025-12-02', mb: .1, reboot: false, present: true, optional: true,
+  classChange: true, curClsKey: 'SYSTEM', offerClsKey: 'OTHERHARDWARE', curCls: clsInfo('SYSTEM')[0], offerCls: clsInfo('OTHERHARDWARE')[0], curProv: 'Microsoft', offerProv: 'INTEL', curNow: 'Microsoft, pci, 10.0.26100.1',
+  d: { name: 'PCI Express Root Port', icon: clsInfo('SYSTEM')[1], clsName: clsInfo('SYSTEM')[0], version: '10.0.26100.1', provider: 'INTEL' } });
 
 const API = {
   async lastSearch() { await wait(120); return { when: t('{n} days ago', { n: 2 }), updates: UPDATES.filter(u => !u.installed) }; },
@@ -208,8 +216,26 @@ const mapUpd = u => {
   return { id: u.id, title: u.title, ver: u.ver, date: u.date, mb: u.mb || 0, reboot: !!u.reboot, isNew: !cur,
     present: u.present, device: u.device || '', optional: u.optional !== false, older: !!u.older,
     classChange: !!u.classChange, preselect: !!u.preselect, curDate: cur ? cur.date : '', curCls: cur ? clsInfo(cur.cls)[0] : '', offerCls: clsInfo(u.cls)[0],
+    /* what an offer of another kind would replace (issue #8): the driver in use (provider, service or INF, version)
+       and the offer's provider and class as Windows Update names them */
+    curClsKey: cur ? String(cur.cls || '').toUpperCase() : '', offerClsKey: String(u.cls || '').toUpperCase(), curProv: cur ? cur.provider || '' : '',
+    offerProv: u.maker || '', curNow: cur ? [cur.provider, cur.service || cur.inf, cur.version].filter(Boolean).join(', ') : '',
     d: { name: cur ? cur.name : (u.device || u.model || u.title), icon, version: cur ? cur.version : '', clsName, provider: u.maker || (cur && cur.provider) || '' } };
 };
+/* "Intel(R) Corporation", "Intel Corporation" and "INTEL" are one provider */
+const provKey = s => String(s || '').toLowerCase().replace(/\(r\)|\(tm\)|®|™/g, '').trim().split(/[\s,.]+/)[0] || '';
+/* the chip and tooltip of an offer that would put a driver of another kind (or from another provider) in place of the
+   one in use: what changes, in words, with the driver in use named (issue #8) */
+function kindFlag(u) {
+  const now = u.curNow || u.curCls;
+  if (u.curProv && u.offerProv && provKey(u.curProv) !== provKey(u.offerProv))
+    return ['chip warn', t('Other provider'), t('A different provider: {to} instead of {from}. The driver this device uses now ({now}) would be replaced with {to}’s. Install it only if you know you need it.', { to: u.offerProv, from: u.curProv, now })];
+  if (u.curClsKey === 'SCSIADAPTER' && u.offerClsKey === 'HDC')
+    return ['chip warn', t('Another kind'), t('This controller now uses a storage controller driver ({now}), such as Intel Rapid Storage Technology. This one is the standard AHCI driver for {kind}: the disks would be run by it instead, even at the same version. Install it only if you know you need it.', { now, kind: u.offerCls })];
+  if (!u.offerClsKey || u.offerClsKey === 'OTHERHARDWARE')
+    return ['chip warn', t('Another kind'), t('Windows Update files this driver under a different kind from the one in use ({now}) and doesn’t say which file or service it installs. Install it only if you know you need it.', { now })];
+  return ['chip warn', t('Another kind'), t('The device now uses a driver of the kind {from} ({now}); this one installs as {to}. Install it only if you know you need it.', { from: u.curCls, to: u.offerCls, now })];
+}
 /* what is ticked after a search: what Windows itself would install (not an optional update), for a connected device,
    not older than the driver in use and of the same kind. The rest waits for the user (Windows Settings ticks nothing
    under "Optional updates" either). */
@@ -339,13 +365,17 @@ function renderUpdates(el, ctx) {
   function rowHTML(u) {
     const d = u.d;
     const vtxt = u.present === false ? t('For {device}, which is not connected to this PC', { device: esc(u.device || d.name) })
-      : u.isNew ? (u.present === null ? t('No device on this PC matches it, version {ver}', { ver: esc(u.ver) }) : t('New for this PC, version {ver}', { ver: esc(u.ver) }))
-      : t('{from} to {to}', { from: esc(d.version), to: esc(u.ver) });
+      /* Windows Update names a driver's version only in its title, and some titles have none (issue #8: rows ended in
+         "14.5.0.1081 to") */
+      : u.isNew ? (u.present === null ? (u.ver ? t('No device on this PC matches it, version {ver}', { ver: esc(u.ver) }) : t('No device on this PC matches it'))
+        : u.ver ? t('New for this PC, version {ver}', { ver: esc(u.ver) }) : t('New for this PC'))
+      : u.ver ? t('{from} to {to}', { from: esc(d.version), to: esc(u.ver) })
+      : d.version ? t('Now {from}; Windows Update doesn’t give the new version', { from: esc(d.version) }) : t('Windows Update doesn’t give the version');
     /* the one thing to know before ticking it (the restart chip stays under it); after an install that failed, why
        (the install's own step list goes away when it ends, and "See the reason on each row" points here) */
     const flag = u.err ? ['chip bad', t('Failed'), u.err] : u.present === false ? [`chip bad`, t('Not connected'), t('Windows Update offers it for a device that was connected to this PC once but is not now. Installing it can replace a driver that works with an old one.')]
       : u.older ? ['chip warn', t('Older'), t('This driver is older than the one in use ({date}).', { date: fmtDateS(u.curDate) })]
-      : u.classChange ? ['chip warn', t('Another kind'), t('It would replace a driver of another kind ({from}) with this one ({to}), as when a storage controller driver from the manufacturer is swapped for a generic one. Install it only if you know you need it.', { from: u.curCls, to: u.offerCls })]
+      : u.classChange ? kindFlag(u)
       : u.optional ? ['chip', t('Optional driver'), t('Windows lists it under Optional updates and does not install it by itself. Install it if a device is not working as it should.')]
       : null;
     return `<div class="du-row du-cols${st.sel.has(u.id) ? ' sel' : ''}" data-u="${u.id}">${CHECK.replace('class="check"', `class="check${st.sel.has(u.id) ? ' on' : ''}"`)}

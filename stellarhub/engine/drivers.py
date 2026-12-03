@@ -149,7 +149,7 @@ def _devpkey(guid, pid):
 
 _DEV = "a45c254e-df1c-4efd-8020-67d146a850e0"       # DEVPKEY_Device_*
 _DRV = "a8b865dd-2e3d-4094-ad97-e593a70c75d6"       # DEVPKEY_Device_Driver* (the installed driver package)
-_KEYS = {"desc": (_DEV, 2), "hwids": (_DEV, 3), "cls": (_DEV, 9), "mfg": (_DEV, 13), "friendly": (_DEV, 14),
+_KEYS = {"desc": (_DEV, 2), "hwids": (_DEV, 3), "service": (_DEV, 6), "cls": (_DEV, 9), "mfg": (_DEV, 13), "friendly": (_DEV, 14),
          "date": (_DRV, 2), "ver": (_DRV, 3), "inf": (_DRV, 5), "provider": (_DRV, 9)}
 
 
@@ -288,7 +288,7 @@ def _inventory_setupapi():
             continue
         cls = d.prop("cls")
         rows.append({"n": name, "c": cls.upper() if cls else "", "p": d.prop("provider"), "v": ver,
-                     "d": d.prop("date") or "", "inf": d.prop("inf"), "hw": d.prop("hwids"), "id": d.iid,
+                     "d": d.prop("date") or "", "inf": d.prop("inf"), "svc": d.prop("service") or "", "hw": d.prop("hwids"), "id": d.iid,
                      "m": mfg if mfg is not None else d.prop("mfg"), "e": d.problem})
     return rows
 
@@ -319,6 +319,7 @@ def list_drivers(fresh=False, max_age=120):
             e = r.get("e")
             out.append({"id": f"d{i}", "name": r.get("n") or "", "cls": (r.get("c") or "OTHER").upper(), "provider": r.get("p") or "",
                         "version": r.get("v") or "", "date": r.get("d") or "", "inbox": inbox, "inf": r.get("inf") or "",
+                        "service": r.get("svc") or "",
                         "hw": r.get("hw") or "", "instance": r.get("id") or "", "maker": r.get("m") or "",
                         "status": "off" if e == 22 else ("err" if e not in (None, 0) else "ok"), "code": e})
         _cache.update(drivers=out, at=time.time())
@@ -467,8 +468,11 @@ def search(job):
         if not u.get("id"):
             continue
         d = _match(u, drivers)
+        # the INF and service of the driver in use: what an offer of "another kind" would replace (issue #8: a SATA
+        # controller on Intel RST's iaStorA was offered the plain AHCI driver at the same version)
         cur = ({"name": d["name"], "version": d["version"], "date": d["date"], "cls": d["cls"],
-                "provider": d["provider"], "instance": d["instance"]} if d else None)
+                "provider": d["provider"], "instance": d["instance"], "inf": d.get("inf") or "",
+                "service": d.get("service") or ""} if d else None)
         k = _classify(u, cur, devices)
         if k["present"] is False:
             cur = None  # the driver in use belongs to another (connected) device: "from X to Y" would be wrong

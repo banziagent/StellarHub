@@ -365,11 +365,19 @@
   "Older": "Más antiguo",
   "This driver is older than the one in use ({date}).": "Este controlador es más antiguo que el que está en uso ({date}).",
   "Another kind": "De otro tipo",
-  "It would replace a driver of another kind ({from}) with this one ({to}), as when a storage controller driver from the manufacturer is swapped for a generic one. Install it only if you know you need it.": "Sustituiría un controlador de otro tipo ({from}) por este ({to}), como cuando el controlador de almacenamiento del fabricante se cambia por uno genérico. Instálalo solo si sabes que lo necesitas.",
   "Optional driver": "Opcional",
   "Windows lists it under Optional updates and does not install it by itself. Install it if a device is not working as it should.": "Windows lo muestra en Actualizaciones opcionales y no lo instala por sí solo. Instálalo si un dispositivo no funciona como debería.",
   "Only drivers Windows would install by itself, for devices that are connected, are ticked. Optional drivers, older ones and drivers for devices that are no longer connected are left for you to choose.": "Solo se marcan los controladores que Windows instalaría por sí solo, para dispositivos conectados. Los opcionales, los más antiguos y los de dispositivos que ya no están conectados los eliges tú.",
   "This driver is for a device that is not connected, older than the one in use or of another kind.": "Este controlador es para un dispositivo que no está conectado, es más antiguo que el que está en uso o es de otro tipo.",
   "{n} of them is for a device that is not connected, older than the driver in use or of another kind.": "{n} de ellos es para un dispositivo que no está conectado, es más antiguo que el que está en uso o es de otro tipo.",
-  "{n} of them are for devices that are not connected, older than the drivers in use or of another kind.": "{n} de ellos son para dispositivos que no están conectados, son más antiguos que los que están en uso o son de otro tipo."
+  "{n} of them are for devices that are not connected, older than the drivers in use or of another kind.": "{n} de ellos son para dispositivos que no están conectados, son más antiguos que los que están en uso o son de otro tipo.",
+  "No device on this PC matches it": "Ningún dispositivo de este PC coincide",
+  "New for this PC": "Nuevo para este PC",
+  "Now {from}; Windows Update doesn’t give the new version": "Ahora {from}; Windows Update no indica la versión nueva",
+  "Windows Update doesn’t give the version": "Windows Update no indica la versión",
+  "Other provider": "Otro proveedor",
+  "A different provider: {to} instead of {from}. The driver this device uses now ({now}) would be replaced with {to}’s. Install it only if you know you need it.": "Otro proveedor: {to} en lugar de {from}. El controlador que usa ahora este dispositivo ({now}) se sustituiría por el de {to}. Instálalo solo si sabes que lo necesitas.",
+  "This controller now uses a storage controller driver ({now}), such as Intel Rapid Storage Technology. This one is the standard AHCI driver for {kind}: the disks would be run by it instead, even at the same version. Install it only if you know you need it.": "Esta controladora usa ahora un controlador de almacenamiento ({now}), como Intel Rapid Storage Technology. Este es el controlador AHCI estándar de {kind}: los discos pasarían a funcionar con él, aunque la versión sea la misma. Instálalo solo si sabes que lo necesitas.",
+  "Windows Update files this driver under a different kind from the one in use ({now}) and doesn’t say which file or service it installs. Install it only if you know you need it.": "Windows Update clasifica este controlador en un tipo distinto del que está en uso ({now}) y no dice qué archivo o servicio instala. Instálalo solo si sabes que lo necesitas.",
+  "The device now uses a driver of the kind {from} ({now}); this one installs as {to}. Install it only if you know you need it.": "El dispositivo usa ahora un controlador del tipo {from} ({now}); este se instala como {to}. Instálalo solo si sabes que lo necesitas."
 }

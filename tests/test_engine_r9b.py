@@ -54,7 +54,7 @@ class DriverInventoryTests(unittest.TestCase):
             def prop(self, k):
                 return self.p.get(k)
         devs = [Dev("PCI\\VEN_1\\1", 0, ver="1.2", cls="Display", provider="NVIDIA", date="2026-11-08", inf="oem3.inf",
-                    hwids="PCI\\VEN_1&DEV_2", desc="Localized name", mfg="NVIDIA"),
+                    hwids="PCI\\VEN_1&DEV_2", desc="Localized name", mfg="NVIDIA", service="nvlddmkm"),
                 Dev("ROOT\\NODRIVER\\0", 28, desc="No driver"),                       # no driver: not a row
                 Dev("USB\\X\\2", 22, ver="10.0", cls="USB", provider="Microsoft", date="2006-06-21", inf="usb.inf",
                     hwids="USB\\X", desc="Disabled thing")]
@@ -63,9 +63,9 @@ class DriverInventoryTests(unittest.TestCase):
                 mock.patch.object(drivers, "_enum_text", lambda iid: texts.get(iid, (None, None))):
             rows = drivers._inventory_setupapi()
         self.assertEqual(rows, [
-            {"n": "English name", "c": "DISPLAY", "p": "NVIDIA", "v": "1.2", "d": "2026-11-08", "inf": "oem3.inf",
+            {"n": "English name", "c": "DISPLAY", "p": "NVIDIA", "v": "1.2", "d": "2026-11-08", "inf": "oem3.inf", "svc": "nvlddmkm",
              "hw": "PCI\\VEN_1&DEV_2", "id": "PCI\\VEN_1\\1", "m": "NVIDIA", "e": 0},
-            {"n": "Disabled thing", "c": "USB", "p": "Microsoft", "v": "10.0", "d": "2006-06-21", "inf": "usb.inf",
+            {"n": "Disabled thing", "c": "USB", "p": "Microsoft", "v": "10.0", "d": "2006-06-21", "inf": "usb.inf", "svc": "",
              "hw": "USB\\X", "id": "USB\\X\\2", "m": "(Standard USB)", "e": 22}])
         with mock.patch.object(drivers, "present_devices", lambda: iter(devs)):
             self.assertEqual([(p["Name"], p["ConfigManagerErrorCode"]) for p in drivers.device_problems()],

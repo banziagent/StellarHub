@@ -365,11 +365,19 @@
   "Older": "较旧",
   "This driver is older than the one in use ({date}).": "此驱动程序比正在使用的驱动程序 ({date}) 更旧。",
   "Another kind": "其他类型",
-  "It would replace a driver of another kind ({from}) with this one ({to}), as when a storage controller driver from the manufacturer is swapped for a generic one. Install it only if you know you need it.": "它会用此驱动程序 ({to}) 替换另一类型的驱动程序 ({from})，例如将制造商的存储控制器驱动程序换成通用驱动程序。仅在确定需要时才安装。",
   "Optional driver": "可选",
   "Windows lists it under Optional updates and does not install it by itself. Install it if a device is not working as it should.": "Windows 将其列在“可选更新”中，不会自动安装。如果某个设备工作不正常，可以安装它。",
   "Only drivers Windows would install by itself, for devices that are connected, are ticked. Optional drivers, older ones and drivers for devices that are no longer connected are left for you to choose.": "仅勾选 Windows 会自动安装的、适用于已连接设备的驱动程序。可选驱动程序、较旧的驱动程序以及适用于已不再连接的设备的驱动程序由你自行选择。",
   "This driver is for a device that is not connected, older than the one in use or of another kind.": "此驱动程序适用于未连接的设备、比正在使用的更旧，或属于其他类型。",
   "{n} of them is for a device that is not connected, older than the driver in use or of another kind.": "其中 {n} 个适用于未连接的设备、比正在使用的驱动程序更旧，或属于其他类型。",
-  "{n} of them are for devices that are not connected, older than the drivers in use or of another kind.": "其中 {n} 个适用于未连接的设备、比正在使用的驱动程序更旧，或属于其他类型。"
+  "{n} of them are for devices that are not connected, older than the drivers in use or of another kind.": "其中 {n} 个适用于未连接的设备、比正在使用的驱动程序更旧，或属于其他类型。",
+  "No device on this PC matches it": "此电脑上没有匹配的设备",
+  "New for this PC": "此电脑的新驱动",
+  "Now {from}; Windows Update doesn’t give the new version": "当前 {from}；Windows Update 未提供新版本号",
+  "Windows Update doesn’t give the version": "Windows Update 未提供版本号",
+  "Other provider": "其他提供商",
+  "A different provider: {to} instead of {from}. The driver this device uses now ({now}) would be replaced with {to}’s. Install it only if you know you need it.": "提供商不同：{to}，而不是 {from}。此设备当前使用的驱动程序 ({now}) 会被 {to} 的驱动程序替换。仅在确定需要时才安装。",
+  "This controller now uses a storage controller driver ({now}), such as Intel Rapid Storage Technology. This one is the standard AHCI driver for {kind}: the disks would be run by it instead, even at the same version. Install it only if you know you need it.": "此控制器当前使用存储控制器驱动程序 ({now})，例如 Intel Rapid Storage Technology。这个是 {kind} 的标准 AHCI 驱动程序：磁盘将改由它来驱动，即使版本相同也是如此。仅在确定需要时才安装。",
+  "Windows Update files this driver under a different kind from the one in use ({now}) and doesn’t say which file or service it installs. Install it only if you know you need it.": "Windows Update 将此驱动程序归为与当前使用的驱动程序 ({now}) 不同的类型，且未说明它会安装哪个文件或服务。仅在确定需要时才安装。",
+  "The device now uses a driver of the kind {from} ({now}); this one installs as {to}. Install it only if you know you need it.": "此设备当前使用 {from} 类型的驱动程序 ({now})；这个会作为 {to} 安装。仅在确定需要时才安装。"
 }
