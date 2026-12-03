@@ -950,11 +950,13 @@ def defender_normal(mode):
 
 
 def _native_or_ps(name, script):
-    """One of the two scripts' answers read inside this process (secstatus.py: WMI, SetupAPI, the shell; 0.8 s and
-    2.9 s here, the time is Windows' update list) or, when that can't be done, the script itself (2.9 s and 4.9 s,
-    two powershell.exe)."""
+    """One of the two scripts' answers read inside this process (secstatus.py: WMI, SetupAPI, the shell) or, when that
+    can't be done, the script itself (2.9 s and 4.9 s, two powershell.exe). Windows' update list (2.7-4.9 s of WMI)
+    is kept in DATA\\updates-<user>.json until Windows installs or removes an update (secstatus.updates)."""
     try:
         from . import secstatus
+        if name == "qfe":
+            return secstatus.qfe(cache=_dpath(f"updates-{_user_tag()}.json"))
         return getattr(secstatus, name)()
     except Exception:  # noqa: BLE001
         return ps_json(script, 60)

@@ -209,22 +209,33 @@ def _rows(ns, cls, props):
         return []                       # -ErrorAction SilentlyContinue
 
 
+def _bl():
+    try:
+        return bitlocker()
+    except (OSError, ValueError):
+        return None                     # the script's catch
+
+
 def sc2():
     wmi._dotnet()                       # no .NET/WMI here: ImportError now, so the caller runs the script
+    # the five readings are independent and each waits on its own provider (Defender's ~0.1-0.2 s, the firewall's
+    # ~0.03-0.16 s): asked at the same time, the whole takes about the slowest one
+    from concurrent.futures import ThreadPoolExecutor
+    with ThreadPoolExecutor(max_workers=5) as ex:
+        f_mp = ex.submit(_mp)
+        f_av = ex.submit(_rows, r"root\SecurityCenter2", "AntiVirusProduct", ["displayName", "productState", "pathToSignedProductExe"])
+        f_fwp = ex.submit(_rows, r"root\SecurityCenter2", "FirewallProduct", ["displayName", "productState"])
+        f_fw = ex.submit(_rows, r"root\StandardCimv2", "MSFT_NetFirewallProfile", ["Name", "Enabled", "DefaultInboundAction"])
+        f_bl = ex.submit(_bl)
     av = [{"n": str(r.get("displayName") or ""), "s": int(r.get("productState") or 0), "p": str(r.get("pathToSignedProductExe") or "")}
-          for r in _rows(r"root\SecurityCenter2", "AntiVirusProduct", ["displayName", "productState", "pathToSignedProductExe"])]
-    fwp = [{"n": str(r.get("displayName") or ""), "s": int(r.get("productState") or 0)}
-           for r in _rows(r"root\SecurityCenter2", "FirewallProduct", ["displayName", "productState"])]
+          for r in f_av.result()]
+    fwp = [{"n": str(r.get("displayName") or ""), "s": int(r.get("productState") or 0)} for r in f_fwp.result()]
     fw = []
-    for r in _rows(r"root\StandardCimv2", "MSFT_NetFirewallProfile", ["Name", "Enabled", "DefaultInboundAction"]):
+    for r in f_fw.result():
         en, inb = r.get("Enabled"), r.get("DefaultInboundAction")
         fw.append({"n": str(r.get("Name") or ""), "on": _GPO_BOOL.get(en, str(en)) == "True",
                    "inb": "" if inb is None else _ACTION.get(inb, str(inb))})
-    try:
-        bl = bitlocker()
-    except (OSError, ValueError):
-        bl = None                       # the script's catch
-    return {"mp": _mp(), "av": av, "fwp": fwp, "fw": fw, "bl": bl}
+    return {"mp": f_mp.result(), "av": av, "fwp": fwp, "fw": fw, "bl": f_bl.result()}
 
 
 def _tpm():
@@ -237,7 +248,9 @@ def _tpm():
     return out
 
 
-def qfe():
+def _updates():
+    """{"sec", "any"}: the newest security update and the newest update, from Win32_QuickFixEngineering (2.7-4.9 s
+    here: the provider asks Windows' servicing stack for every package)."""
     q = []
     for r in wmi.query(r"root\cimv2", "Win32_QuickFixEngineering", ["HotFixID", "Description", "InstalledOn"]):
         d = qfe_date(r.get("InstalledOn"))
@@ -247,4 +260,112 @@ def qfe():
     s = next((x for x in q if "security" in str(x[0].get("Description") or "").lower()), None)
     a = q[0] if q else None
     one = (lambda x: {"kb": str(x[0].get("HotFixID") or ""), "d": dt_o(x[1])} if x else None)
-    return {"sec": one(s), "any": one(a), "tpm": _tpm()}
+    return {"sec": one(s), "any": one(a)}
+
+
+# ------------------------------------------------------------------------------------------------- servicing stamp
+_CBS = r"SOFTWARE\Microsoft\Windows\CurrentVersion\Component Based Servicing"
+_NT = r"SOFTWARE\Microsoft\Windows NT\CurrentVersion"
+_STAMP_VERSION = 1
+_UPDATES_MAX_AGE = 3 * 86400            # read again at least this often, whatever the stamp says
+
+
+def _key_info(root, path):
+    """(subkeys, values, last write time) of a key; None when it doesn't exist."""
+    import winreg
+    try:
+        with winreg.OpenKey(root, path, 0, winreg.KEY_READ | winreg.KEY_WOW64_64KEY) as k:
+            return winreg.QueryInfoKey(k)
+    except FileNotFoundError:
+        return None
+
+
+def servicing_stamp():
+    """A short text that changes whenever Windows installs or removes an update (~20 ms; the update list itself takes
+    seconds). Win32_QuickFixEngineering lists the servicing stack's packages, so everything that changes them is in
+    it: the stack's own LastModified_UTC, the Packages key (count and last write) and the last write of each
+    Package_for_* key (installing or removing one rewrites its CurrentState), the stack's session log
+    (servicing\\Sessions\\Sessions.xml, written by every install or removal), the build and its update revision, and
+    the old HotFix key. Raises OSError when the servicing keys can't be read (the caller then asks WMI)."""
+    import hashlib
+    import winreg
+    hklm = winreg.HKEY_LOCAL_MACHINE
+    h = hashlib.sha1()
+
+    def add(*parts):
+        h.update(("|".join(str(p) for p in parts) + "\n").encode("utf-8", "surrogatepass"))
+    with winreg.OpenKey(hklm, _CBS, 0, winreg.KEY_READ | winreg.KEY_WOW64_64KEY) as k:
+        try:
+            add("cbs", winreg.QueryValueEx(k, "LastModified_UTC")[0])
+        except FileNotFoundError:
+            add("cbs", None)
+    with winreg.OpenKey(hklm, _CBS + r"\Packages", 0, winreg.KEY_READ | winreg.KEY_WOW64_64KEY) as k:
+        add("packages", *winreg.QueryInfoKey(k))
+        i = 0
+        while True:
+            try:
+                name = winreg.EnumKey(k, i)
+            except OSError:
+                break
+            i += 1
+            if name[:12].lower() == "package_for_":
+                with winreg.OpenKey(k, name) as sk:
+                    add(name, winreg.QueryInfoKey(sk)[2])
+    for path in (_CBS + r"\SessionsPending", _NT + r"\HotFix"):
+        add(path, _key_info(hklm, path))
+    with winreg.OpenKey(hklm, _NT, 0, winreg.KEY_READ | winreg.KEY_WOW64_64KEY) as k:
+        for v in ("CurrentBuild", "UBR"):
+            try:
+                add(v, winreg.QueryValueEx(k, v)[0])
+            except FileNotFoundError:
+                add(v, None)
+    try:
+        st = os.stat(os.path.join(os.environ.get("SystemRoot", r"C:\Windows"), "servicing", "Sessions", "Sessions.xml"))
+        add("sessions", st.st_mtime_ns, st.st_size)
+    except OSError:
+        add("sessions", None)
+    return f"{_STAMP_VERSION}:{h.hexdigest()}"
+
+
+def updates(cache=None, now=None):
+    """_updates(), kept in the JSON file `cache` (when given) and only asked of WMI again when servicing_stamp()
+    changes or the saved answer is older than three days. A stamp that can't be read means no cache."""
+    import json
+    import time
+    now = time.time() if now is None else now
+    stamp = None
+    if cache:
+        try:
+            stamp = servicing_stamp()
+        except OSError:
+            stamp = None
+    if stamp:
+        try:
+            with open(cache, encoding="utf-8") as fh:
+                c = json.load(fh)
+            if isinstance(c, dict) and c.get("stamp") == stamp and 0 <= now - float(c.get("t", 0)) < _UPDATES_MAX_AGE \
+                    and isinstance(c.get("data"), dict):
+                return c["data"]
+        except (OSError, ValueError, TypeError):
+            pass
+    data = _updates()
+    if stamp:
+        try:
+            os.makedirs(os.path.dirname(cache), exist_ok=True)
+            tmp = cache + ".tmp"
+            with open(tmp, "w", encoding="utf-8") as fh:
+                json.dump({"stamp": stamp, "t": now, "data": data}, fh)
+            os.replace(tmp, cache)
+        except OSError:
+            pass
+    return data
+
+
+def qfe(cache=None):
+    """The QFE script's answer: {"sec", "any", "tpm"}. With `cache` (a file path) the update list is kept between
+    runs until Windows' servicing changes (updates())."""
+    from concurrent.futures import ThreadPoolExecutor
+    with ThreadPoolExecutor(max_workers=1) as ex:  # the TPM (SetupAPI, ~20 ms) while the updates are read
+        f_tpm = ex.submit(_tpm)
+        u = updates(cache)
+    return {"sec": u.get("sec"), "any": u.get("any"), "tpm": f_tpm.result()}
