@@ -2,13 +2,15 @@
 
 Measured on fresh unzips of the portable with Kaspersky: Windows let the 5 MB StellarHub.exe (PyInstaller's archive
 appended) start only after a 9-16 s scan; with the archive in StellarHub.pkg beside a 0.4 MB exe the process starts
-in 0.2 s. Only what runs ships (no UCRT forwarders, no bz2/lzma, the translations as one file per language), and the
-installer's --warm reads every file the start opens."""
+in 0.2 s. Only what runs ships (no UCRT forwarders, no bz2/lzma, the translations as one file per language), the
+installer's --warm reads every file the start opens, the tray icon draws one frame without importing all of Pillow's
+formats, and the page's files no longer stop in Python on their way to WebView2."""
 import ast
 import json
 import os
 import re
 import shutil
+import subprocess
 import sys
 import tempfile
 import types
@@ -221,6 +223,94 @@ class TestWarm(unittest.TestCase):
         iss = read("packaging", "StellarHub.iss")
         self.assertIn("Exec(Exe, '--warm'", iss)
         self.assertRegex(iss, r'Parameters: "--warm";[^\n]*Check: IsSelfUpdate')
+
+
+class TestTrayIcon(unittest.TestCase):
+    def test_saving_the_icon_does_not_import_every_image_format(self):
+        code = ("import os, sys, tempfile; sys.path.insert(0, sys.argv[1]); from stellarhub import tray;"
+                "fd, p = tempfile.mkstemp(suffix='.ico'); os.close(fd); tray.save_ico(p, {16});"
+                "g, t = int('PIL.PdfImagePlugin' in sys.modules), int('PIL.TiffImagePlugin' in sys.modules);"
+                "from PIL import Image; print(len(Image.open(p).info.get('sizes', ())), g, t); os.remove(p)")
+        r = subprocess.run([sys.executable, "-c", code, ROOT], capture_output=True, text=True, timeout=120)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(r.stdout.split(), ["1", "0", "0"])
+
+    def test_the_tray_draws_only_the_size_windows_asks_for(self):
+        src = read("stellarhub", "tray.py")
+        self.assertIn("save_ico(path, {px})", src)
+
+
+class FakeEvent:
+    def __init__(self, n=0):
+        self.items = [None] * n
+
+    def __len__(self):
+        return len(self.items)
+
+
+class FakeDotnetEvent:
+    def __init__(self):
+        self.added, self.removed = [], []
+
+    def __iadd__(self, f):
+        self.added.append(f)
+        return self
+
+    def __isub__(self, f):
+        self.removed.append(f)
+        return self
+
+
+class TestRequestEvents(unittest.TestCase):
+    def setUp(self):
+        core_mod = types.ModuleType("Microsoft.Web.WebView2.Core")
+        core_mod.CoreWebView2WebResourceContext = types.SimpleNamespace(All="ALL")
+        mods = {"Microsoft": types.ModuleType("Microsoft"), "Microsoft.Web": types.ModuleType("Microsoft.Web"),
+                "Microsoft.Web.WebView2": types.ModuleType("Microsoft.Web.WebView2"),
+                "Microsoft.Web.WebView2.Core": core_mod}
+        p = mock.patch.dict(sys.modules, mods)
+        p.start()
+        self.addCleanup(p.stop)
+        self.browser = types.SimpleNamespace(on_web_resource_request=object(), on_web_resource_response=object())
+        self.init = FakeDotnetEvent()
+        form = types.SimpleNamespace(browser=self.browser, webview=types.SimpleNamespace(CoreWebView2InitializationCompleted=self.init))
+        self.window = types.SimpleNamespace(native=form, events=types.SimpleNamespace(request_sent=FakeEvent(), response_received=FakeEvent()))
+
+    def core(self):
+        c = types.SimpleNamespace(WebResourceRequested=FakeDotnetEvent(), WebResourceResponseReceived=FakeDotnetEvent(), filters=[])
+        c.RemoveWebResourceRequestedFilter = lambda uri, ctx: c.filters.append((uri, ctx))
+        return c
+
+    def test_filter_and_handlers_come_off_once_webview2_is_ready(self):
+        self.assertTrue(startup.skip_request_events(self.window))
+        self.assertEqual(len(self.init.added), 1)
+        core = self.core()
+        self.init.added[0](types.SimpleNamespace(CoreWebView2=core), types.SimpleNamespace(IsSuccess=True))
+        self.assertEqual(core.filters, [("*", "ALL")])
+        self.assertEqual(core.WebResourceRequested.removed, [self.browser.on_web_resource_request])
+        self.assertEqual(core.WebResourceResponseReceived.removed, [self.browser.on_web_resource_response])
+
+    def test_a_failed_start_is_left_to_pywebview(self):
+        startup.skip_request_events(self.window)
+        core = self.core()
+        self.init.added[0](types.SimpleNamespace(CoreWebView2=core), types.SimpleNamespace(IsSuccess=False))
+        self.assertEqual(core.filters, [])
+
+    def test_nothing_changes_when_someone_listens(self):
+        self.window.events.request_sent = FakeEvent(1)
+        self.assertFalse(startup.skip_request_events(self.window))
+        self.assertEqual(self.init.added, [])
+
+    def test_never_raises(self):
+        self.window.native = None
+        with mock.patch("builtins.print"):
+            self.assertFalse(startup.skip_request_events(self.window))
+            self.assertFalse(startup.skip_request_events(types.SimpleNamespace(native=object(), events=self.window.events)))
+
+    def test_main_wires_it_before_the_window_shows(self):
+        src = read("stellarhub", "app.py")
+        self.assertRegex(src, r"window\.events\.before_show \+= lambda: startup\.skip_request_events\(window\)")
+        self.assertLess(src.index("skip_request_events"), src.index("webview.start("))
 
 
 if __name__ == "__main__":

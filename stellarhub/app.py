@@ -120,6 +120,7 @@ def main():
     window.events.shown += lambda: (None if api._reveal_pending else api._chrome.setup(start_max=True), winmgr.grant_media(window))
     window.events.closing += api._on_closing
     window.events.before_show += lambda: startup.allow_shutdown_close(api, window)  # a sign-out is never held up
+    window.events.before_show += lambda: startup.skip_request_events(window)  # the page's files load without Python
     for ev in (window.events.minimized, window.events.restored, window.events.maximized):
         ev += api._win_state
 

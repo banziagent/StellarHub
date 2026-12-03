@@ -187,6 +187,7 @@ ICON_SIZES = (16, 20, 24, 32, 40, 48, 64, 96, 128, 256)
 
 def save_ico(path, sizes=ICON_SIZES):
     """An .ico with every size drawn on its own (the small ones are hand-tuned), not scaled down from one image."""
+    from PIL import IcoImagePlugin  # noqa: F401  (registers ICO: otherwise save() first imports all 40 of Pillow's formats)
     sizes = sorted(sizes)
     frames = [make_icon_image(s) for s in sizes]
     frames[-1].save(path, format="ICO", sizes=[(s, s) for s in sizes], append_images=frames[:-1],
@@ -213,7 +214,7 @@ def _crisp_icon_class(base):
                 fd, path = tempfile.mkstemp(suffix=".ico")
                 os.close(fd)
                 try:
-                    save_ico(path, {16, 20, 24, 32, 40, 48, px})
+                    save_ico(path, {px})  # only the frame Windows asks for: each size is drawn (~35 ms each)
                     h = load(None, path, 1, px, px, 0x10)  # IMAGE_ICON, LR_LOADFROMFILE
                 finally:
                     os.remove(path)

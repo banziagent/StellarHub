@@ -521,6 +521,38 @@ def allow_shutdown_close(api, window):
         return False
 
 
+def skip_request_events(window):
+    """pywebview stops every request of the page in WebView2 (AddWebResourceRequestedFilter('*')) and hands its
+    headers to Python on the window's thread, then every response too, only so that its request_sent and
+    response_received events can see them. StellarHub listens to neither, and each of the ~90 files the page loads at
+    start waited for the window's thread and the GIL. pywebview's before_show (on the window thread, the control made,
+    WebView2 not ready yet): once WebView2 is ready, right after pywebview's own handler and before the first request,
+    the filter and both handlers are taken off again. Anything unexpected leaves pywebview's setup as it was."""
+    try:
+        if len(window.events.request_sent) or len(window.events.response_received):
+            return False  # someone listens after all
+        form = window.native
+        browser = form.browser
+        from Microsoft.Web.WebView2.Core import CoreWebView2WebResourceContext
+
+        def ready(sender, args):
+            try:
+                if not args.IsSuccess:
+                    return
+                core = sender.CoreWebView2
+                core.RemoveWebResourceRequestedFilter("*", CoreWebView2WebResourceContext.All)
+                core.WebResourceRequested -= browser.on_web_resource_request
+                core.WebResourceResponseReceived -= browser.on_web_resource_response
+            except Exception as e:
+                print("request events:", e, flush=True)
+        form.webview.CoreWebView2InitializationCompleted += ready
+        window._sh_requests_ready = ready  # keep a reference so it is not collected
+        return True
+    except Exception as e:
+        print("request events:", e, flush=True)
+        return False
+
+
 def system_theme_changed(api, seen, settle=0.3):
     """Reads Windows' apps theme; a change goes to every window. pywebview's own handler for the same event sets the
     window's dark-mode attribute from the Windows theme: a moment later the frame is put back to the mode the interface
