@@ -11,6 +11,7 @@ import heapq
 import json
 import os
 import string
+import struct
 import subprocess
 import sys
 import threading
@@ -306,11 +307,13 @@ def _scan_mft(job, s, t0):
     skip = ntfs.F_DIR | ntfs.F_CLOUD
     get_dir = dmap.get
     get_name = names.get
-    for r in range(n):
-        f = fl[r]
+    # the records whose name makes them system files ($MFT & co., pagefile.sys...): a set looked up only for small
+    # files, instead of a name lookup and two string tests for every file
+    sys_recs = {r for r, nm in names.items() if nm[0] == "$" or nm.lower() in SYS_NAMES}
+    for r, f, p in zip(range(n), fl, par):
         if f & used_named != used_named or f & skip:
             continue
-        d = get_dir(par[r])
+        d = get_dir(p)
         if d is None:
             continue
         sz = size[r]
@@ -326,11 +329,9 @@ def _scan_mft(job, s, t0):
             d.mtime = tm
         d.fc += 1
         d.size += sz
-        nm = get_name(r)
-        ty = "system" if nm is not None and (nm[0] == "$" or nm.lower() in SYS_NAMES) else ext_type[xi]
         if sz >= FILE_MIN:
             fid = _nid()
-            ent = [fid, nm or f"file {r}", sz, tm, exts[xi]]
+            ent = [fid, get_name(r) or f"file {r}", sz, tm, exts[xi]]
             d.files.append(ent)
             s.fidx[fid] = (d, ent)
             if len(big) < BIG_KEEP:
@@ -338,6 +339,7 @@ def _scan_mft(job, s, t0):
             elif sz > big[0][0]:
                 heapq.heapreplace(big, (sz, fid))
         else:
+            ty = "system" if r in sys_recs else ext_type[xi]
             sm = d.small
             if sm is None:
                 sm = d.small = [0, 0, {}]
@@ -356,9 +358,65 @@ def _scan_mft(job, s, t0):
     return True
 
 
+# ---------------- folder listing in batches ----------------
+# os.scandir hands over one entry per call and lets go of the interpreter lock for each one (FindNextFileW): with
+# millions of files the walker's threads spent most of their time passing that lock around. The same listing is read
+# here a buffer at a time (GetFileInformationByHandleEx, FileFullDirectoryInfo: the call FindFirstFileEx makes with
+# FindExInfoBasic), one call per few hundred entries, and each entry is a few bytes unpacked from the buffer: the
+# same names, sizes, dates, attributes and reparse tags, in the same order.
+_DIR_BUF = 64 * 1024
+_FULL_DIR_INFO = 14              # FileFullDirectoryInfo
+_LIST_DIRECTORY = 0x0001 | 0x00100000      # FILE_LIST_DIRECTORY | SYNCHRONIZE
+_BACKUP_SEMANTICS = 0x02000000   # needed to open a folder (as FindFirstFile does; no privilege is enabled)
+_NO_MORE_FILES = 18
+# FILE_FULL_DIR_INFO: NextEntryOffset, LastWriteTime, EndOfFile, FileAttributes, FileNameLength, EaSize (for a
+# reparse point, its tag: what FindFirstFile returns in dwReserved0); the name follows at byte 68
+_DIR_ENTRY = struct.Struct("<I20xq8xq8xIII")
+_DIR_NAME = 68
+_FT_EPOCH = 116444736000000000   # FILETIME of 1970-01-01
+_api = []
+
+
+def _dir_api():
+    """(CreateFileW, GetFileInformationByHandleEx, CloseHandle, invalid handle, long paths allowed), set up once."""
+    if not _api:
+        k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+        create = k32.CreateFileW
+        create.restype = wintypes.HANDLE
+        create.argtypes = [wintypes.LPCWSTR, wintypes.DWORD, wintypes.DWORD, ctypes.c_void_p, wintypes.DWORD,
+                           wintypes.DWORD, wintypes.HANDLE]
+        info = k32.GetFileInformationByHandleEx
+        info.restype = wintypes.BOOL
+        info.argtypes = [wintypes.HANDLE, ctypes.c_int, ctypes.c_void_p, wintypes.DWORD]
+        close = k32.CloseHandle
+        close.argtypes = [wintypes.HANDLE]
+        try:
+            f = ctypes.WinDLL("ntdll").RtlAreLongPathsEnabled
+            f.restype = ctypes.c_ubyte
+            long_ok = bool(f())
+        except (AttributeError, OSError):
+            long_ok = False
+        _api.append((create, info, close, wintypes.HANDLE(-1).value, long_ok))
+    return _api[0]
+
+
+def _ft_secs(ft):
+    """A FILETIME as the float os.stat gives for it (CPython: seconds + nanoseconds * 1e-9, C division), so dates
+    compare and show exactly as they did with os.scandir."""
+    q = -(-ft // 10_000_000) if ft < 0 else ft // 10_000_000
+    return (q - 11644473600) + ((ft - q * 10_000_000) * 100) * 1e-9
+
+
+def _dir_buffer():
+    """A listing buffer aligned to 8 bytes (the call refuses one that isn't): (bytearray, ctypes view, offset)."""
+    ba = bytearray(_DIR_BUF + 8)
+    pad = -ctypes.addressof(ctypes.c_char.from_buffer(ba)) % 8
+    return ba, (ctypes.c_char * _DIR_BUF).from_buffer(ba, pad), pad
+
+
 def _scan_folders(job, s, target, whole_drive, threads, t0):
-    """Parallel folder walker (os.scandir: on Windows the listing already brings size, dates and attributes).
-    Each thread keeps its own counters and merges them once at the end: no lock per file."""
+    """Parallel folder walker: each folder is listed in batches (see _dir_api; the listing already brings size,
+    dates and attributes). Each thread keeps its own counters and merges them once at the end: no lock per file."""
     expect = s.disk["used"] if whole_drive else 0
     root = s.root
     work = [(root, target)]
@@ -366,10 +424,15 @@ def _scan_folders(job, s, target, whole_drive, threads, t0):
     state = {"cur": target, "pending": 1, "files": 0, "bytes": 0}
     done = threading.Event()
     results = []
+    create, info, close, invalid, long_ok = _dir_api()
+    lasterr = ctypes.get_last_error
+    unpack = _DIR_ENTRY.unpack_from
+    epoch = _FT_EPOCH
 
     def worker():
         exts_l, big_l, fidx_l = {}, [], {}
         errors_t = 0
+        ba, buf, pad = _dir_buffer()
         while True:
             with cond:
                 while not work and state["pending"] and not done.is_set():
@@ -378,63 +441,81 @@ def _scan_folders(job, s, target, whole_drive, threads, t0):
                     break
                 d, p = work.pop()
             files = []
-            small = None
+            small_x = {}             # extension -> bytes of the small files (in the order they came)
+            n_small = 0
             nf = nb = 0
-            mt = 0
+            newest = epoch           # newest LastWriteTime of the files (FILETIME)
             kids = []
             try:
-                with os.scandir(p) as it:
-                    for e in it:
-                        try:
-                            st = e.stat(follow_symlinks=False)
-                        except OSError:
-                            continue
-                        attrs = st.st_file_attributes
-                        if attrs & FA_DIR:
-                            # junctions and symbolic links are not followed (nothing is counted twice); other
-                            # reparse folders (OneDrive) hold real files and are walked
-                            if not attrs & REPARSE or st.st_reparse_tag not in LINK_TAGS:
-                                kids.append(e.name)
-                            continue
-                        if attrs & FA_CLOUD:
-                            continue                  # OneDrive placeholder: not stored on this disk
-                        size = st.st_size
-                        nf += 1
-                        nb += size
-                        m = st.st_mtime
-                        if m > mt:
-                            mt = m
-                        name = e.name
-                        dot = name.rfind(".")
-                        ext = name[dot + 1:].lower() if dot > 0 else ""
-                        ex = exts_l.get(ext)
-                        if ex is None:
-                            exts_l[ext] = [size, 1]
-                        else:
-                            ex[0] += size
-                            ex[1] += 1
-                        if size >= FILE_MIN:
-                            fid = _nid()
-                            ent = [fid, name, size, m, ext]
-                            files.append(ent)
-                            fidx_l[fid] = (d, ent)
-                            if len(big_l) < BIG_KEEP:
-                                heapq.heappush(big_l, (size, fid))
-                            elif size > big_l[0][0]:
-                                heapq.heapreplace(big_l, (size, fid))
-                        else:
-                            ty = ftype(name, ext)
-                            if small is None:
-                                small = [0, 0, {}]
-                            small[0] += size
-                            small[1] += 1
-                            small[2][ty] = small[2].get(ty, 0) + size
+                # The rules os.scandir(p) followed: it lists "p\*", so without long path support a folder whose
+                # "p\*" passes 259 characters can't be read; the trailing backslash keeps a last name ending in a
+                # space or a dot as it is (Windows trims those from the last part of a path).
+                if not long_ok and len(p) + 2 >= 260:
+                    raise FileNotFoundError(2, "path too long", p)
+                h = create(p if p.endswith("\\") else p + "\\", _LIST_DIRECTORY, 7, None, 3, _BACKUP_SEMANTICS, None)
+                if h == invalid or not h:
+                    raise ctypes.WinError(lasterr())
+                try:
+                    while True:
+                        if not info(h, _FULL_DIR_INFO, buf, _DIR_BUF):
+                            e = lasterr()
+                            if e == _NO_MORE_FILES:
+                                break
+                            raise ctypes.WinError(e)      # an empty listing on the first call too, as os.scandir
+                        o = pad
+                        while True:
+                            nxt, ft, size, attrs, nl, tag = unpack(ba, o)
+                            name = ba[o + _DIR_NAME:o + _DIR_NAME + nl].decode("utf-16-le", "surrogatepass")
+                            if attrs & FA_DIR:
+                                # junctions and symbolic links are not followed (nothing is counted twice); other
+                                # reparse folders (OneDrive) hold real files and are walked
+                                if (not attrs & REPARSE or tag not in LINK_TAGS) and name != "." and name != "..":
+                                    kids.append(name)
+                            elif not attrs & FA_CLOUD:        # OneDrive placeholder: not stored on this disk
+                                nf += 1
+                                nb += size
+                                if ft > newest:
+                                    newest = ft
+                                dot = name.rfind(".")
+                                ext = name[dot + 1:].lower() if dot > 0 else ""
+                                ex = exts_l.get(ext)
+                                if ex is None:
+                                    exts_l[ext] = [size, 1]
+                                else:
+                                    ex[0] += size
+                                    ex[1] += 1
+                                if size >= FILE_MIN:
+                                    fid = _nid()
+                                    ent = [fid, name, size, _ft_secs(ft), ext]
+                                    files.append(ent)
+                                    fidx_l[fid] = (d, ent)
+                                    if len(big_l) < BIG_KEEP:
+                                        heapq.heappush(big_l, (size, fid))
+                                    elif size > big_l[0][0]:
+                                        heapq.heapreplace(big_l, (size, fid))
+                                else:
+                                    n_small += 1
+                                    if (ext == "sys" or ext == "tmp") and name.lower() in SYS_NAMES:
+                                        ext = "\0"            # pagefile.sys & co.: the "system" type (see ftype)
+                                    small_x[ext] = small_x.get(ext, 0) + size
+                            if not nxt:
+                                break
+                            o += nxt
+                finally:
+                    close(h)
             except OSError:
                 d.err = True
                 errors_t += 1
+            small = None
+            if n_small:              # [bytes, count, {type: bytes}], the types in the order their first file came
+                cats = {}
+                for ext, b in small_x.items():
+                    ty = "system" if ext == "\0" else EXT_TYPE.get(ext, "cache" if not ext else "other")
+                    cats[ty] = cats.get(ty, 0) + b
+                small = [sum(small_x.values()), n_small, cats]
             d.files = files
             d.small = small
-            d.mtime = mt
+            d.mtime = _ft_secs(newest) if newest > epoch else 0
             d.size = nb
             d.fc = nf
             subs = [D(name, d) for name in kids]
@@ -693,6 +774,71 @@ def duplicates(job, min_mb=1):
     return _duplicates(job, min_mb, _get())
 
 
+# The hashes of the last searches, so a search run again (after deleting some copies, or with another minimum size)
+# reads only the files that changed. A hash is used again only while the file is provably the same one, unchanged:
+# same volume and file id, size, creation and last-write times AND change time. NTFS moves the change time on every
+# write, also when a program puts the last-write time back afterwards (tag editors that "keep the file date" do), so
+# an edited file is always read again. In memory only, for as long as the app runs.
+_HASHES = {}
+_HASHES_MAX = 200_000
+_hash_lock = threading.Lock()
+_ident_api = []
+
+
+def _identity(path):
+    """(volume, file id, size, creation, last-write and change times) of a file, or None if it can't be asked.
+    Opened for its attributes only (no data access: nothing is read, antivirus scanners leave such opens alone)."""
+    if not _ident_api:
+        k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+        create = k32.CreateFileW
+        create.restype = wintypes.HANDLE
+        create.argtypes = [wintypes.LPCWSTR, wintypes.DWORD, wintypes.DWORD, ctypes.c_void_p, wintypes.DWORD,
+                           wintypes.DWORD, wintypes.HANDLE]
+        by_handle = k32.GetFileInformationByHandle
+        by_handle.argtypes = [wintypes.HANDLE, ctypes.c_void_p]
+        info = k32.GetFileInformationByHandleEx
+        info.argtypes = [wintypes.HANDLE, ctypes.c_int, ctypes.c_void_p, wintypes.DWORD]
+        close = k32.CloseHandle
+        close.argtypes = [wintypes.HANDLE]
+        _ident_api.append((create, by_handle, info, close, wintypes.HANDLE(-1).value))
+    create, by_handle, info, close, invalid = _ident_api[0]
+    h = create(path, 0x80, 7, None, 3, 0, None)        # FILE_READ_ATTRIBUTES, share all, OPEN_EXISTING
+    if h == invalid or not h:
+        return None
+    try:
+        bh = (ctypes.c_uint32 * 13)()                   # BY_HANDLE_FILE_INFORMATION
+        basic = (ctypes.c_uint64 * 5)()                 # FILE_BASIC_INFO (creation, access, write, change, attributes)
+        if not by_handle(h, bh) or not info(h, 0, basic, ctypes.sizeof(basic)):
+            return None
+        # volume serial, file index (high, low), size (high, low); creation, last write and change times
+        # (the last-access time is left out: reading the file for its hash moves it)
+        return bh[7], bh[11], bh[12], bh[8], bh[9], basic[0], basic[2], basic[3]
+    finally:
+        close(h)
+
+
+def _remembered(path, slot, compute):
+    """compute() (a hash of the file at `path`), or the one kept from an earlier search if the file is still the same
+    (see _identity). A hash is kept only if the file did not change while it was read."""
+    key = os.path.normcase(path)
+    before = _identity(path)
+    if before is not None:
+        with _hash_lock:
+            e = _HASHES.get(key)
+            if e is not None and e[0] == before and slot in e[1]:
+                return e[1][slot]
+    value = compute()
+    if before is not None and _identity(path) == before:
+        with _hash_lock:
+            e = _HASHES.get(key)
+            if e is None or e[0] != before:
+                if len(_HASHES) >= _HASHES_MAX:
+                    _HASHES.clear()
+                e = _HASHES[key] = (before, {})
+            e[1][slot] = value
+    return value
+
+
 def _duplicates(job, min_mb, s):
     min_b = int(float(min_mb) * 1024 * 1024)
     by_size = {}
@@ -720,13 +866,15 @@ def _duplicates(job, min_mb, s):
     halt = threading.Event()      # enough groups (or cancelled): files still being read stop at their next block
 
     def part(p, sz):
-        h = hashlib.blake2b(digest_size=16)
-        with open(p, "rb") as fh:
-            h.update(fh.read(65536))
-            if sz > 131072:
-                fh.seek(-65536, 2)
+        def read():
+            h = hashlib.blake2b(digest_size=16)
+            with open(p, "rb") as fh:
                 h.update(fh.read(65536))
-        return h.hexdigest()
+                if sz > 131072:
+                    fh.seek(-65536, 2)
+                    h.update(fh.read(65536))
+            return h.hexdigest()
+        return _remembered(p, "start+end" if sz > 131072 else "start", read)
 
     def full(p):
         h = hashlib.blake2b(digest_size=20)
@@ -753,7 +901,7 @@ def _duplicates(job, min_mb, s):
         return list(sub.values())
 
     def whole(p, sz):
-        return full(p) if sz > 131072 else "x"
+        return _remembered(p, "whole", lambda: full(p)) if sz > 131072 else "x"
 
     # Several files are read at once (file reads and blake2b let go of the interpreter lock): the start + end of the
     # next sizes, and each whole file to compare as soon as its size's starts are known. The answers are taken in the

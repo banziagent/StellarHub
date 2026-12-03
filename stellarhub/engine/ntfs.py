@@ -34,6 +34,17 @@ U32 = struct.Struct("<I").unpack_from
 U64 = struct.Struct("<Q").unpack_from
 I64 = struct.Struct("<q").unpack_from
 ATTR_HDR = struct.Struct("<II").unpack_from
+# What parse_range reads, a few fields per call (one call costs about as much as one field):
+# record header: signature, update sequence offset and count, first attribute, flags, base record
+REC_HDR = struct.Struct("<IHH12xHH8xQ").unpack_from
+# attribute header: type, length, non-resident, name length, and for a resident one its value's length and offset
+ATTR = struct.Struct("<IIBB6xIH").unpack_from
+# non-resident attribute: flags (compressed / sparse), first VCN, allocated size, real size
+NONRES = struct.Struct("<12xH2xQ16xQQ").unpack_from
+# $STANDARD_INFORMATION value: modified time, file attributes; $FILE_NAME value: parent, name length, namespace
+STD_INFO = struct.Struct("<8xQ16xI").unpack_from
+FILE_NAME = struct.Struct("<Q56xBB").unpack_from
+FILE_SIG = 0x454C4946                # b"FILE"
 REF_MASK = 0xFFFFFFFFFFFF            # the low 48 bits of a file reference are the record number
 EPOCH = 116444736000000000           # FILETIME of 1970-01-01
 
@@ -406,12 +417,64 @@ def _init_worker(counter):
     _counter = counter
 
 
+def _chunks(f, lay, r0, r1, chunk):
+    """(buffer, bytes read, number of its first record) for each read of records r0..r1-1, in order. A helper thread
+    reads the next piece while the caller parses this one (two buffers: a buffer is read again only once the caller
+    has asked for the next one), so the disk and the parser work at the same time. The reads are the ones a plain
+    loop would make: same positions, same sizes, and a piece the volume ends early stops its run as before."""
+    import queue
+    import threading
+    rec = lay["rec"]
+    free, full = queue.Queue(), queue.Queue()
+    for _ in range(2):
+        free.put(bytearray(chunk))
+    stop = threading.Event()
+
+    def reader():
+        try:
+            for pos, nbytes, first in _segments(lay, r0, r1):
+                recno = first
+                while nbytes > 0 and not stop.is_set():
+                    want = min(chunk, nbytes)
+                    buf = free.get()
+                    if buf is None:
+                        return
+                    f.seek(pos)
+                    got = f.readinto(memoryview(buf)[:want])
+                    if not got:
+                        free.put(buf)
+                        break
+                    pos += got
+                    nbytes -= got
+                    full.put((buf, got, recno))
+                    recno += max(0, (got - rec) // rec + 1)
+            full.put(None)
+        except BaseException as e:      # handed to the caller, raised there
+            full.put(e)
+
+    t = threading.Thread(target=reader, daemon=True, name="mft-read")
+    t.start()
+    try:
+        while True:
+            item = full.get()
+            if item is None:
+                return
+            if isinstance(item, BaseException):
+                raise item
+            yield item
+            free.put(item[0])
+    finally:
+        stop.set()
+        free.put(None)
+        t.join()
+
+
 def parse_range(lay, r0, r1, chunk_mb=8):
     """Parse records r0..r1-1. Returns compact bytes (picklable, cheap to send between processes):
     (r0, r1, flags, parent, size, alloc, mtime, ext, exts, names, foreign), where ext holds indexes into this
     range's own 'exts' list and 'foreign' lists updates for base records outside the range."""
     m = r1 - r0
-    rec, sector = lay["rec"], lay["sector"]
+    rec = lay["rec"]
     flags = bytearray(m)
     parent = array("q", bytes(8 * m))
     size = array("q", bytes(8 * m))
@@ -422,151 +485,152 @@ def parse_range(lay, r0, r1, chunk_mb=8):
     foreign = {}                                    # base record -> [flags, parent, size (-1: none), alloc, mtime, name]
     vol = lay.get("bytes") or MAX_SIZE              # no size on disk can be bigger than the volume
     chunk = max(rec, chunk_mb * 1024 * 1024 // rec * rec)
-    buf = bytearray(chunk)
-    mv = memoryview(buf)
-    sig = b"FILE"
     with _open(lay["volume"]) as f:
-        for pos, nbytes, first in _segments(lay, r0, r1):
-            recno = first
-            while nbytes > 0:
-                want = min(chunk, nbytes)
-                f.seek(pos)
-                got = f.readinto(mv[:want])
-                if not got:
-                    break
-                pos += got
-                nbytes -= got
-                for off in range(0, got - rec + 1, rec):
-                    r = recno
-                    recno += 1
-                    if buf[off:off + 4] != sig:
+        for buf, got, recno in _chunks(f, lay, r0, r1, chunk):
+            for off in range(0, got - rec + 1, rec):
+                r = recno
+                recno += 1
+                magic, usa, nu, aoff, fl, braw = REC_HDR(buf, off)
+                if magic != FILE_SIG or not fl & 1:
+                    continue
+                # the update sequence (_fixup, written out here: it runs for every record)
+                if usa < 0x28 or usa + 2 * nu > rec or nu < 2:
+                    continue
+                end = off + rec
+                u = off + usa
+                usn = U16(buf, u)[0]
+                if nu == 3 and rec == 1024:                 # 1 KB records: two 512-byte strides
+                    if U16(buf, off + 510)[0] != usn or U16(buf, off + 1022)[0] != usn:
                         continue
-                    fl = U16(buf, off + 0x16)[0]
-                    if not fl & 1 or not _fixup(buf, off, rec, sector):
-                        continue
-                    braw = U64(buf, off + 0x20)[0]
-                    # an extension record of the MFT itself points to record 0: its base field is non-zero only
-                    # through the sequence number, and it must not pass for a base record of its own
-                    base = braw != 0
-                    tgt = braw & REF_MASK if base else r
-                    local = r0 <= tgt < r1
-                    li = tgt - r0
-                    fw = None
-                    if not local:
-                        fw = foreign.get(tgt)
-                        if fw is None:
-                            fw = foreign[tgt] = [0, 0, -1, 0, 0, None]
-                    if not base and local:
-                        flags[li] |= F_USED | (F_DIR if fl & 2 else 0)
-                    a = off + U16(buf, off + 0x14)[0]
-                    end = off + rec
-                    name = None
-                    pref = 0
-                    pnt = 0
-                    has_list = False
-                    sz = -1
-                    al = 0
-                    mt = 0
-                    fa = 0
-                    notlink = 0
-                    # Every offset and length below comes from the disk: a value is only read when it lies inside
-                    # its own attribute, and a size that can't be true is ignored (a damaged record never moves a
-                    # read into the next record, never stops the scan and never adds an impossible size).
-                    while a + 0x18 <= end:
-                        t, ln = ATTR_HDR(buf, a)
-                        if t == 0xFFFFFFFF or ln < 0x18 or a + ln > end:
+                    buf[off + 510:off + 512] = buf[u + 2:u + 4]
+                    buf[off + 1022:off + 1024] = buf[u + 4:u + 6]
+                else:
+                    torn = False
+                    p = off + 510
+                    for i in range(1, nu):
+                        if p + 2 > end:
                             break
-                        if t == 0x80:
-                            if buf[a + 8]:                         # non-resident: sizes in the header
-                                if ln >= 0x40 and U64(buf, a + 0x10)[0] == 0:   # the first piece holds them
-                                    dsz, dal = U64(buf, a + 0x30)[0], U64(buf, a + 0x28)[0]
+                        if U16(buf, p)[0] != usn:
+                            torn = True
+                            break
+                        buf[p:p + 2] = buf[u + 2 * i:u + 2 * i + 2]
+                        p += 512
+                    if torn:
+                        continue
+                # an extension record of the MFT itself points to record 0: its base field is non-zero only
+                # through the sequence number, and it must not pass for a base record of its own
+                base = braw != 0
+                tgt = braw & REF_MASK if base else r
+                local = r0 <= tgt < r1
+                li = tgt - r0
+                fw = None
+                if not local:
+                    fw = foreign.get(tgt)
+                    if fw is None:
+                        fw = foreign[tgt] = [0, 0, -1, 0, 0, None]
+                if not base and local:
+                    flags[li] |= F_USED | (F_DIR if fl & 2 else 0)
+                a = off + aoff
+                name = None
+                pref = 0
+                pnt = 0
+                has_list = False
+                sz = -1
+                al = 0
+                mt = 0
+                fa = 0
+                notlink = 0
+                # Every offset and length below comes from the disk: a value is only read when it lies inside
+                # its own attribute, and a size that can't be true is ignored (a damaged record never moves a
+                # read into the next record, never stops the scan and never adds an impossible size).
+                while a + 0x18 <= end:
+                    t, ln, nonres, nmlen, vl, vo = ATTR(buf, a)
+                    if t == 0xFFFFFFFF or ln < 0x18 or a + ln > end:
+                        break
+                    if t == 0x30:
+                        if not nonres and vo + 0x42 <= ln:
+                            c = a + vo
+                            pr, nl, ns = FILE_NAME(buf, c)
+                            if nl and vo + vl <= ln and 0x42 + 2 * nl <= vl:
+                                # the first name wins (hard links count once); a long name replaces a DOS 8.3 one
+                                if name is None or (pref == 2 and ns != 2):
+                                    name = buf[c + 0x42:c + 0x42 + 2 * nl].decode("utf-16-le", "replace")
+                                    pref = ns
+                                    pnt = pr & REF_MASK
+                    elif t == 0x80:
+                        if nonres:                                 # non-resident: sizes in the header
+                            if ln >= 0x40:
+                                cf, low, dal, dsz = NONRES(buf, a)
+                                if low == 0:                       # the first piece holds them
                                     # sparse or compressed: what really sits on the disk is the compressed size
-                                    if U16(buf, a + 0x0C)[0] & 0x80FF:
+                                    if cf & 0x80FF:
                                         disk = U64(buf, a + 0x40)[0] if ln >= 0x48 else -1
                                     else:
                                         disk = dal
                                     if 0 <= disk <= vol and dsz <= dal <= MAX_SIZE and disk <= dal:
                                         al += disk         # every stream takes room on the disk...
-                                        if buf[a + 9] == 0:
+                                        if nmlen == 0:
                                             sz = dsz       # ...the unnamed one is the file's content
-                            elif buf[a + 9] == 0:
-                                vo, vl = U16(buf, a + 0x14)[0], U32(buf, a + 0x10)[0]
-                                if vo + vl <= ln:
-                                    sz = vl
-                        elif t == 0x30:
-                            if not buf[a + 8]:
-                                vo, vl = U16(buf, a + 0x14)[0], U32(buf, a + 0x10)[0]
-                                c = a + vo
-                                nl = buf[c + 0x40] if vo + 0x42 <= ln else 0
-                                if nl and vo + vl <= ln and 0x42 + 2 * nl <= vl:
-                                    ns = buf[c + 0x41]
-                                    # the first name wins (hard links count once); a long name replaces a DOS 8.3 one
-                                    if name is None or (pref == 2 and ns != 2):
-                                        name = buf[c + 0x42:c + 0x42 + 2 * nl].decode("utf-16-le", "replace")
-                                        pref = ns
-                                        pnt = U64(buf, c)[0] & REF_MASK
-                        elif t == 0x10:
-                            if not buf[a + 8]:
-                                vo, vl = U16(buf, a + 0x14)[0], U32(buf, a + 0x10)[0]
-                                if vl >= 0x24 and vo + vl <= ln:
-                                    c = a + vo
-                                    ft = U64(buf, c + 8)[0]
-                                    if ft > EPOCH:
-                                        mt = min(0xFFFFFFFF, (ft - EPOCH) // 10_000_000)
-                                    fa = U32(buf, c + 0x20)[0]
-                        elif t == 0x20:
-                            has_list = True
-                        elif t == 0xC0:
-                            if not buf[a + 8]:
-                                vo, vl = U16(buf, a + 0x14)[0], U32(buf, a + 0x10)[0]
-                                if vl >= 4 and vo + vl <= ln and U32(buf, a + vo)[0] not in LINK_TAGS:
-                                    notlink = F_NOTLINK
-                        a += ln
-                    xf = (F_REPARSE if fa & FA_REPARSE else 0) | (F_CLOUD if fa & FA_CLOUD else 0) | notlink
-                    if local:
-                        if xf:
-                            flags[li] |= xf
-                        if sz >= 0:
-                            size[li] = sz
-                        if al:
-                            alloc[li] += al
-                        if mt:
-                            mtime[li] = mt
-                        # the base record's name wins; an extension record's name (another hard link) only
-                        # fills in when the base had none, so a file always lands in the same folder
-                        if name is not None and (not base or not flags[li] & F_NAMED):
-                            parent[li] = pnt
-                            flags[li] |= F_NAMED
-                        else:
-                            name = None
+                        elif nmlen == 0:
+                            if vo + vl <= ln:
+                                sz = vl
+                    elif t == 0x10:
+                        if not nonres and vl >= 0x24 and vo + vl <= ln:
+                            ft, fa = STD_INFO(buf, a + vo)
+                            if ft > EPOCH:
+                                mt = min(0xFFFFFFFF, (ft - EPOCH) // 10_000_000)
+                    elif t == 0x20:
+                        has_list = True
+                    elif t == 0xC0:
+                        if not nonres and vl >= 4 and vo + vl <= ln and U32(buf, a + vo)[0] not in LINK_TAGS:
+                            notlink = F_NOTLINK
+                    a += ln
+                xf = (F_REPARSE if fa & FA_REPARSE else 0) | (F_CLOUD if fa & FA_CLOUD else 0) | notlink
+                if local:
+                    if xf:
+                        flags[li] |= xf
+                    if sz >= 0:
+                        size[li] = sz
+                    if al:
+                        alloc[li] += al
+                    if mt:
+                        mtime[li] = mt
+                    # the base record's name wins; an extension record's name (another hard link) only
+                    # fills in when the base had none, so a file always lands in the same folder
+                    if name is not None and (not base or not flags[li] & F_NAMED):
+                        parent[li] = pnt
+                        flags[li] |= F_NAMED
                     else:
-                        fw[0] |= xf
-                        if sz >= 0:
-                            fw[2] = sz
-                        fw[3] += al
-                        if mt:
-                            fw[4] = mt
-                        if name is not None and fw[5] is None:
-                            fw[1], fw[5] = pnt, name
-                    if name is not None and local:
-                        dot = name.rfind(".")
-                        e = name[dot + 1:].lower() if dot > 0 else ""
-                        ix = ext_ix.get(e)
-                        if ix is None:
-                            ix = len(exts)
-                            if ix < 65535:
-                                ext_ix[e] = ix
-                                exts.append(e)
-                            else:
-                                ix = 0
-                        ext[li] = ix
-                        # names are only kept where needed later: folders, big files, files whose size may
-                        # still arrive in an extension record, and system files
-                        if fl & 2 or has_list or size[li] >= KEEP_NAME_BYTES or name[0] == "$" or name.lower() in _KEEP:
-                            names[tgt] = name
-                if _counter is not None:
-                    with _counter.get_lock():
-                        _counter.value += got // rec
+                        name = None
+                else:
+                    fw[0] |= xf
+                    if sz >= 0:
+                        fw[2] = sz
+                    fw[3] += al
+                    if mt:
+                        fw[4] = mt
+                    if name is not None and fw[5] is None:
+                        fw[1], fw[5] = pnt, name
+                if name is not None and local:
+                    dot = name.rfind(".")
+                    e = name[dot + 1:].lower() if dot > 0 else ""
+                    ix = ext_ix.get(e)
+                    if ix is None:
+                        ix = len(exts)
+                        if ix < 65535:
+                            ext_ix[e] = ix
+                            exts.append(e)
+                        else:
+                            ix = 0
+                    ext[li] = ix
+                    # names are only kept where needed later: folders, big files, files whose size may
+                    # still arrive in an extension record, and system files
+                    if fl & 2 or has_list or size[li] >= KEEP_NAME_BYTES or name[0] == "$" or (
+                            (e == "sys" or e == "tmp") and name.lower() in _KEEP):
+                        names[tgt] = name
+            if _counter is not None:
+                with _counter.get_lock():
+                    _counter.value += got // rec
     return (r0, r1, bytes(flags), parent.tobytes(), size.tobytes(), alloc.tobytes(), mtime.tobytes(), ext.tobytes(),
             exts, names, foreign)
 
@@ -609,7 +673,7 @@ def read(volume, progress=None, cancelled=None, workers=None):
                         seen, since = done, time.monotonic()
                     elif time.monotonic() - since > STALL_SECS:
                         raise NotAvailable("the file table readers stopped making progress")
-                    time.sleep(.1)
+                    time.sleep(.03)          # (was .1: the last range's answer waited up to that long for nothing)
                 parts = [r.get() for r in res]
                 pool.close()
             except NotAvailable:                      # the volume itself said no: reading it again would too
@@ -622,7 +686,13 @@ def read(volume, progress=None, cancelled=None, workers=None):
         parts = [parse_range(lay, 0, n)]
     if progress:
         progress(1.0, n)
-    # merge the ranges into whole-volume arrays
+    out = _join(parts, n)
+    out.update(cluster=lay["cluster"], record=lay["rec"], mft_pieces=lay.get("pieces", 1))
+    return out
+
+
+def _join(parts, n):
+    """The ranges parse_range returned, merged into whole-volume arrays (see read)."""
     flags = bytearray(n)
     parent = array("q", bytes(8 * n))
     size = array("q", bytes(8 * n))
@@ -648,7 +718,10 @@ def read(volume, progress=None, cancelled=None, workers=None):
                 else:
                     ix = 0
             remap.append(ix)
-        ext[r0:r1] = array("H", [remap[x] for x in array("H", pe)])
+        if remap == list(range(len(remap))):        # this range found its extensions in the same order as the merge
+            ext[r0:r1] = array("H", pe)
+        else:
+            ext[r0:r1] = array("H", map(remap.__getitem__, array("H", pe)))
         names.update(pnames)
         foreign_all.append(pfor)
     for pfor in foreign_all:                          # extension records whose base record was in another range
@@ -673,7 +746,7 @@ def read(volume, progress=None, cancelled=None, workers=None):
             if mt:
                 mtime[tgt] = mt
     return {"n": n, "flags": flags, "parent": parent, "size": size, "alloc": alloc, "mtime": mtime, "ext": ext,
-            "names": names, "exts": exts, "cluster": lay["cluster"], "record": lay["rec"], "mft_pieces": lay.get("pieces", 1)}
+            "names": names, "exts": exts}
 
 
 def is_link(f):
