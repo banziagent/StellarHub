@@ -833,7 +833,10 @@ begin
   Args := '';
   if not HadSettings or (Lang <> WasLang) then
     Args := Args + ' language=' + Lang;
-  if not HadSettings or (StartupBox.Checked <> WasStartup) then
+  { checked in a wizard the user goes through (not an update), it is passed even when the settings already say so:
+    the app no longer makes a missing Run entry by itself at a start (issue #40), so a reinstall, or an install in
+    another folder, puts it in place here; --setup leaves an entry that is already right untouched }
+  if not HadSettings or (StartupBox.Checked <> WasStartup) or (StartupBox.Checked and not IsSelfUpdate) then
     Args := Args + ' startWithWindows=' + BoolArg(StartupBox.Checked);
   if not HadSettings or (AdminBox.Checked <> WasAdmin) then
     Args := Args + ' alwaysAdmin=' + BoolArg(AdminBox.Checked);
@@ -853,7 +856,9 @@ begin
   else
     Log('The options are unchanged; the settings are left as they are.');
 
-  if AdminBox.Checked <> WasAdmin then
+  { the same for the administrator task: an all-users reinstall with the option checked makes it again here (the app
+    no longer makes a missing one at a start; --admin-task on leaves a task that is already right untouched) }
+  if (AdminBox.Checked <> WasAdmin) or (AdminBox.Checked and not IsSelfUpdate) then
   begin
     if IsAdminInstallMode then
     begin

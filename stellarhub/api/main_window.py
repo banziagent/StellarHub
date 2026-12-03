@@ -75,7 +75,7 @@ class MainWindowApi:
         self._tip_at = now
         return winmgr.show_touch_keyboard()
 
-    def relaunch_admin(self, ticket=None):
+    def relaunch_admin(self, ticket=None, always=False):
         """Opens an elevated copy and closes this one. If the user says no in UAC, nothing changes. ticket: where the
         user was and what they asked for (stellarhub/resume.py); the elevated copy gets its hash on its command line.
         Answers True (Windows said yes: this copy quits), False (Windows said no), "busy" (a task the user started
@@ -95,10 +95,15 @@ class MainWindowApi:
             pass
         from .. import resume
         extra = ()
+        if always and elevation.uses_admin_task():
+            # "Always open as administrator" was just turned on here: the elevated copy makes the task for it (a start
+            # never makes a missing task on its own: elevation.sync_admin_task). On the UAC request's command line,
+            # which a program running as the user can't change
+            extra += (elevation.WANT_TASK_ARG,)
         if ticket is not None:
             token = resume.save(ticket)
             if token:
-                extra = ("--resume", token)
+                extra += ("--resume", token)
         # The start screen goes up first, marked for the elevated copy to take over (splash.hand_over): that copy then
         # shows this very card instead of a second one on top of it. The elevated copy waits for this one to exit (it
         # frees the single-instance lock and the WebView2 data).

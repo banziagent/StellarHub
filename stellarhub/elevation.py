@@ -20,6 +20,7 @@ ADMIN_TASK = r"StellarHub\Open as administrator"
 START_HIDDEN = str(Path(paths.local_dir()) / "start-hidden")  # see elevate_on_start
 CHECKS_STAMP = str(Path(paths.local_dir()) / "admin-checks")  # see admin_maintenance
 LEGACY_ADMIN_TASKS = (r"StellarHub\Abrir como administrador",)  # name used by earlier versions
+WANT_TASK_ARG = "--make-admin-task"  # the user just turned "Always open as administrator" on (relaunch_admin)
 
 
 PROGRAM_FILES = ("905E63B6-C1BF-494E-B29C-65B732D3D21A", "6D809377-6AF0-444B-8957-A3773F02200E",  # ProgramFiles, X64
@@ -87,14 +88,16 @@ def ensure_admin_task():
     installs only: uses_admin_task)."""
     if not uses_admin_task():
         return False  # per-user, portable or source: Windows asks each time instead of a task running this folder's exe
-    import subprocess
     from . import schtask
+    if admin_task_current():
+        return True  # already there and right: never registered again for nothing
     exe, args = config.launch_cmd("--from-task")
     ok = schtask.create(ADMIN_TASK, exe, args, "Opens StellarHub as administrator without the Windows prompt "
-                                               "(Settings > Administrator > Always open as administrator).")
+                                               "(Settings > Administrator > Always open as administrator)."
+                        + schtask.ON_DEMAND)
     if ok:  # replace tasks left by earlier versions under another name
         for old in LEGACY_ADMIN_TASKS:
-            subprocess.run(["schtasks", "/delete", "/tn", old, "/f"], capture_output=True, creationflags=0x08000000)
+            schtask.delete(old)
     return ok
 
 
@@ -115,9 +118,9 @@ def repair_update_task():
 
 
 def delete_admin_task():
-    import subprocess
+    from . import schtask
     for name in (ADMIN_TASK, *LEGACY_ADMIN_TASKS):
-        subprocess.run(["schtasks", "/delete", "/tn", name, "/f"], capture_output=True, creationflags=0x08000000)
+        schtask.delete(name)
 
 
 def task_safe_target(command):
@@ -133,14 +136,13 @@ def remove_unsafe_admin_task():
     """Run by an elevated StellarHub (only then can the task be deleted): the "open as administrator" tasks an earlier
     version made for a per-user install, a portable or a source copy are removed, whichever copy they start. A task
     that starts an all-users install stays. Returns the names removed."""
-    import subprocess
+    from . import schtask
     gone = []
     for name in (ADMIN_TASK, *LEGACY_ADMIN_TASKS):
         found = task_command(name)
         if found is None or task_safe_target(found[0]):
             continue
-        r = subprocess.run(["schtasks", "/delete", "/tn", name, "/f"], capture_output=True, creationflags=0x08000000)
-        if r.returncode == 0:
+        if schtask.delete(name):
             gone.append(name)
             print(f"[admin] removed the task {name!r}: it opened {found[0]!r} as administrator without a prompt, "
                   "from a folder the user's programs can change", flush=True)
@@ -157,12 +159,15 @@ def admin_task_current():
 
 
 def sync_admin_task():
-    """An elevated copy: an all-users install with the setting on makes its task again when it is missing, opens
-    another copy or was made the old way (it is no longer replaced at every start); any other copy removes an unsafe
-    one an earlier version left (remove_unsafe_admin_task). False when that failed."""
+    """An elevated copy: an all-users install with the setting on brings its own task up to date when it opens another
+    copy or was made the old way (it is no longer replaced at every start); any other copy removes an unsafe one an
+    earlier version left (remove_unsafe_admin_task). False when that failed.
+    A task that is not there is never made again at a start: someone removed it (the user, a cleaner, an antivirus),
+    and a program that puts back its own autostart entry is what behaviour engines call persistence (issue #40). The
+    setting goes on working through the Windows prompt, and turning it off and on again makes the task."""
     try:
         if uses_admin_task():
-            if settings.read().get("alwaysAdmin") and not admin_task_current():
+            if settings.read().get("alwaysAdmin") and admin_task_stale():
                 ensure_admin_task()
         else:
             remove_unsafe_admin_task()
@@ -170,6 +175,14 @@ def sync_admin_task():
     except Exception as e:
         print("admin task:", e, flush=True)
         return False
+
+
+def admin_task_stale():
+    """True when the administrator task is there but opens another copy or was made the old way. One read."""
+    from . import schtask
+    xml = schtask.query_xml(ADMIN_TASK)
+    found = _command_in(xml)
+    return found is not None and (not _opens_this_copy(found) or schtask.outdated(xml))
 
 
 def _checks_key():
@@ -191,7 +204,9 @@ def admin_maintenance():
     except OSError:
         due = True
     ok = True
-    if due or (uses_admin_task() and "--from-task" not in sys.argv):
+    if WANT_TASK_ARG in sys.argv and uses_admin_task() and settings.read().get("alwaysAdmin"):
+        ensure_admin_task()   # asked for in this session (the Settings switch, then Windows' prompt)
+    elif due or (uses_admin_task() and "--from-task" not in sys.argv):
         ok = sync_admin_task()
     if not due:
         return
@@ -261,11 +276,10 @@ def elevate_on_start():
 def _run_task(name):
     """schtasks /run: True if Windows accepted it. A Task Scheduler that does not answer in 15 s (or schtasks that
     can't start) is a failed run, never an exception: that ended the start with no window at all."""
-    import subprocess
+    from . import schtask
     try:
-        return subprocess.run(["schtasks", "/run", "/tn", name], capture_output=True, creationflags=0x08000000,
-                              timeout=15).returncode == 0
-    except (OSError, subprocess.SubprocessError) as e:
+        return schtask.run(name, timeout=15)
+    except Exception as e:  # noqa: BLE001
         print("[start] the administrator task could not be run:", e, flush=True)
         return False
 
@@ -323,16 +337,8 @@ def elevated_copy_started(seconds=8):
 def task_command(name):
     """(command, arguments) of the scheduled task's action, with the XML's escapes undone ("&amp;" in a path with "&"
     never matched: the Windows prompt at every start), or None if there is no such task."""
-    import subprocess
-    try:
-        r = subprocess.run(["schtasks", "/query", "/tn", name, "/xml"], capture_output=True, timeout=10,
-                           creationflags=0x08000000)
-    except (OSError, subprocess.SubprocessError):
-        return None
-    if r.returncode != 0:
-        return None
-    raw = r.stdout
-    return _command_in(raw.decode("utf-16", "replace") if raw[:2] in (b"\xff\xfe", b"\xfe\xff") else raw.decode("oem", "replace"))
+    from . import schtask
+    return _command_in(schtask.query_xml(name))
 
 
 def _command_in(xml):

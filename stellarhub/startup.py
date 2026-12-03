@@ -199,10 +199,10 @@ def uninstall_cleanup():
     # only the tasks that start THIS copy: another install of StellarHub on the PC (a per-user one next to an
     # all-users one, a test copy) keeps its own
     try:
-        import subprocess
+        from . import schtask
         for name in (elevation.ADMIN_TASK, *elevation.LEGACY_ADMIN_TASKS):
             if elevation.task_opens_this_copy(name):
-                subprocess.run(["schtasks", "/delete", "/tn", name, "/f"], capture_output=True, creationflags=0x08000000)
+                schtask.delete(name)
     except Exception:
         pass
     try:

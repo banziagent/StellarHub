@@ -226,8 +226,10 @@ their big version. It shows in a corner of every view (`v3.0.0 · ORION`) and on
 
 StellarHub is new, not code-signed yet and talks to Windows a lot (drivers, services, startup entries, the
 registry), which is exactly what heuristic and machine-learning detections watch. A few engines have flagged it as
-"generic" or "suspicious" with no specific malware name, and Kaspersky's System Watcher has stopped 2.0.0 while it
-ran (`PDM:Trojan.Win32.Generic`, a verdict on behaviour, not on the file). What is done about it:
+"generic" or "suspicious" with no specific malware name, Kaspersky's System Watcher has stopped 2.0.0 while it ran
+(`PDM:Trojan.Win32.Generic`) and Microsoft Defender has quarantined a 2.1 install
+(`Behavior:Win32/Persistence.A!ml`, a machine-learning verdict): verdicts on behaviour, not on the file. What is
+done about it:
 
 - the program is built by GitHub Actions from this public repository, with PyInstaller's bootloader **compiled from
   source** (not the prebuilt one shared by thousands of programs), as a folder, without packers, with a full version
@@ -239,7 +241,12 @@ ran (`PDM:Trojan.Win32.Generic`, a verdict on behaviour, not on the file). What 
   `-ExecutionPolicy Bypass` or `-WindowStyle Hidden`, the junk cleaner never opens Windows' core processes (such as
   `lsass.exe`) or security software to ask what files they use, and an elevated start only looks at its scheduled
   tasks when there can be something to fix (once per version), instead of at every start;
-- nothing is added to Windows' startup (the `Run` key) or the Task Scheduler unless you turn on the matching setting;
+- nothing is added to Windows' startup (the `Run` key) or the Task Scheduler unless you turn on the matching setting,
+  and since 3.1 nothing is ever put back there on its own: an entry that is already right is not written again, one
+  that something else removed stays removed (the setting turns itself off), StellarHub's own tasks (only in an install
+  for all users) are made and read through the Task Scheduler's documented interface inside the process, with a plain
+  description and no trigger, instead of starting `schtasks.exe`, and a per-user update leaves no helper behind to
+  reopen the app (the installer does it);
 - every release is signed by the author and reported to the antivirus vendors as a false positive.
 
 What it still does, all of it visible in the code: it checks GitHub for a new version a few seconds after it opens

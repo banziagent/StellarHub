@@ -15,12 +15,13 @@ How an update runs (the same steps for every kind of install):
   3. The updater downloads the installer into <install folder>\\update (in Program Files only administrators can
      write there), checks its signature (see below) and says "ready" in
      <install folder>\\update\\state.json, which the app reads to show the progress.
-  4. The app leaves a note for after the update (update-pending.json), starts a small helper that will reopen it,
-     and closes. The updater waits for it to be gone, starts the installer silently (/VERYSILENT) and exits so no
-     file of the install folder is in use. The installer shows its own small progress window (/SILENT: no
-     questions, nothing to click; the start screen covers the moment before it appears), writes "done" (or
-     "failed") to state.json when it ends, and opens StellarHub again itself (see StellarHub.iss); the helper is
-     only a safety net for an installer that never got to run. StellarHub then says it was updated.
+  4. The app leaves a note for after the update (update-pending.json) and closes. The updater waits for it to be
+     gone, starts the installer silently and exits so no file of the install folder is in use. The installer shows
+     its own small progress window (/SILENT: no questions, nothing to click; the start screen covers the moment
+     before it appears), writes "done" (or "failed") to state.json when it ends, and opens StellarHub again itself
+     (see StellarHub.iss), the updated version or, if it failed, the previous one. Only an elevated installer can't
+     open it as the user: for that case alone the app starts a small helper first (spawn_reopener) that opens it once
+     state.json says the installer ended. StellarHub then says it was updated.
 
 The portable version (stellarhub/paths.py) takes the release's StellarHub-Portable-X.zip instead: the updater
 unpacks it into <program>/update/new and says "ready"; the app closes and starts the NEW copy with --finish-update,
@@ -445,9 +446,8 @@ def start(allow_uac=True):
                     open(_now_flag(), "w").close()
                 except OSError:
                     pass
-            r = subprocess.run(["schtasks", "/run", "/tn", TASK], capture_output=True, creationflags=NO_WINDOW, timeout=20)
-            if r.returncode != 0 or not _updater_answered(at):
-                from .. import schtask
+            from .. import schtask
+            if not schtask.run(TASK, timeout=20) or not _updater_answered(at):
                 schtask.end(TASK)  # queued (an old task on battery) or failed: don't let it start later by surprise
                 m = "uac"
         if m == "uac" and not allow_uac:
@@ -479,13 +479,16 @@ def finish(to, route=None):
         except OSError:
             subprocess.Popen(cmd, cwd=new, close_fds=True, creationflags=NEW_GROUP)
         return True
-    spawn_reopener()
+    if state().get("reopener", True):
+        spawn_reopener()
     return True
 
 
 def spawn_reopener(timeout_min=20):
-    """A hidden PowerShell that waits until state.json says the installer finished, then opens StellarHub.
-    It runs as the user who has the app open (not with the updater's rights)."""
+    """A PowerShell without a window that waits until state.json says the installer finished, then opens StellarHub.
+    It runs as the user who has the app open (not with the updater's rights). Only for an elevated update (finish):
+    a program that leaves a hidden process behind to start itself again is what antivirus behaviour engines read as
+    persistence, so the usual per-user update relies on Setup alone."""
     ps = (f"$f = '{_ps(state_path())}'; $exe = '{_ps(sys.executable)}'; $end = (Get-Date).AddMinutes({int(timeout_min)});"
           "do { Start-Sleep -Milliseconds 700; $s = $null;"
           " try { $s = Get-Content -Raw -LiteralPath $f -ErrorAction Stop | ConvertFrom-Json } catch {} }"
@@ -531,14 +534,9 @@ def after_update():
 
 # ---------------------------------------------------------------- the scheduled task (made by the first elevated update)
 def _task_exists():
-    try:
-        r = subprocess.run(["schtasks", "/query", "/tn", TASK, "/xml"], capture_output=True, timeout=10, creationflags=NO_WINDOW)
-    except (OSError, subprocess.SubprocessError):
-        return False
-    if r.returncode != 0:
-        return False
-    raw = r.stdout
-    xml = raw.decode("utf-16", "replace") if raw[:2] in (b"\xff\xfe", b"\xfe\xff") else raw.decode("oem", "replace")
+    """The update task is there and runs this StellarHub.exe. One read through the Task Scheduler's interface."""
+    from .. import schtask
+    xml = schtask.query_xml(TASK)
     m = re.search(r"<Command>(.*?)</Command>", xml, re.S)
     # the XML escapes the path ("&amp;" in a folder named "Tom & Jerry"): compared as plain text, such a task never
     # matched, so every update asked Windows again and made the task once more
@@ -553,7 +551,8 @@ def ensure_task():
     on battery (see stellarhub/schtask.py)."""
     from .. import schtask
     return schtask.create(TASK, sys.executable, "--self-update", "Installs StellarHub updates without the Windows "
-                          "prompt, when StellarHub asks for it.", multi="IgnoreNew", limit="PT2H")
+                          "prompt, when StellarHub asks for it (installed for all users)." + schtask.ON_DEMAND,
+                          multi="IgnoreNew", limit="PT2H")
 
 
 def _make_task_if_missing():
@@ -567,7 +566,8 @@ def _make_task_if_missing():
 
 
 def delete_task():
-    subprocess.run(["schtasks", "/delete", "/tn", TASK, "/f"], capture_output=True, creationflags=NO_WINDOW)
+    from .. import schtask
+    schtask.delete(TASK)
 
 
 # ---------------------------------------------------------------- the updater (--self-update)
@@ -716,7 +716,11 @@ def run_updater():
         if portable:
             _write_state(st="ready", ver=ver, new=new)
             return 0  # the app closes and the new copy finishes the update itself (see finish and finish_update)
-        _write_state(st="ready", ver=ver)
+        # who opens StellarHub again once Setup is done: Setup itself when it runs as the user (ReopenAfterUpdate in
+        # StellarHub.iss, also when it fails), so the app starts no helper; an elevated Setup can't open it as the user
+        # (/NOREOPEN below), so only then the app leaves its reopener (spawn_reopener). A per-user update starts no
+        # PowerShell at all (issue #40)
+        _write_state(st="ready", ver=ver, reopener=_admin())
         closed = True
         sp = _splash("Installing the update…")  # the app is fading out: the screen is never empty from here on
         end = time.monotonic() + 600  # the app closes as soon as it sees "ready"

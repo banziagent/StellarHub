@@ -26,3 +26,11 @@ for _v in ("APPDATA", "LOCALAPPDATA"):
 
 # Engine messages are compared in English: pin the language whatever Windows uses.
 os.environ.setdefault("STELLARHUB_LANG", "en")
+
+# Nor the Task Scheduler: StellarHub reads, makes, runs and deletes its tasks through the Task Scheduler's COM interface
+# (stellarhub/schtask.py), and a test that only mocks subprocess.run would reach the real one. For the run, that
+# interface is "not available", so every task operation takes the schtasks.exe fallback that the tests mock; the tests
+# of the COM layer itself hand in a fake service (tests/test_av_behaviour.py), and its one real check only reads.
+from stellarhub import schtask as _schtask  # noqa: E402
+
+_schtask._service = lambda: None

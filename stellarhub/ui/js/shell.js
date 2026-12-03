@@ -1004,7 +1004,7 @@ SH.relaunchAdmin = async (ticket, o = {}) => {
   const was = !!state.settings.alwaysAdmin, ch = { adminAsked: Date.now() };
   if (o.always) ch.alwaysAdmin = true;
   Object.assign(state.settings, ch); await SH.call('settings_set', ch);
-  const r = await SH.call('relaunch_admin', ticket || null);
+  const r = await SH.call('relaunch_admin', ticket || null, !!o.always);
   if (r !== true && r !== undefined) { state.settings.adminAsked = 0; state.settings.alwaysAdmin = was; SH.call('settings_set', { adminAsked: 0, alwaysAdmin: was }); }
   return r;
 };
