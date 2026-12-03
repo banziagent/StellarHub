@@ -774,11 +774,14 @@ function renderProcs(reorder, force) {
   rowEls.forEach((el, id) => { if (!keep.has(id) && el.parentNode) el.remove(); });
   list.forEach(p => { let el = rowEls.get(p.id); if (!el) { el = makeRow(p); rowEls.set(p.id, el); } fillRow(el, p); procBody.appendChild(el); });
   if (SH.effInt() === 'min') return;
+  /* every new place is read before the first slide starts: a read after each new animation laid the list out again,
+     row by row (a sort or a letter typed in the search: 45-60 ms in the event) */
+  const now = list.map(p => first.has(p.id) ? rowEls.get(p.id).getBoundingClientRect().top : 0);
   list.forEach((p, i) => {
     const el = rowEls.get(p.id), f = first.get(p.id);
     /* keep + fill without 'forwards': row animations do not cancel each other (cancelling midway left opacity stuck at 0) */
     if (f == null) anim(el, [{ opacity: 0 }, { opacity: 1 }], { d: 320, delay: Math.min(i, 12) * 18, keep: true, fill: 'backwards' });
-    else { const d = f - el.getBoundingClientRect().top; if (Math.abs(d) > 1) anim(el, [{ transform: `translate3d(0,${d}px,0)` }, { transform: 'none' }], { d: 300, e: EASE.out, keep: true, fill: 'none' }); }
+    else { const d = f - now[i]; if (Math.abs(d) > 1) anim(el, [{ transform: `translate3d(0,${d}px,0)` }, { transform: 'none' }], { d: 300, e: EASE.out, keep: true, fill: 'none' }); }
   });
 }
 function askEnd(p) {

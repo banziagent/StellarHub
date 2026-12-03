@@ -1047,16 +1047,21 @@ async function renderBig(el) {
     SH.toast(T('{name} sent to the Recycle Bin.', { name: n.name }), { action: { label: T('Undo'), sound: 'undo', run: async () => {
       const rr = await fromTrash(path); if (!rr || !rr.ok) { SH.toast((rr && rr.error) || T("Couldn't restore it."), { kind: 'error' }); return; }
       BIG.removed.delete(id); const l = $('.st-blist', el); const before = new Map($$('.st-br', l).map(r => [r.dataset.big, r.getBoundingClientRect().top])); el._paint();
-      const nr = $(`.st-br[data-big="${id}"]`, l); $$('.st-br', l).forEach(r => { const b = before.get(r.dataset.big); if (b !== undefined) { const dy = b - r.getBoundingClientRect().top; if (dy) anim(r, [{ transform: `translate3d(0,${dy}px,0)` }, { transform: 'none' }], { d: 420, e: EASE.spring }); } });
+      const nr = $(`.st-br[data-big="${id}"]`, l); $$('.st-br', l).map(r => [r, r.getBoundingClientRect().top]).forEach(([r, top]) => { const b = before.get(r.dataset.big); if (b !== undefined) { const dy = b - top; if (dy) anim(r, [{ transform: `translate3d(0,${dy}px,0)` }, { transform: 'none' }], { d: 420, e: EASE.spring }); } });
       if (nr) anim(nr, [{ opacity: 0, transform: 'scale(.96)', filter: 'blur(6px)' }, { opacity: 1, transform: 'none', filter: 'blur(0px)' }], { d: 420, delay: 120, e: EASE.spring }); } } });
   });
   function total2() { const l = bigList(); const t = $('.st-btot', el); if (t) t.textContent = T('{n} files, {size}', { n: fmtInt(l.length), size: fmtB(l.reduce((a, n) => a + n.size, 0)) }); }
 }
+/* a row's slide to its new place: only the row's previous slide is stopped (after every place was read), not every
+   animation it had: anim() writes each one it interrupts into the row's style (commitStyles), and that write before the
+   next row's slide laid the list out again, row by row. The slide holds its start while it waits and nothing after it. */
+const slide = (el, kf, o) => { if (el._slide) el._slide.cancel(); el._slide = anim(el, kf, { ...o, keep: true, fill: 'backwards' }); };
 function flipSort(list) {
   const before = new Map($$('.st-br', list).map(r => [r.dataset.big, r.getBoundingClientRect().top]));
   const rows = new Map($$('.st-br', list).map(r => [r.dataset.big, r]));
   bigList().forEach(n => { const r = rows.get(String(n.id)); if (r) list.appendChild(r); });
-  $$('.st-br', list).forEach((r, i) => { const b = before.get(r.dataset.big); if (b === undefined) return; const dy = b - r.getBoundingClientRect().top; if (Math.abs(dy) > 1) anim(r, [{ transform: `translate3d(0,${dy}px,0)` }, { transform: 'none' }], { d: 560, delay: Math.min(i, 20) * 8, e: EASE.spring }); });
+  /* every new place is read before the first slide starts (a read after each new animation laid the list out again) */
+  $$('.st-br', list).map(r => [r, r.getBoundingClientRect().top]).forEach(([r, top], i) => { const b = before.get(r.dataset.big); if (b === undefined) return; const dy = b - top; if (Math.abs(dy) > 1) slide(r, [{ transform: `translate3d(0,${dy}px,0)` }, { transform: 'none' }], { d: 560, delay: Math.min(i, 20) * 8, e: EASE.spring }); });
 }
 
 /* ---------------- Duplicates ---------------- */

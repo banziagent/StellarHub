@@ -179,10 +179,13 @@ function fitCanvas(c) {
   if (c.width !== w || c.height !== h) { c.width = w; c.height = h; }
   const x = c.getContext('2d'); x.setTransform(d, 0, 0, d, 0, 0); return { x, w: r.width, h: r.height };
 }
+/* a chart in a view out of sight waits: offsetParent alone forced a style update of the hidden view at every frame
+   (content-visibility:hidden), Home's main thread ~2 ms a second after a visit to the benchmark */
+const outOfSight = c => { const v = c.closest('.view'); return !!v && !v.classList.contains('is-on'); };
 /* a live line that glides: push() values, it draws itself while visible */
 class Live {
   constructor(canvas, col = '--accent2') { this.c = canvas; this.v = []; this.col = col; this.mx = new Spring(1, 60, 14); this.dirty = true;
-    this.tick = (dt) => { if (!this.c.isConnected) { tickers.delete(this.tick); return; } if (!this.c.offsetParent) return; this.mx.step(dt); if (this.dirty || !this.mx.idle) this.draw(); };
+    this.tick = (dt) => { if (!this.c.isConnected) { tickers.delete(this.tick); return; } if (outOfSight(this.c) || !this.c.offsetParent) return; this.mx.step(dt); if (this.dirty || !this.mx.idle) this.draw(); };
     tickers.add(this.tick); }
   push(x) { if (nil(x)) return; this.v.push(x); if (this.v.length > 90) this.v.shift(); this.mx.t = Math.max(...this.v) * 1.2 || 1; this.dirty = true; }
   reset() { this.v = []; this.mx.set(1); this.dirty = true; }
@@ -236,7 +239,7 @@ function drawTimeChart(c, series, o = {}) {
 function timeChart(c, get, o = {}) {
   let hover = null; const reveal = new Spring(0, 40, 12); reveal.t = 1;
   const draw = () => drawTimeChart(c, get(), { ...o, hover, prog: reveal.v });
-  const tick = dt => { if (!c.isConnected) { tickers.delete(tick); return; } if (!c.offsetParent) return; if (!reveal.idle) { reveal.step(dt); draw(); } };
+  const tick = dt => { if (!c.isConnected) { tickers.delete(tick); return; } if (outOfSight(c) || !c.offsetParent) return; if (!reveal.idle) { reveal.step(dt); draw(); } };
   tickers.add(tick);
   c.addEventListener('pointermove', e => { hover = e.clientX - c.getBoundingClientRect().left; draw(); });
   c.addEventListener('pointerleave', () => { hover = null; draw(); });

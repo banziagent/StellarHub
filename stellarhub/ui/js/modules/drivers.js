@@ -291,10 +291,16 @@ function setTri(box, n, total) {
 /* the empty state, centred in its panel */
 const EMPTY_ART = { check: 'ok', alert: 'error', info: 'none' };
 const emptyBox = (title, body, icon = 'check', act = null) => SH.emptyState({ cls: 'du-empty', art: EMPTY_ART[icon] || 'first', title, text: body, action: act });
+/* a row's slide to its new place: only the row's previous slide is stopped (after every place was read), not every
+   animation it had: anim() writes each one it interrupts into the row's style (commitStyles), and that write before the
+   next row's slide laid the list out again, row by row. The slide holds its start while it waits and nothing after it. */
+const slide = (el, kf, o) => { if (el._slide) el._slide.cancel(); el._slide = anim(el, kf, { ...o, keep: true, fill: 'backwards' }); };
 function flip(container, mutate) {
   const kids = [...container.children]; const first = new Map(kids.map(e => [e, e.getBoundingClientRect().top]));
   mutate();
-  [...container.children].forEach(e => { const f = first.get(e); if (f == null) return; const d = f - e.getBoundingClientRect().top; if (Math.abs(d) > .5) anim(e, [{ transform: `translateY(${d}px)` }, { transform: 'none' }], { d: 460, e: EASE.spring }); });
+  /* every new place is read before the first slide starts (a read after each new animation laid the list out again) */
+  const moves = [...container.children].map(e => { const f = first.get(e); return f == null ? null : [e, f - e.getBoundingClientRect().top]; });
+  moves.forEach(m => { if (!m) return; const [e, d] = m; if (Math.abs(d) > .5) slide(e, [{ transform: `translateY(${d}px)` }, { transform: 'none' }], { d: 460, e: EASE.spring }); });
 }
 function removeRow(row, container) {
   anim(row, [{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'translateX(28px) scale(.97)' }], { d: 220 }).finished.then(() => flip(container, () => row.remove())).catch(() => row.remove());

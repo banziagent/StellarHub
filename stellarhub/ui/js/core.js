@@ -923,8 +923,11 @@ function sfScan(root) {
     found.push(el);
   }
   for (const el of found) { el.classList.add('sf'); sfSet.add(el); }
+  /* only the areas of the scanned part are measured again: a size read in a view out of sight
+     (content-visibility:hidden) laid that whole view out again, 10-20 ms each, and after a tour of the modules any
+     change on screen (a theme, a toast, the palette) held the page for 80-250 ms. A view is scanned again when shown. */
   const live = [];
-  sfSet.forEach(el => { if (!el.isConnected) sfSet.delete(el); else live.push(el); });
+  sfSet.forEach(el => { if (!el.isConnected) sfSet.delete(el); else if (root.contains(el)) live.push(el); });
   const m = live.map(el => [el.scrollHeight - el.clientHeight, el.scrollTop]);
   live.forEach((el, i) => sfApply(el, m[i][0], m[i][1]));
 }
@@ -933,7 +936,7 @@ function sfApply(el, max, top) {
   el.classList.toggle('sf-t', top > 2); el.classList.toggle('sf-b', top < max - 2);
 }
 addEventListener('scroll', e => { const el = e.target; if (el.nodeType === 1 && sfSet.has(el)) sfUpdate(el); }, true);
-addEventListener('resize', () => { const l = [...sfSet], m = l.map(el => [el.scrollHeight - el.clientHeight, el.scrollTop]); l.forEach((el, i) => sfApply(el, m[i][0], m[i][1])); });
+addEventListener('resize', () => { const l = [...sfSet].filter(el => !el.closest('.view:not(.is-on)')), m = l.map(el => [el.scrollHeight - el.clientHeight, el.scrollTop]); l.forEach((el, i) => sfApply(el, m[i][0], m[i][1])); });
 /* the scan reads the style of every element: it only runs when something was added to the page (or the view or tab changed) */
 let sfDirty = 2;
 new MutationObserver(ms => { if (!sfDirty && ms.some(m => [...m.addedNodes].some(n => n.nodeType === 1))) sfDirty = 2; }).observe(document.documentElement, { childList: true, subtree: true });

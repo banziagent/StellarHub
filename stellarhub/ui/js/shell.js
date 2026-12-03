@@ -496,17 +496,52 @@ SH.go = go;
    frame at every refresh of the screen (144 a second here, where Home alone asks ~20), and Home idled at twice its CPU
    once the modules had been visited (3.0.0: 18-23 % of a core -> 33-53 %, the page's renderer 8-10 % -> 19-34 %).
    Paused when the view is hidden (and every 2 s, for one a hidden module starts in the background), played again when
-   the view is shown; one the module paused itself stays paused. */
+   the view is shown; one the module paused itself stays paused.
+   3.1.1: pausing was not enough. Under content-visibility:hidden ANY animation left on an element still asked for
+   frames: a paused one doubled the page's frames (~20 -> ~40 a second on Home), and the finished ones (anim() keeps
+   its last frame: fill 'both'; ~500 after visiting every tab) kept the page at the screen's full rate (144 frames a
+   second on Home, the renderer's main thread 30 -> 160 ms a second). So a hidden view holds no animation at all: a
+   finished one becomes the element's own style (commitStyles: the same look) and goes; an endless or paused one is
+   set aside with its time and comes back, at that time and in its state, when the view is shown again (at its first
+   frame, and a CSS one only if the stylesheet still asks for it: a spinner whose class went meanwhile stays still). */
 const endless = a => a.playState === 'running' && a.effect && a.effect.getComputedTiming().endTime === Infinity;
+const rested = new Set();
 function restViews() {
   for (const a of document.getAnimations()) {
-    if (!endless(a)) continue;
-    const t = a.effect.target, v = t && t.closest && t.closest('.view');
-    if (v && !v.classList.contains('is-on')) { a.pause(); a.shRest = true; }
+    const st = a.playState;
+    if (st !== 'finished' && st !== 'paused' && !endless(a)) continue;  /* a finite one still running: left to end */
+    const t = a.effect && a.effect.target, v = t && t.closest && t.closest('.view');
+    if (!v || v.classList.contains('is-on')) continue;
+    if (st === 'finished') {
+      /* one that holds no last frame (a transition, fill 'none' or 'backwards') simply goes. One made by anim() holds
+         its last frame: written as the element's style first (one that cannot write it, an element not rendered at
+         all, stays). A CSS animation that holds its end (forwards) stays: the stylesheet may take it back later. */
+      const f = a.effect.getComputedTiming().fill, holds = f === 'forwards' || f === 'both';
+      if (!holds || (typeof CSSTransition !== 'undefined' && a instanceof CSSTransition)) a.cancel();
+      else if (typeof CSSAnimation === 'undefined' || !(a instanceof CSSAnimation)) { try { a.commitStyles(); a.cancel(); } catch {} }
+      continue;
+    }
+    a.shAt = a.currentTime; a.shRun = st === 'running'; a.cancel(); rested.add(a);
   }
 }
+/* (and has not made a new one of the same name meanwhile) */
+const cssAsks = a => typeof CSSAnimation === 'undefined' || !(a instanceof CSSAnimation)
+  || (getComputedStyle(a.effect.target, a.effect.pseudoElement || null).animationName.split(/,\s*/).includes(a.animationName)
+    && !a.effect.target.getAnimations().some(x => x !== a && x.animationName === a.animationName));
 function wakeView(v) {
-  for (const a of v.getAnimations({ subtree: true })) if (a.shRest) { a.shRest = false; if (a.playState === 'paused') a.play(); }
+  const back = [];
+  for (const a of rested) {
+    const t = a.effect && a.effect.target;
+    if (!t || !t.isConnected) { rested.delete(a); continue; }
+    if (v.contains(t)) { rested.delete(a); back.push(a); }
+  }
+  if (back.length) requestAnimationFrame(() => {
+    for (const a of back) {
+      /* its module started it again meanwhile, or it is gone */
+      if (a.playState !== 'idle' || !a.effect.target.isConnected || !cssAsks(a)) continue;
+      a.currentTime = a.shAt; if (a.shRun) a.play(); else a.pause();
+    }
+  });
 }
 setInterval(() => { if (!document.hidden) restViews(); }, 2000);
 SH.restViews = restViews;

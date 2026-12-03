@@ -376,10 +376,17 @@ function iconByName(name) {
   const live = PROGRAMS.find(p => p.name === name && p.icon); if (live) return live.icon;
   try { return JSON.parse(localStorage.getItem(ICON_KEY) || '{}')[name] || null; } catch { return null; }
 }
+/* a row's slide to its new place: only the row's previous slide is stopped (after every place was read), not every
+   animation it had: anim() writes each one it interrupts into the row's style (commitStyles), and that write before the
+   next row's slide laid the list out again, row by row. The slide holds its start while it waits and nothing after it. */
+const slide = (el, kf, o) => { if (el._slide) el._slide.cancel(); el._slide = anim(el, kf, { ...o, keep: true, fill: 'backwards' }); };
+/* every new place is read before the first slide starts: a read after each new animation laid the whole list out again,
+   row by row (a sort of ~150 programs: 60-90 ms of layout in the click) */
 function flip(container, mutate) {
   const kids = [...container.children]; const first = new Map(kids.map(e => [e, e.getBoundingClientRect().top]));
   mutate();
-  [...container.children].forEach(e => { const f = first.get(e); if (f == null || e.hidden) return; const d = f - e.getBoundingClientRect().top; if (Math.abs(d) > .5 && Math.abs(d) < 1600) anim(e, [{ transform: `translateY(${d}px)` }, { transform: 'none' }], { d: 480, e: EASE.spring }); });
+  const moves = [...container.children].map(e => { const f = first.get(e); return f == null || e.hidden ? null : [e, f - e.getBoundingClientRect().top]; });
+  moves.forEach(m => { if (m && Math.abs(m[1]) > .5 && Math.abs(m[1]) < 1600) slide(m[0], [{ transform: `translateY(${m[1]}px)` }, { transform: 'none' }], { d: 480, e: EASE.spring }); });
 }
 const stagger = (els, base = 0, step = 30) => els.forEach((el, i) => anim(el, [{ opacity: 0, transform: 'translate3d(0,10px,0)' }, { opacity: 1, transform: 'none' }], { d: 420, delay: base + Math.min(i, 16) * step, e: EASE.spring }));
 function swap(el, html, dir = 1, after) {

@@ -1,9 +1,11 @@
 """Home stays as light after a tour of the modules (3.1, pendientes #13). A hidden view kept its endless animations
 running (Driver Updater's indeterminate bar, the battery's bolt, the benchmark's satellite, any spinner or skeleton
 left in place): each asked for a frame at every refresh of the screen, and Home idled at twice its CPU once the modules
-had been visited. shell.js pauses them when a view is hidden and plays them again when it is shown; the loading sound's
-check looks only in the view in front. The functions run in Node, taken from the real files, with a small stand-in
-for the page."""
+had been visited. 3.1.1: under content-visibility:hidden any animation left on an element still asked for frames (a
+paused one doubled them, ~500 finished ones that hold their last frame kept the page at 144 a second), so a hidden view
+holds none: a finished one becomes the element's style and goes, an endless or paused one is set aside and comes back
+at its time and in its state when the view is shown. The loading sound's check looks only in the view in front. The
+functions run in Node, taken from the real files, with a small stand-in for the page."""
 import json
 import os
 import re
@@ -30,16 +32,27 @@ def block(src, start, end):
 # the Web Animations API the code reads
 FAKE_DOM = r"""
 class El {
-  constructor(id, cls = [], parent = null) { this.id = id; this.cls = new Set(cls); this.parent = parent; this.kids = []; this.anims = []; if (parent) parent.kids.push(this); }
+  constructor(id, cls = [], parent = null) { this.id = id; this.cls = new Set(cls); this.parent = parent; this.kids = []; this.anims = []; this.isConnected = true; this.css = {}; if (parent) parent.kids.push(this); }
+  contains(e) { for (; e; e = e.parent) if (e === this) return true; return false; }
   get classList() { const s = this.cls; return { contains: c => s.has(c), add: c => s.add(c), remove: c => s.delete(c) }; }
   closest(sel) { const c = sel.replace('.', ''); for (let e = this; e; e = e.parent) if (e.cls.has(c)) return e; return null; }
   all() { return this.kids.flatMap(k => [k, ...k.all()]); }
   getAnimations(o) { return (o && o.subtree ? [this, ...this.all()] : [this]).flatMap(e => e.anims); }
 }
+// a cancelled animation leaves its element (as in the browser: getAnimations no longer lists it); play() or pause()
+// puts it back. commitStyles writes the last frame into the element's style (or throws: an element not rendered).
 class Anim {
-  constructor(target, endless = true, state = 'running') { this.effect = { target, getComputedTiming: () => ({ endTime: endless ? Infinity : 900 }) }; this.playState = state; target.anims.push(this); }
-  pause() { this.playState = 'paused'; } play() { this.playState = 'running'; }
+  constructor(target, endless = true, state = 'running', fill = 'both') { this.effect = { target, getComputedTiming: () => ({ endTime: endless ? Infinity : 900, fill }) }; this.playState = state; this.currentTime = 1234; this.committed = false; this.noCommit = false; target.anims.push(this); }
+  pause() { this.playState = 'paused'; this.attach(); } play() { this.playState = 'running'; this.attach(); }
+  cancel() { this.playState = 'idle'; this.currentTime = null; const l = this.effect.target.anims; if (l.includes(this)) l.splice(l.indexOf(this), 1); }
+  attach() { const l = this.effect.target.anims; if (!l.includes(this)) l.push(this); }
+  commitStyles() { if (this.noCommit) throw new Error('InvalidStateError'); this.committed = true; }
 }
+class CSSAnim extends Anim { constructor(target, name) { super(target); this.animationName = name; } }
+globalThis.CSSAnimation = CSSAnim;
+globalThis.getComputedStyle = el => ({ animationName: el.css.animationName || 'none' });
+const frames = []; globalThis.requestAnimationFrame = f => frames.push(f);
+const frame = () => frames.splice(0).forEach(f => f(16));
 const body = new El('body'), views = new El('views', [], body);
 const home = new El('v-home', ['view', 'is-on'], views), drivers = new El('v-drivers', ['view'], views), bench = new El('v-benchmark', ['view'], views);
 const dialog = new El('dlg', ['overlay'], body);
@@ -70,22 +83,64 @@ class HiddenViewsRest(unittest.TestCase):
     def run_js(self, body):
         return node(FAKE_DOM + self.CODE + "\n" + body)
 
-    def test_endless_animations_of_hidden_views_pause_and_come_back(self):
+    def test_endless_animations_of_hidden_views_rest_and_come_back(self):
         got = self.run_js("""
           const bar = new El('bar', [], new El('hero', [], drivers)), bolt = new El('bolt', [], bench), spin = new El('spin', [], home);
           const a = new Anim(bar), b = new Anim(bolt), c = new Anim(spin), once = new Anim(new El('row', [], drivers), false);
+          a.currentTime = 777;
           restViews();
-          const rested = [a.playState, b.playState, c.playState, once.playState];
+          const st = [a.playState, b.playState, c.playState, once.playState, document.getAnimations().length];
           drivers.classList.add('is-on'); wakeView(drivers);
-          out({ rested, back: [a.playState, b.playState] });""")
-        self.assertEqual(got["rested"], ["paused", "paused", "running", "running"])  # in front: left alone; finite: left to end
-        self.assertEqual(got["back"], ["running", "paused"])                       # only the view shown again plays
+          const before = a.playState; frame();
+          out({ rested: st, before, back: [a.playState, b.playState], time: a.currentTime });""")
+        # in sight: left alone; finite: left to end; hidden and endless: no animation object left at all
+        self.assertEqual(got["rested"], ["idle", "idle", "running", "running", 2])
+        self.assertEqual(got["before"], "idle")                 # back at the view's first frame
+        self.assertEqual(got["back"], ["running", "idle"])      # only the view shown again plays
+        self.assertEqual(got["time"], 777)                      # where it was
 
     def test_one_the_module_paused_itself_stays_paused(self):
         got = self.run_js("""
-          const sat = new Anim(new El('sat', [], bench), true, 'paused');
-          restViews(); bench.classList.add('is-on'); wakeView(bench); out(sat.playState);""")
-        self.assertEqual(got, "paused")
+          const sat = new Anim(new El('sat', [], bench), true, 'paused'); sat.currentTime = 50;
+          restViews(); const hidden = sat.playState; bench.classList.add('is-on'); wakeView(bench); frame();
+          out([hidden, sat.playState, sat.currentTime]);""")
+        self.assertEqual(got, ["idle", "paused", 50])
+
+    def test_finished_animations_in_hidden_views_become_style_and_go(self):
+        got = self.run_js("""
+          const held = new Anim(new El('card', [], drivers), false, 'finished');               // anim(): fill both
+          const free = new Anim(new El('row', [], drivers), false, 'finished', 'none');        // holds nothing
+          const shown = new Anim(new El('tile', [], home), false, 'finished');                 // in sight
+          const stuck = new Anim(new El('cell', [], drivers), false, 'finished'); stuck.noCommit = true;  // not rendered
+          const css = new CSSAnim(new El('draw', [], drivers), 'draw'); css.playState = 'finished'; // the stylesheet's own
+          restViews();
+          out({ held: [held.playState, held.committed], free: [free.playState, free.committed], shown: shown.playState,
+                stuck: stuck.playState, css: css.playState });""")
+        self.assertEqual(got["held"], ["idle", True])    # its last frame is now the element's style
+        self.assertEqual(got["free"], ["idle", False])
+        self.assertEqual(got["shown"], "finished")
+        self.assertEqual(got["stuck"], "finished")       # could not keep its look: left as it was
+        self.assertEqual(got["css"], "finished")         # the stylesheet may take it back later
+
+    def test_a_css_animation_comes_back_only_if_the_stylesheet_still_asks(self):
+        got = self.run_js("""
+          const e1 = new El('spin', [], drivers), e2 = new El('pulse', [], drivers), e3 = new El('bolt', [], drivers);
+          e1.css.animationName = 'spin'; e2.css.animationName = 'none'; e3.css.animationName = 'bolt';
+          const a = new CSSAnim(e1, 'spin'), b = new CSSAnim(e2, 'pulse'), c = new CSSAnim(e3, 'bolt');
+          restViews();
+          new CSSAnim(e3, 'bolt');   // the stylesheet made a new one meanwhile: no second copy
+          drivers.classList.add('is-on'); wakeView(drivers); frame();
+          out([a.playState, b.playState, c.playState, e3.anims.length]);""")
+        self.assertEqual(got, ["running", "idle", "idle", 1])
+
+    def test_one_started_again_or_removed_meanwhile_is_left_alone(self):
+        got = self.run_js("""
+          const e1 = new El('spin', [], drivers), e2 = new El('bar', [], drivers);
+          const a = new Anim(e1), b = new Anim(e2); restViews();
+          a.play(); a.currentTime = 5; e2.isConnected = false;
+          drivers.classList.add('is-on'); wakeView(drivers); frame();
+          out([a.playState, a.currentTime, b.playState]);""")
+        self.assertEqual(got, ["running", 5, "idle"])
 
     def test_outside_the_views_nothing_is_touched(self):
         got = self.run_js("const s = new Anim(new El('spin', [], dialog)); restViews(); out(s.playState);")
