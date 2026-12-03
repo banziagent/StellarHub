@@ -31,8 +31,8 @@ def _dotnet():
     with _lock:
         if _net is None:
             try:
-                import clr  # noqa: F401  (pythonnet)
-                clr.AddReference("System.Management")
+                from ..dotnet import load
+                load().AddReference("System.Management")  # pythonnet, waited for if another thread is loading it
                 from System import TimeSpan
                 from System.Management import EnumerationOptions, ManagementObjectSearcher, ManagementScope, ObjectQuery
                 _net = (TimeSpan, EnumerationOptions, ManagementObjectSearcher, ManagementScope, ObjectQuery)

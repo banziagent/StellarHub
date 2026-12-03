@@ -107,8 +107,8 @@ def wmi_monitor():
         if time.monotonic() - _wmi_off.get(ns, -1e9) < 60:
             continue
         try:
-            import clr  # noqa: F401
-            clr.AddReference("System.Management")
+            from ..dotnet import load
+            load().AddReference("System.Management")
             from System.Management import ManagementObjectSearcher
             en = ManagementObjectSearcher(ns, "SELECT Name, Value, Parent FROM Sensor WHERE SensorType='Temperature'").Get().GetEnumerator()
             best = None

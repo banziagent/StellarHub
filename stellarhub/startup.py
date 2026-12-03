@@ -410,17 +410,14 @@ def let_windows_shut_down(api):
     restarting or shutting down, that cancel would block it ("StellarHub is preventing restart"), so on SessionEnding
     StellarHub marks itself as quitting and lets every close through. A session end that was called off (another
     program held it up and the user chose Cancel) is undone a minute later: session_end_cancelled."""
-    try:
-        import clr  # noqa: F401
-        clr.AddReference("System")
+    def hook():
         from Microsoft.Win32 import SystemEvents, SessionEndingEventHandler
 
         def ending(sender, args):
             session_ending(api)
         SystemEvents.SessionEnding += SessionEndingEventHandler(ending)
         api._session_handler = ending  # keep a reference so it is not collected
-    except Exception as e:
-        print("session end hook:", e)
+    _system_events("session end hook", hook)
 
 
 def watch_system_theme(api):
@@ -429,9 +426,8 @@ def watch_system_theme(api):
     hidden in the tray, without a reload. The same .NET SystemEvents as SessionEnding above; the event comes for many
     preferences, so only a real change of the apps theme is told."""
     from . import winmgr
-    try:
-        import clr  # noqa: F401
-        clr.AddReference("System")
+
+    def hook():
         from Microsoft.Win32 import SystemEvents, UserPreferenceChangedEventHandler
         seen = {"light": winmgr.apps_light()}
 
@@ -439,8 +435,69 @@ def watch_system_theme(api):
             threading.Thread(target=system_theme_changed, args=(api, seen), daemon=True, name="systheme").start()
         SystemEvents.UserPreferenceChanged += UserPreferenceChangedEventHandler(changed)
         api._theme_handler = changed  # keep a reference so it is not collected
+    _system_events("theme watch", hook)
+
+
+SYSTEM_EVENTS_RETRY_S = (2.0, 10.0)  # a hook that still failed is tried again on a thread of its own, this long after
+
+
+def _system_events(what, hook, retry=SYSTEM_EVENTS_RETRY_S):
+    """Runs hook() (a subscription to .NET's SystemEvents) once pythonnet is loaded completely (dotnet.load: the prefetch
+    thread may be halfway through loading it). Never raises: a failure is logged and tried again later on a daemon
+    thread, so a slow .NET start costs the window nothing and the hook still comes. True when it is in place now."""
+    def attempt():
+        from . import dotnet
+        dotnet.load().AddReference("System")
+        hook()
+
+    try:
+        attempt()
+        return True
     except Exception as e:
-        print("theme watch:", e)
+        print(f"{what}:", e, flush=True)
+    if not retry:
+        return False
+
+    def later():
+        for wait in retry:
+            time.sleep(wait)
+            try:
+                attempt()
+                print(f"{what}: in place", flush=True)
+                return
+            except Exception as e:
+                print(f"{what}:", e, flush=True)
+    threading.Thread(target=later, daemon=True, name="sysevents-retry").start()
+    return False
+
+
+def allow_shutdown_close(api, window):
+    """The second line behind the SessionEnding hook (pywebview's before_show, on the window thread, with the form
+    made). Windows asks every window whether it may end the session (WM_QUERYENDSESSION) and WinForms turns that into a
+    FormClosing with CloseReason.WindowsShutDown; _on_closing cancels any close that is not a quit, so if that message
+    reaches the window before SystemEvents' SessionEnding does (or the hook is missing), StellarHub would hold up the
+    sign-out, restart or shutdown. This handler comes after pywebview's: such a close always goes through, and the app
+    is marked as quitting just as session_ending does (undone a minute later if the session goes on)."""
+    try:
+        from System.Windows.Forms import CloseReason, FormClosingEventHandler
+        form = window.native
+
+        def closing(sender, args):
+            try:
+                if args.CloseReason != CloseReason.WindowsShutDown:
+                    return
+                args.Cancel = False
+                if not getattr(api, "_quitting", False):
+                    api._quitting = True
+                    threading.Thread(target=session_ending, args=(api,), daemon=True, name="session-end").start()
+            except Exception as e:
+                print("shutdown close:", e, flush=True)
+        form.FormClosing += FormClosingEventHandler(closing)
+        api._shutdown_close_handler = closing  # keep a reference so it is not collected
+        return True
+    except Exception as e:
+        print("shutdown close:", e, flush=True)
+        return False
 
 
 def system_theme_changed(api, seen, settle=0.3):

@@ -21,8 +21,8 @@ def _dotnet():
     global _net
     if _net is None:
         try:
-            import clr  # pythonnet (ships with pywebview)
-            clr.AddReference("System.Drawing")
+            from ...dotnet import load  # pythonnet (ships with pywebview), waited for if another thread is loading it
+            load().AddReference("System.Drawing")
             from System import IntPtr
             from System.Drawing import Icon
             from System.Drawing.Imaging import ImageFormat

@@ -117,6 +117,7 @@ def main():
     # with the start screen up, the window is placed and maximized when it is revealed (Api._reveal)
     window.events.shown += lambda: (None if api._reveal_pending else api._chrome.setup(start_max=True), winmgr.grant_media(window))
     window.events.closing += api._on_closing
+    window.events.before_show += lambda: startup.allow_shutdown_close(api, window)  # a sign-out is never held up
     for ev in (window.events.minimized, window.events.restored, window.events.maximized):
         ev += api._win_state
 
