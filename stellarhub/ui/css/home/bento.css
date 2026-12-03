@@ -77,9 +77,8 @@
 .hv-bento .art-cpu .pad{fill:var(--warn);opacity:.5}
 .hv-bento .art-cpu .cap{fill:var(--raise3);stroke:var(--accent2);stroke-opacity:.3}
 .hv-bento .art-cpu .die{fill:var(--accent);fill-opacity:.07;stroke:var(--accent);stroke-opacity:.6}
-.hv-bento .art-cpu .th{fill:var(--accent2);opacity:.2;transition:opacity calc(700ms*var(--f)) var(--e-out),fill calc(700ms*var(--f)) var(--e-out)}
-/* each frame of that fade repaints the whole SVG card: nobody is touching the app (or it is in lighter mode), so it just changes */
-html[data-idle="1"] .hv-bento .art-cpu .th,html[data-lite="1"] .hv-bento .art-cpu .th{transition:none}
+/* the cells fade between samples in bento.js (thSet: 700 ms x --f, --e-out; nobody around or lighter effects: no fade) */
+.hv-bento .art-cpu .th{fill:var(--accent2);opacity:.2}
 
 .hv-bento .pcb{fill:var(--raise2);stroke:var(--accent2);stroke-opacity:.45;stroke-width:1.1}
 .hv-bento .mchip{fill:var(--void);fill-opacity:.7;stroke:var(--accent2);stroke-opacity:.35}

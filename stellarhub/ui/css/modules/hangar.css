@@ -20,6 +20,9 @@
 /* the picture's size is a fixed length (the box less its padding and border), never 100 %: an icon that finished loading
    as it scrolled into view then made the whole catalog grid lay out again, a dropped frame each time */
 #v-hangar .hg-ic img{width:var(--ii);height:var(--ii);object-fit:contain;display:block;border-radius:var(--r-xs)}
+/* the picture is in the box before it has one (js: icon()); when it comes, the letter over it is hidden: visibility, which
+   needs no layout (opacity < 1 makes it a stacking context, which laid the box out again) */
+#v-hangar .hg-ic.got>.hg-lt{visibility:hidden}
 #v-hangar .hg-ic.sm{width:32px;height:32px;padding:4px;border-radius:var(--r-s);--ii:22px}
 #v-hangar .hg-ic.xs{width:26px;height:26px;padding:3px;border-radius:var(--r-s);--ii:18px}
 #v-hangar .hg-lt{position:absolute;inset:-1px;border-radius:inherit;display:grid;place-items:center;font:600 var(--fs-body) var(--display);font-style:normal;

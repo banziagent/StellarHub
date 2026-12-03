@@ -393,6 +393,26 @@ function interrupt(mine, kf) {
   }
   mine.length = 0; mine.push(...left);
 }
+/* o.settle (Home's panels and Mosaic tiles): once the animation has ended, its last frame becomes the element's own style
+   and the animation goes, as restViews() does for a view out of sight. Two things a held end cost there, at every frame
+   Home draws: an ended animation holding a 3D transform made the compositor redraw the whole Mosaic each time something
+   in it moved (a GPU fan's step repainted the stage, not the fan), and an entrance out of a blur holds blur(0px), a filter
+   that shows nothing but makes the element a surface of its own whose every change (a vitals bar) redrew a band the
+   width of the window. So a zero blur is written as no filter, when the last frame keeps a transform: the element stays
+   a stacking context and the box its positioned children are placed in, as the filter made it ('none', like the blur,
+   still wins over any filter of the stylesheet). The same look; the values are the last frame's (fill 'both' holds it). */
+const ZERO_BLUR = /^blur\(0(px)?\)$/;
+function settle(a, end) {
+  const t = a.effect && a.effect.target;
+  if (a.playState !== 'finished' || !t || !t.isConnected || (end.offset != null && end.offset !== 1)) return;
+  const keepsBox = !!end.transform && end.transform !== 'none';
+  for (const p in end) {
+    if (NOT_PROP.has(p)) continue;
+    const v = p === 'filter' && keepsBox && ZERO_BLUR.test(String(end[p]).trim()) ? 'none' : String(end[p]);
+    if (p.startsWith('--')) t.style.setProperty(p, v); else t.style[p] = v;
+  }
+  a.cancel();
+}
 function anim(el, kf, o = {}) {
   if (!el) return null;
   /* only animations made with anim() are interrupted; CSS transitions carry on */
@@ -402,9 +422,10 @@ function anim(el, kf, o = {}) {
   /* blur() on a big animated layer costs a full-size shader pass every frame: on battery the same entrance runs without it */
   if (Array.isArray(kf) && kf.some(k => k.filter)) {
     /* and on a big surface (a view, the settings sheet: more than about 280,000 px) the blur is never worth it, lite or not.
-       The size is read once per element and window size: a rect read right after another animate() forces a layout. */
+       The size is read once per element and window size: a rect read right after another animate() forces a layout.
+       o.small: the caller knows it is small (an app icon), nothing to read. */
     let big = state.lite;
-    if (!big) {
+    if (!big && !o.small) {
       const m = bigBox.get(el);
       if (m && m.w === innerWidth && m.h === innerHeight) big = m.big;
       else { const r = el.getBoundingClientRect(); big = r.width * r.height > 280000; bigBox.set(el, { w: innerWidth, h: innerHeight, big }); }
@@ -414,6 +435,7 @@ function anim(el, kf, o = {}) {
   const fill = o.fill || 'both';
   const a = el.animate(kf, { duration: d, delay: (o.delay || 0) * motion(), easing: o.e || EASE.out, fill });
   a._shProps = kfProps(kf); a._shHold = fill === 'both' || fill === 'forwards';
+  if (o.settle && a._shHold && Array.isArray(kf) && kf.length) { const end = kf[kf.length - 1]; a.addEventListener('finish', () => settle(a, end)); }
   if (!mine) liveAnims.set(el, mine = []);
   else if (mine.length > 6) { mine = mine.filter(x => x.playState !== 'idle'); liveAnims.set(el, mine); }
   mine.push(a);

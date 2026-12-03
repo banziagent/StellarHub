@@ -247,7 +247,7 @@ function mountVariant(id, intro) {
     try { old.unmount && old.unmount(); } catch (e) { console.error(e); }
     anim(oldWrap, [{ opacity: 1, transform: 'scale(1)', filter: 'blur(0px)' }, { opacity: 0, transform: 'scale(.94)', filter: 'blur(14px)' }], { d: 300, e: EASE.io })
       .finished.then(() => oldWrap.remove()).catch(() => oldWrap.remove());
-    anim(wrap, [{ opacity: 0, transform: 'scale(1.05)', filter: 'blur(14px)' }, { opacity: 1, transform: 'scale(1)', filter: 'blur(0px)' }], { d: 520, delay: 100, e: EASE.out });
+    anim(wrap, [{ opacity: 0, transform: 'scale(1.05)', filter: 'blur(14px)' }, { opacity: 1, transform: 'scale(1)', filter: 'blur(0px)' }], { d: 520, delay: 100, e: EASE.out, settle: true });
   }
   const ctx = variantCtx(stage, !!intro || !!old);
   try { def.mount(wrap, ctx); } catch (e) { console.error(e); wrap.innerHTML = `<div class="empty"><b>${t('This view failed')}</b>${esc(e.message)}</div>`; }
@@ -298,7 +298,7 @@ SH.on('devices', () => { if (state.view === 'home' && !document.hidden) refreshP
 /* ---------- entrance ---------- */
 function intro(back) {
   const base = back ? 140 : 0;
-  $$('[data-intro]', home).forEach((el, i) => anim(el, [{ opacity: 0, transform: 'translate3d(0,14px,0)', filter: 'blur(8px)' }, { opacity: 1, transform: 'translate3d(0,0,0)', filter: 'blur(0px)' }], { d: 620, delay: base + (back ? 0 : 420) + i * 60, e: EASE.spring }));
+  $$('[data-intro]', home).forEach((el, i) => anim(el, [{ opacity: 0, transform: 'translate3d(0,14px,0)', filter: 'blur(8px)' }, { opacity: 1, transform: 'translate3d(0,0,0)', filter: 'blur(0px)' }], { d: 620, delay: base + (back ? 0 : 420) + i * 60, e: EASE.spring, settle: true }));
   $$('.vit', home).forEach((el, i) => anim(el, [{ opacity: 0, transform: 'translate3d(-12px,0,0)' }, { opacity: 1, transform: 'translate3d(0,0,0)' }], { d: 480, delay: base + (back ? 60 : 700) + i * 40, e: EASE.spring, keep: true }));
   $$('.pend, .nx', home).forEach((el, i) => anim(el, [{ opacity: 0, transform: 'translate3d(12px,0,0)' }, { opacity: 1, transform: 'translate3d(0,0,0)' }], { d: 480, delay: base + (back ? 60 : 760) + i * 45, e: EASE.spring, keep: true }));
   if (!back) $$('[data-count]', home).forEach(el => { if (el.dataset.count !== '') setTimeout(() => SH.countUp(el, +el.dataset.count), 700 * motion()); });

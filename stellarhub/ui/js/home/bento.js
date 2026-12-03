@@ -185,6 +185,51 @@ function fansTurn(dt) {
 }
 const fansOn = () => !!root && !document.hidden && (SH.state.view === 'home' || SH.homeAnimating);
 const bars = { vram: new Spring(0, 60, 14), ram: new Spring(0, 60, 14), disk: new Spring(0, 60, 14) };
+/* The thread cells' fade between two samples. It was a CSS transition of fill and opacity on each SVG cell, which the page
+   ran at the screen's refresh rate (144 frames a second here) whenever someone was using the app: ~1,300 style updates a
+   second, each one repainting the CPU drawing. The same fade (700 ms x --f, the same ease-out curve, from wherever the cell
+   is, a reversal shortened as CSS shortens it, the same last values) runs in the Mosaic's loop at its own pace, one write
+   per moving cell per tick. Nobody around or lighter effects: the cell simply changes, as the stylesheet had it. */
+const TH = { els: [], run: new Set() };
+const bezier = (x1, y1, x2, y2) => {
+  const cx = 3 * x1, bx = 3 * (x2 - x1) - cx, ax = 1 - cx - bx, cy = 3 * y1, by = 3 * (y2 - y1) - cy, ay = 1 - cy - by;
+  const X = t => ((ax * t + bx) * t + cx) * t, Y = t => ((ay * t + by) * t + cy) * t, dX = t => (3 * ax * t + 2 * bx) * t + cx;
+  return x => {
+    if (x <= 0) return 0; if (x >= 1) return 1;
+    let t = x; for (let i = 0; i < 8; i++) { const e = X(t) - x, d = dX(t); if (Math.abs(e) < 1e-7) return Y(t); if (Math.abs(d) < 1e-6) break; t -= e / d; }
+    let lo = 0, hi = 1; t = x; while (hi - lo > 1e-7) { if (X(t) < x) lo = t; else hi = t; t = (lo + hi) / 2; }
+    return Y(t);
+  };
+};
+const thEase = bezier(.16, 1, .3, 1);   /* --e-out */
+const thInstant = () => { const d = document.documentElement.dataset; return d.idle === '1' || d.lite === '1'; };
+const thEnd = q => [+(.28 + .66 * q / 10).toFixed(3), q * 10];
+function thWrite(e, o, m, last) {
+  e._o = o; e._m = m;
+  e.style.opacity = last ? o.toFixed(3) : o.toFixed(4); e.style.fill = `color-mix(in oklab, var(--accent) ${last ? m : m.toFixed(2)}%, var(--accent2))`;
+}
+/* the cell's load (0-10) changed: a new fade, as a CSS transition would start one */
+function thSet(e, q, now) {
+  const [o1, m1] = thEnd(q), f = e._f;
+  if (thInstant()) { if (f) TH.run.delete(e); e._f = null; thWrite(e, o1, m1, true); return; }
+  const o0 = e._o ?? .2, m0 = e._m ?? 0;   /* the stylesheet's own value before the first sample */
+  if (o0 === o1 && m0 === m1) { if (f) TH.run.delete(e); e._f = null; return; }
+  const full = 700 * (parseFloat(document.documentElement.style.getPropertyValue('--f')) || 1);
+  let k = 1, rs = [o0, m0];
+  if (f && f.rs[0] === o1 && f.rs[1] === m1) {   /* going back where it came from: shortened by how far it had gone */
+    k = Math.min(1, Math.abs(thEase(Math.min(1, (now - f.t0) / f.d)) * f.k + 1 - f.k)); rs = [f.o1, f.m1];
+  }
+  e._f = { o0, m0, o1, m1, t0: now, d: Math.max(1, full * k), k, rs }; TH.run.add(e);
+}
+function thStep(now) {
+  if (!TH.run.size) return;
+  const instant = thInstant();
+  for (const e of TH.run) {
+    const f = e._f, p = instant ? 1 : Math.min(1, Math.max(0, (now - f.t0) / f.d));
+    if (p >= 1) { thWrite(e, f.o1, f.m1, true); e._f = null; TH.run.delete(e); continue; }
+    const y = thEase(p); thWrite(e, f.o0 + (f.o1 - f.o0) * y, f.m0 + (f.m1 - f.m0) * y, false);
+  }
+}
 
 function mount(el, ctx) {
   root = document.createElement('div'); root.className = 'hv-bento'; el.appendChild(root);
@@ -218,18 +263,19 @@ function mount(el, ctx) {
     t.b.addEventListener('click', () => ctx.openComponent(t.b.dataset.comp, t.b));
     t.b.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); ctx.openComponent(t.b.dataset.comp); } });
     /* with Liquid glass on (js/glassfx.js) the press is its own */
-    t.b.addEventListener('pointerdown', e => !(SH.glassfx && SH.glassfx.took(e)) && anim(t.b, [{ transform: 'scale(1)' }, { transform: 'scale(.97)', offset: .4 }, { transform: 'scale(1)' }], { d: 320, e: EASE.out }));
+    t.b.addEventListener('pointerdown', e => !(SH.glassfx && SH.glassfx.took(e)) && anim(t.b, [{ transform: 'scale(1)' }, { transform: 'scale(.97)', offset: .4 }, { transform: 'scale(1)' }], { d: 320, e: EASE.out, settle: true }));
   });
   offs.push(SH.tele.on(read)); read();
   barEl = {};
-  gfan.els = $$('.gfan', root); gfan.on = false; gfan.rate = 0;
+  gfan.els = $$('.gfan', root); gfan.on = false; gfan.rate = 0; TH.els = $$('.th', root); TH.run.clear();
   /* the observer reports the first size after the first layout and every change after it, so the fit never forces a layout of its own
      (the window resize listener did: 45 ms inside the resize event at start); without ResizeObserver the old way */
   const art = $('.a-gpu .art', root);
   if (art && window.ResizeObserver) { gfan.ro = new ResizeObserver(fitGpuArt); gfan.ro.observe(art); }
   else { fitGpuArt(); addEventListener('resize', fitGpuArt); }
   document.addEventListener('visibilitychange', onVis);
-  tick = dt => {
+  tick = (dt, now) => {
+    thStep(now ?? performance.now());
     if (!fansOn()) { fansRun(false); if (!root || (SH.state.view !== 'home' && !SH.homeAnimating)) return; }
     else {
       /* turns per second, from the fan telemetry (or the GPU load) plus the hover boost. The compositor does the rotating; this
@@ -271,18 +317,17 @@ function read() {
   const aim = (b, x) => { if (Math.abs(b.t - x) > .01) b.t = x; };
   aim(bars.vram, (v.vram || 0) / (v.vramTotal || 8)); aim(bars.ram, (v.ram || 0) / (v.ramTotal || 1)); aim(bars.disk, (v.diskUsed || 0) / (v.diskTotal || 1));
   /* The thread cells are a quiet heat map of the real load per thread: ice when idle, warming to coral when busy, easing between
-     samples (CSS transition). They are SVG, so a cell is only written when its load, rounded to 10 steps, changes: a calm CPU leaves
+     samples (thSet: the same fade a CSS transition gave). They are SVG, so a cell is only written when its load, rounded to 10 steps, changes: a calm CPU leaves
      Home with nothing to repaint between samples. Nothing pulses. */
-  const th = v.threads || [];
-  $$('.th', root).forEach((e, i) => { const q = Math.round(Math.min(1, Math.max(0, th[i] || 0)) * 10); if (e._q === q) return; e._q = q;
-    e.style.opacity = (.28 + .66 * q / 10).toFixed(3); e.style.fill = `color-mix(in oklab, var(--accent) ${q * 10}%, var(--accent2))`; });
+  const th = v.threads || [], now = performance.now();
+  TH.els.forEach((e, i) => { const q = Math.round(Math.min(1, Math.max(0, th[i] || 0)) * 10); if (e._q === q) return; e._q = q; thSet(e, q, now); });
 }
 function intro(quick) {
   if (!root) return;
   tiles.forEach((t, i) => anim(t.b, [
     { opacity: 0, transform: `perspective(1000px) translate3d(0,${quick ? 10 : 26}px,${quick ? -60 : -220}px) rotateX(${quick ? 4 : 16}deg)`, filter: 'blur(10px)' },
     { opacity: 1, transform: 'perspective(1000px) translate3d(0,0,0) rotateX(0deg)', filter: 'blur(0px)' }
-  ], { d: quick ? 520 : 820, delay: (quick ? 40 : 260) + i * (quick ? 30 : 70), e: EASE.spring }));
+  ], { d: quick ? 520 : 820, delay: (quick ? 40 : 260) + i * (quick ? 30 : 70), e: EASE.spring, settle: true }));
   if (!quick) {
     for (const k in bars) { bars[k].set(0); bars[k].drawn = false; }
     const fill = $('.art-bat .fill', root); if (fill) anim(fill, [{ transform: 'scaleX(0)' }, { transform: 'scaleX(.97)' }], { d: 1400, delay: 900, e: EASE.out });
@@ -292,7 +337,7 @@ function intro(quick) {
 function onVis() { if (document.hidden) fansRun(false); }
 function unmount() {
   if (tick) tickers.delete(tick); tick = null; offs.forEach(f => f()); offs = []; tiles = [];
-  gfan.els = []; gfan.on = false; if (gfan.ro) gfan.ro.disconnect(); gfan.ro = null;
+  gfan.els = []; gfan.on = false; if (gfan.ro) gfan.ro.disconnect(); gfan.ro = null; TH.els = []; TH.run.clear();
   removeEventListener('resize', fitGpuArt); document.removeEventListener('visibilitychange', onVis); root = null; barEl = {};
 }
 

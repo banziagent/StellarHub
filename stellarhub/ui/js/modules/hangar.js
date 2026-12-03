@@ -286,13 +286,18 @@ const initial = s => (String(s).replace(/^[^A-Za-z0-9]+/, '')[0] || '?').toUpper
 const remoteIcon = a => a.icon || (STORE_RE.test(a.id) ? '' : `https://api.winstall.app/icons/next/${encodeURIComponent(a.id)}.webp`);
 function iconSrc(a) { return S.icons[a.id] || (!REAL && BY[a.id] ? remoteIcon(a) : ''); }
 function letter(a) { return a.cat === 'runtimes' ? `<i class="hg-lt" style="--c:var(--accent2)">${ic('layers')}</i>` : `<i class="hg-lt" style="--c:${colorFor(a.name)}">${esc(initial(a.name))}</i>`; }
+/* The picture is always in the box, at its fixed size, even before there is one to show: a transparent pixel under the
+   letter (an <img> with no src is drawn as an empty fallback box, a different kind of box, so giving it its first src laid it
+   out again). An icon that arrives only changes the src and hides the letter, which needs no layout. Putting an <img> in
+   place of the letter laid the whole page out again for each icon (~3-12 ms each on a fresh start, the catalog's grid with it). */
+const BLANK = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
 function icon(a, cls = '') {
   const src = iconSrc(a);
-  return `<span class="hg-ic ${cls}" data-ic="${esc(a.id)}">${src ? `<img src="${esc(src)}" alt="" loading="lazy" decoding="async">` : letter(a)}</span>`;
+  return `<span class="hg-ic ${cls}" data-ic="${esc(a.id)}"><img src="${src ? esc(src) : BLANK}" alt="" loading="lazy" decoding="async">${src ? '' : letter(a)}</span>`;
 }
 /* broken remote images (sample mode) fall back to the letter */
 document.addEventListener('error', e => { const im = e.target; if (im.tagName !== 'IMG') return; const box = im.closest && im.closest(`#v-${ID} .hg-ic`); if (!box) return;
-  const a = BY[box.dataset.ic] || { name: box.dataset.ic }; box.innerHTML = letter(a); }, true);
+  const a = BY[box.dataset.ic] || { name: box.dataset.ic }; box.classList.remove('got'); box.innerHTML = letter(a); }, true);
 function applyIcons(map, quiet) {
   const fresh = Object.entries(map || {}).filter(([id, u]) => u && S.icons[id] !== u);
   if (!fresh.length) return;
@@ -301,13 +306,18 @@ function applyIcons(map, quiet) {
   const boxes = new Map();
   $$(`#v-${ID} .hg-ic[data-ic]`).forEach(b => { const k = b.dataset.ic; (boxes.get(k) || boxes.set(k, []).get(k)).push(b); });
   const done = [];
-  fresh.forEach(([id, u]) => (boxes.get(id) || []).forEach(box => { box.innerHTML = `<img src="${esc(u)}" alt="" loading="lazy" decoding="async">`; done.push(box); }));
+  fresh.forEach(([id, u]) => (boxes.get(id) || []).forEach(box => {
+    const im = box.firstElementChild;
+    if (im && im.tagName === 'IMG') { im.src = u; box.classList.add('got'); }   /* the letter is hidden (visibility: no layout) */
+    else box.innerHTML = `<img src="${esc(u)}" alt="" loading="lazy" decoding="async">`;   /* a letter put back after a broken picture */
+    done.push(box);
+  }));
   if (quiet) return;     /* icons coming in after the first screenful simply appear: no visibility reads (no layout) */
-  let n = 0;
-  for (const box of done) {
-    if (n >= 24) break;  /* only the first screenful pops in, the rest simply appear */
-    if (box.offsetParent) { n++; anim(box.firstChild, [{ opacity: 0, transform: 'scale(.6)', filter: 'blur(4px)' }, { opacity: 1, transform: 'none', filter: 'blur(0px)' }], { d: 380, e: EASE.spring }); }
-  }
+  /* only the first screenful pops in, the rest simply appear. Every read before the first animation: each one started
+     changes the picture's style, and a visibility (or size) read after it laid the page out again, once per icon */
+  const pop = [];
+  for (const box of done) { if (pop.length >= 24) break; if (box.offsetParent) pop.push(box.firstChild); }
+  pop.forEach(im => anim(im, [{ opacity: 0, transform: 'scale(.6)', filter: 'blur(4px)' }, { opacity: 1, transform: 'none', filter: 'blur(0px)' }], { d: 380, e: EASE.spring, small: true }));
 }
 const iconReq = new Set();
 /* the icons saved on disk come in small batches, the ones in view first: in one reply (3.0) every catalog icon
