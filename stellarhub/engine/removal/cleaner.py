@@ -586,6 +586,21 @@ def _user_for(path, in_use):
     return None
 
 
+def _users_index(in_use):
+    """_user_for for many paths: {path: name} for every open path and every folder above it, the first open path (in
+    the dict's order) winning, as _user_for picks it. A temp folder has thousands of first-level entries and the
+    snapshot thousands of open files: asking each entry against every open file cost seconds."""
+    idx = {}
+    sep = os.sep
+    for u, name in in_use.items():
+        idx.setdefault(u, name)
+        i = u.find(sep)
+        while i >= 0:
+            idx.setdefault(u[:i], name)
+            i = u.find(sep, i + 1)
+    return idx
+
+
 def _excluded(path, exclude):
     if not exclude:
         return False
@@ -658,8 +673,9 @@ def temp_entries(root, days=TEMP_GRACE_DAYS, exclude=(), in_use=None, cancel=Non
         dirs.append({"name": e.name, "path": e.path, "kind": "dir", "size": size, "files": files,
                      "newest": max(newest, st.st_mtime)})
     in_use = get_in_use()
+    users = _users_index(in_use or {})
     for row in dirs:
-        user = _user_for(row["path"], in_use)
+        user = users.get(_norm(row["path"]))
         if _excluded(row["path"], exclude):
             row.update(status="excluded", reason=tr("You chose to always keep it"))
         elif user:
@@ -671,7 +687,7 @@ def temp_entries(root, days=TEMP_GRACE_DAYS, exclude=(), in_use=None, cancel=Non
         rows.append(row)
     for path, st in files_:
         loose["newest"] = max(loose["newest"], st.st_mtime)
-        if skip_loose or _excluded(path, exclude) or _user_for(path, in_use) or now - st.st_mtime < limit:
+        if skip_loose or _excluded(path, exclude) or users.get(_norm(path)) or now - st.st_mtime < limit:
             loose["kept"] += 1
             loose["keptSize"] += st.st_size
             continue
