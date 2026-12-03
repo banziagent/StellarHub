@@ -421,6 +421,10 @@ Filename: "{app}\{#AppExe}"; Parameters: "--uninstall-cleanup"; RunOnceId: "Clea
 ; what the updater downloaded, and the interface cache (rebuilt on demand); settings are only removed if the user
 ; says so (see below)
 Type: filesandordirs; Name: "{app}\update"
+; what an installation stopped by force (a power cut) may leave beside the program: the previous version's copies
+Type: filesandordirs; Name: "{app}\_internal.bak"
+Type: files; Name: "{app}\{#AppExe}.bak"
+Type: files; Name: "{app}\StellarHub.pkg.bak"
 Type: filesandordirs; Name: "{localappdata}\StellarHub\webview"
 ; the start screen's drawing (kept once per version and scale) and the app's small notes (the single-instance port
 ; when the usual one was taken, the once-per-version administrator checks, a hidden start, update flags): without
@@ -461,6 +465,8 @@ var
   { the previous runtime, kept aside while the new one is copied: put back if the installation does not finish }
   AppDirAtInstall: String;
   RuntimeBackedUp, RuntimeInstalled: Boolean;
+  { the same for StellarHub.exe and its code archive StellarHub.pkg: copies made before the files are replaced }
+  ExeBackedUp, PkgBackedUp: Boolean;
   WasLang: String;
 
 function BoolArg(B: Boolean): String;
@@ -925,6 +931,45 @@ begin
     SaveStringToFile(F, '{"st": "' + St + '", "ver": "{#AppVersion}"}', False);
 end;
 
+{ StellarHub.exe runs the code in StellarHub.pkg beside it (packaging/StellarHub.spec), with the runtime in _internal:
+  the three belong together. Inno's rollback deletes the files it added but leaves the ones it overwrote in their new
+  version, so a copy stopped halfway left a new StellarHub.exe next to the old StellarHub.pkg (or, over 3.1.0, none
+  at all: the program could no longer start). Both are copied aside first and put back with the runtime. Copied, not
+  renamed: a StellarHub.exe still in use stops Setup before anything is replaced, as it always did. }
+function BackUpProgramFile(const Name: String): Boolean;
+var
+  F: String;
+begin
+  F := AppDirAtInstall + '\' + Name;
+  DeleteFile(F + '.bak');
+  Result := FileExists(F) and FileCopy(F, F + '.bak', False);
+  if FileExists(F) and not Result then
+    Log('Could not keep a copy of ' + Name + ' while installing.');
+end;
+
+procedure PutBackProgramFile(const Name: String);
+var
+  F: String;
+  I: Integer;
+begin
+  F := AppDirAtInstall + '\' + Name;
+  if not FileExists(F + '.bak') then
+    Exit;
+  if FileExists(F) and (GetSHA256OfFile(F) = GetSHA256OfFile(F + '.bak')) then
+  begin
+    DeleteFile(F + '.bak');  { never replaced }
+    Exit;
+  end;
+  { an antivirus may still be reading the new file for a moment }
+  for I := 1 to 10 do
+  begin
+    if (not FileExists(F) or DeleteFile(F)) and RenameFile(F + '.bak', F) then
+      Exit;
+    Sleep(500);
+  end;
+  Log('Could not put back the previous ' + Name + ': it is kept as ' + Name + '.bak');
+end;
+
 procedure CurStepChanged(CurStep: TSetupStep);
 begin
   KeepProgressInView;
@@ -937,12 +982,16 @@ begin
       DelTree(AppDirAtInstall + '\_internal.bak', True, True, True);
     if DirExists(AppDirAtInstall + '\_internal') then
       RuntimeBackedUp := RenameFile(AppDirAtInstall + '\_internal', AppDirAtInstall + '\_internal.bak');
+    ExeBackedUp := BackUpProgramFile('{#AppExe}');
+    PkgBackedUp := BackUpProgramFile('StellarHub.pkg');
   end
   else if CurStep = ssPostInstall then
   begin
     RuntimeInstalled := True;
     if RuntimeBackedUp then
       DelTree(AppDirAtInstall + '\_internal.bak', True, True, True);
+    DeleteFile(AppDirAtInstall + '\{#AppExe}.bak');
+    DeleteFile(AppDirAtInstall + '\StellarHub.pkg.bak');
     ApplyOptions;
   end
   else if CurStep = ssDone then
@@ -961,6 +1010,13 @@ begin
     Log('The installation did not finish: putting the previous version back.');
     DelTree(AppDirAtInstall + '\_internal', True, True, True);
     RenameFile(AppDirAtInstall + '\_internal.bak', AppDirAtInstall + '\_internal');
+  end;
+  if not RuntimeInstalled then
+  begin
+    if ExeBackedUp then
+      PutBackProgramFile('{#AppExe}');
+    if PkgBackedUp then
+      PutBackProgramFile('StellarHub.pkg');
   end;
   if not SelfUpdateDone then
   begin

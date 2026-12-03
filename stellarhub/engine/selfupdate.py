@@ -1019,46 +1019,49 @@ def finish_update(dst, pid):
                 break  # nobody holds the old program any more
         except OSError:
             time.sleep(.3)
-    moved = []
+    # StellarHub.exe, the code it runs (StellarHub.pkg beside it) and the runtime (_internal) belong together: the new
+    # files are first copied beside the old ones under another name (the slow part, while the old copy is untouched),
+    # then put in place by renames, all within a moment. If anything fails, the old files come back and what this
+    # update added goes away: never a new exe with an old StellarHub.pkg, or the reverse.
+    staged, moved, created = [], [], []
     try:
         for name in os.listdir(src):
             if name.lower() in ("data", "update"):
                 continue
-            target = os.path.join(dst, name)
-            if os.path.exists(target):
-                old = target + ".old"
-                if os.path.isdir(old):
-                    shutil.rmtree(old, ignore_errors=True)
-                elif os.path.exists(old):
-                    os.remove(old)
-                os.replace(target, old)
-                moved.append((target, old))
+            tmp = os.path.join(dst, name + ".new")
+            _rm_any(tmp)  # left by an update stopped by force
             if os.path.isdir(os.path.join(src, name)):
-                shutil.copytree(os.path.join(src, name), target)
+                shutil.copytree(os.path.join(src, name), tmp)
             else:
-                shutil.copy2(os.path.join(src, name), target)
+                shutil.copy2(os.path.join(src, name), tmp)
+            staged.append((name, tmp))
+        for name, tmp in staged:
+            target = os.path.join(dst, name)
+            if os.path.lexists(target):
+                old = target + ".old"
+                _rm_any(old)
+                _replace(target, old)
+                moved.append((target, old))
+            else:
+                created.append(target)
+            _replace(tmp, target)
     except Exception as e:
+        for target in created:  # what the old version didn't have
+            _rm_any(target)
         for target, old in reversed(moved):  # put the old version back
             try:
-                if os.path.isdir(target):
-                    shutil.rmtree(target, ignore_errors=True)
-                elif os.path.exists(target):
-                    os.remove(target)
+                _rm_any(target)
                 os.replace(old, target)
             except OSError:
                 pass
+        for _name, tmp in staged:
+            _rm_any(tmp)
         report(st="failed", why="apply", error=str(e)[:200])
         _alert(tr("The update could not be installed. StellarHub will open again as it was."))
         subprocess.Popen([exe], cwd=dst, close_fds=True)
         return 5
     for _target, old in moved:
-        if os.path.isdir(old):
-            shutil.rmtree(old, ignore_errors=True)
-        else:
-            try:
-                os.remove(old)
-            except OSError:
-                pass
+        _rm_any(old)
     report(st="done", ver=VERSION)
     if sp is not None:
         sp.hand_over()  # the updated app takes this start screen over (splash.py): never two on screen
@@ -1085,3 +1088,25 @@ def _rm(p):
         os.remove(p)
     except OSError:
         pass
+
+
+def _replace(a, b, seconds=10):
+    """os.replace, a few more times while an antivirus still reads a file just copied (a folder can't be renamed
+    while one of its files is open)."""
+    end = time.monotonic() + seconds
+    while True:
+        try:
+            return os.replace(a, b)
+        except PermissionError:
+            if time.monotonic() > end:
+                raise
+            time.sleep(.25)
+
+
+def _rm_any(p):
+    """A file or a whole folder, if there."""
+    if os.path.isdir(p) and not os.path.islink(p):
+        import shutil
+        shutil.rmtree(p, ignore_errors=True)
+    elif os.path.lexists(p):
+        _rm(p)
