@@ -15,6 +15,28 @@ from .settings_api import SettingsApi
 from .tray_panel import TrayPanelApi
 from .widget import WidgetApi
 
+UPDATES_WARM_AFTER = 60  # seconds after the window shows
+_updates_warm = []
+
+
+def _warm_updates():
+    try:
+        from ..engine import secstatus
+        secstatus.warm_updates()
+    except Exception:
+        pass
+
+
+def _warm_later():
+    """Once per run: Privacy > Protection's Windows update list, refreshed a minute after the start if Windows changed
+    it (engine/secstatus.warm_updates), never at start-up cost (not even its import)."""
+    if _updates_warm:
+        return
+    t = threading.Timer(UPDATES_WARM_AFTER, _warm_updates)
+    t.daemon = True
+    _updates_warm.append(t)
+    t.start()
+
 
 class Api(SettingsApi, MainWindowApi, WidgetApi, TrayPanelApi, EngineApi):
     """Everything public in this class can be called from JS as window.pywebview.api.<name>."""
@@ -83,6 +105,7 @@ class Api(SettingsApi, MainWindowApi, WidgetApi, TrayPanelApi, EngineApi):
         self._reveal()
         phase("revealed")
         shown = bool(self._visible)
+        _warm_later()
         try:
             import psutil
             secs = time.time() - psutil.Process().create_time()

@@ -361,6 +361,34 @@ def updates(cache=None, now=None):
     return data
 
 
+def updates_cache_path():
+    """The file Privacy > Protection keeps the list in (privacy.py: DATA/updates-<user>.json), without importing
+    privacy.py (~5 MB) for it."""
+    local = os.environ.get("LOCALAPPDATA") or os.path.join(os.path.expanduser("~"), "AppData", "Local")
+    tag = re.sub(r"[^\w.-]", "_", os.environ.get("USERNAME") or "user")[:40] or "user"
+    return os.path.join(local, "StellarHub", "privacy", f"updates-{tag}.json")
+
+
+def warm_updates():
+    """A minute after the start (api: ui_ready schedules it once per run, on its own thread, set to background
+    priority here), for a user who has checked Protection before (its file is there): the update list checked against
+    the servicing stamp (~25 ms when nothing changed) and, only when Windows installed or removed an update since it
+    was kept (or it is three days old), read again now (WMI, 1-5 s) instead of when Protection is opened. Nothing else
+    of Protection runs; it never raises."""
+    try:
+        ctypes.windll.kernel32.SetThreadPriority(ctypes.windll.kernel32.GetCurrentThread(), 0x00010000)  # BACKGROUND_BEGIN
+    except Exception:  # noqa: BLE001
+        pass
+    try:
+        path = updates_cache_path()
+        if os.path.isfile(path):
+            updates(cache=path)
+            return True
+    except Exception:  # noqa: BLE001
+        pass
+    return False
+
+
 def qfe(cache=None):
     """The QFE script's answer: {"sec", "any", "tpm"}. With `cache` (a file path) the update list is kept between
     runs until Windows' servicing changes (updates())."""

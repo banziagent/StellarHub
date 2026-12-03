@@ -153,6 +153,21 @@ def _winget(args, timeout=180, job=None):
     return None if r is None else r[1]
 
 
+_NO_MATCH = 0x8A150014  # APPINSTALLER_CLI_ERROR_NO_APPLICATIONS_FOUND
+
+
+def _winget_one(args, wid, timeout=60):
+    """winget text for a command about one package (show, pin add/remove). A winget id (Publisher.Name; the Store's
+    ids have no dot) is looked up in the winget source only: without --source winget also asks the Microsoft Store's
+    source, a network call that took 0.1-2.5 s here the first time an id or a query was asked (show: 0.33-0.50 s ->
+    0.25-0.27 s). Not found there, it is asked again in every source, as before."""
+    if "." in str(wid or ""):
+        r = _winget_ex([*args, "--source", "winget"], timeout)
+        if r is None or ((r[0] or 0) & 0xFFFFFFFF) != _NO_MATCH:
+            return None if r is None else r[1]
+    return _winget(args, timeout)
+
+
 # winget exit codes that mean "nothing to show", not "it failed": no match, nothing to upgrade, not applicable
 _WINGET_EMPTY_OK = {0, 0x8A150014, 0x8A15002B, 0x8A15004F}
 _WINGET_FAIL_TEXT = re.compile(r"0x8a15\w{4}|0x8007\w{4}|0x8000\w{4}|0x800c\w{4}|failed when|failed to|unable to|"
@@ -471,7 +486,7 @@ def _webview2():
 
 def notes(wid):
     """Release notes the publisher puts on winget (if any)."""
-    out = _winget(["show", "--id", wid, "--exact"], timeout=60) or ""
+    out = _winget_one(["show", "--id", wid, "--exact"], wid) or ""
     lines, take, url = [], False, ""
     for ln in out.splitlines():
         # field names in English, Spanish and Russian (winget follows the Windows language)
@@ -498,7 +513,7 @@ def notes(wid):
 
 def pin(wid):
     """Stay on the current version (winget pin)."""
-    out = _winget(["pin", "add", "--id", wid, "--exact"], timeout=60) or ""
+    out = _winget_one(["pin", "add", "--id", wid, "--exact"], wid) or ""
     return {"ok": True, "out": out[-300:]}
 
 
@@ -509,7 +524,7 @@ def unknown_version(ver):
 
 
 def unpin(wid):
-    out = _winget(["pin", "remove", "--id", wid, "--exact"], timeout=60) or ""
+    out = _winget_one(["pin", "remove", "--id", wid, "--exact"], wid) or ""
     return {"ok": True, "out": out[-300:]}
 
 
@@ -780,8 +795,8 @@ def _winget_upgrade(job, it, report):
     cmd = [exe, "upgrade", "--id", it["wid"], "--exact", "--interactive" if it.get("interactive") else "--silent",
            "--accept-package-agreements",
            "--accept-source-agreements", "--disable-interactivity"]
-    if (it.get("source") or "").lower() == "msstore":
-        cmd += ["--source", "msstore"]
+    if (it.get("source") or "").lower() in ("msstore", "winget"):  # only the source it came from: winget doesn't
+        cmd += ["--source", (it.get("source") or "").lower()]          # also ask the Store's (a network call) for a winget app
     if it.get("force"):
         cmd += ["--force"]
     state = {"phase": "down", "p": 0.0, "mb": None}
