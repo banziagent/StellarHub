@@ -53,6 +53,9 @@ function drawStars(dt, t) {
   const par = st.parallax && moving && !lite ? 1 : 0;
   const fast = Math.abs(warp.v) > .02 || (par && (!mouse.x.idle || !mouse.y.idle)) || shooters.length > 0 || starAlpha.v < .99;
   starAcc += dt; t > nextShot && st.shooting && moving && (starDirty = true);
+  /* still stars (intensity Minimum: no drift, no twinkle, no depth) and nothing quick going on: the canvas already shows
+     them, redrawing it 8 times a second only made 8 full-window frames a second */
+  if (!starDirty && !moving && !fast && starAlpha.idle) return;
   if (!starDirty && starAcc < (fast ? (lite ? .033 : 0) : SH.isIdle() ? (lite ? .25 : .125) : (lite ? .1 : .04))) return;
   const d = Math.min(starAcc, .25); starAcc = 0; starDirty = false; starCleared = false;
   cx.setTransform(DPR, 0, 0, DPR, 0, 0); cx.clearRect(0, 0, SW, SH_);

@@ -367,11 +367,37 @@ const EASE = { out: 'cubic-bezier(.16,1,.3,1)', io: 'cubic-bezier(.62,0,.18,1)',
    assemble() runs it for dozens of elements in a row, each right after the previous one's animate() dirtied them, which
    cost 10-40 ms on the first visit of a tab). Another module's own el.animate() is its own business. */
 const liveAnims = new WeakMap(), bigBox = new WeakMap();
+/* the properties a list of keyframes animates (opacity, transform, filter...) */
+const NOT_PROP = new Set(['offset', 'easing', 'composite']);
+function kfProps(kf) {
+  const s = new Set(), add = k => { if (k) for (const p in k) if (!NOT_PROP.has(p)) s.add(p); };
+  if (Array.isArray(kf)) kf.forEach(add); else add(kf);
+  return s;
+}
+/* What an interrupted animation leaves behind:
+   - one that has ended and holds its end (fill both or forwards) is written into the style (commitStyles) and dropped, so
+     the element stays where it ended; one that has ended without holding has no effect left: it is only dropped;
+   - one still running (or waiting for its turn in a stagger) whose properties the new one all animates is dropped: the new
+     one takes over from its own first keyframe. It is not written into the style: that froze the value it had at that
+     moment for good (a row waiting for its entrance at opacity 0, a slide halfway) once the new one ended or let go;
+   - one still running that animates something the new one does not (an entrance's opacity under a press's scale) runs on
+     to its end (the new one wins on what they share), instead of stopping that property wherever it was. */
+function interrupt(mine, kf) {
+  const nw = kfProps(kf), left = [];
+  for (const a of mine) {
+    const ps = a.playState;
+    if (ps === 'idle') continue;
+    if (ps === 'finished') { if (a._shHold) { try { a.commitStyles(); } catch {} } a.cancel(); continue; }
+    if (a._shProps && [...a._shProps].some(p => !nw.has(p))) { left.push(a); continue; }
+    a.cancel();
+  }
+  mine.length = 0; mine.push(...left);
+}
 function anim(el, kf, o = {}) {
   if (!el) return null;
   /* only animations made with anim() are interrupted; CSS transitions carry on */
   let mine = liveAnims.get(el);
-  if (!o.keep && mine) { for (const a of mine) { if (a.playState === 'idle') continue; try { a.commitStyles(); } catch {} a.cancel(); } mine.length = 0; }
+  if (!o.keep && mine && mine.length) interrupt(mine, kf);
   const d = Math.max(1, (o.d ?? 400) * motion());
   /* blur() on a big animated layer costs a full-size shader pass every frame: on battery the same entrance runs without it */
   if (Array.isArray(kf) && kf.some(k => k.filter)) {
@@ -385,7 +411,9 @@ function anim(el, kf, o = {}) {
     }
     if (big) kf = kf.map(({ filter, ...k }) => k);
   }
-  const a = el.animate(kf, { duration: d, delay: (o.delay || 0) * motion(), easing: o.e || EASE.out, fill: o.fill || 'both' });
+  const fill = o.fill || 'both';
+  const a = el.animate(kf, { duration: d, delay: (o.delay || 0) * motion(), easing: o.e || EASE.out, fill });
+  a._shProps = kfProps(kf); a._shHold = fill === 'both' || fill === 'forwards';
   if (!mine) liveAnims.set(el, mine = []);
   else if (mine.length > 6) { mine = mine.filter(x => x.playState !== 'idle'); liveAnims.set(el, mine); }
   mine.push(a);

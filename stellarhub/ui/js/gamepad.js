@@ -763,10 +763,22 @@ const MODALS = ['.su-ov', '.cs-o.on', '.hg-dlg', '.mdlg', '.bk-dq-o', '.dq-o', '
 const KEEP = '#toasts,#padRing,#padHints,#padPanel,#padTip,script,style,link';
 let modal = null, opener = null, inerted = [], lastFocus = null, modalTimer = 0;
 const under = []; let inModal = null;  /* [dialog, its opener] for each dialog still open under the one on top (Settings under the update dialog) */
+/* Where a dialog can be on screen: outside the views, and in the views shown (one out of sight is content-visibility:
+   hidden, so a dialog in it never counted as visible). This runs after each change to the page (a live number, a row),
+   and looking through every visited module made it ~0.7 ms each time after a tour of the modules. Page order is kept. */
+function modalRoots() {
+  const out = [];
+  for (const c of document.body.children) {
+    if (c.id !== 'views') { out.push(c); continue; }
+    for (const v of c.children) if (v.classList.contains('is-on')) out.push(v);
+  }
+  return out;
+}
 function modalTop() {
   if (state.palOpen) return $('#palO');
   let b = null, bz = -1;
-  for (const sel of MODALS) for (const o of $$(sel)) {
+  const roots = modalRoots();
+  for (const sel of MODALS) for (const r of roots) for (const o of r.matches(sel) ? [r, ...r.querySelectorAll(sel)] : r.querySelectorAll(sel)) {
     if (!visible(o)) continue;
     const z = (parseInt(getComputedStyle(o).zIndex, 10) || 0) + (o.closest('.view') || o.closest('#sheet') ? 0 : 100);
     if (z >= bz) { b = o; bz = z; }

@@ -1564,6 +1564,23 @@ function fallbackHandheldSVG() {
 }
 function fallbackFor() { const k = sceneKind(); return k === 'tower' || k === 'aio' || k === 'mini' ? fallbackTowerSVG() : k === 'handheld' ? fallbackHandheldSVG() : fallbackSVG(); }
 const BUILDERS = { laptop: build, tower: buildTower, handheld: buildHandheld, tablet: buildTablet, aio: buildAio, mini: buildMini };
+/* The first frame of a new scene compiled all its shader programs and sent all its textures to the GPU at once (147 ms
+   in one frame on the first switch). They are made ready before the entrance starts, a little at a time: the programs are
+   handed to the GPU process, which compiles them while the page goes on (KHR_parallel_shader_compile; without it this
+   only moves the wait), then the textures go up one per frame. The entrance is the same, from its first frame on. */
+function warm(R0, my) {
+  const live = () => mounted && my === token && R === R0, r = R0.renderer;
+  const later = ms => new Promise(res => setTimeout(res, ms)), nextFrame = () => new Promise(res => requestAnimationFrame(() => res()));
+  return (async () => {
+    await later(0); if (!live()) return;   /* the programs are sent in a task of their own, after the build */
+    let mats; try { mats = [...r.compile(R0.scene, R0.camera)]; } catch { return; }
+    const ready = () => mats.every(m => { const p = r.properties.get(m).currentProgram; return !p || p.isReady(); });
+    for (let i = 0; i < 150 && live() && !ready(); i++) await later(10);  /* (1.5 s at most: then the first frame waits for the rest) */
+    const tex = new Set(R0.tex);
+    R0.scene.traverse(o => { if (o.material) [].concat(o.material).forEach(m => { for (const k in m) { const v = m[k]; if (v && v.isTexture) tex.add(v); } }); });
+    for (const t of tex) { if (!live()) return; await nextFrame(); if (!live()) return; try { r.initTexture(t); } catch {} }
+  })().catch(() => {});
+}
 function release() {
   if (!R) return;
   R.scene.traverse(o => {
@@ -1600,7 +1617,8 @@ SH.homeVariant({
     }
     const stage = $('.m3-stage', root);
     if (!webglOK()) { stage.innerHTML = fallbackFor(); stage.classList.add('flat'); return; }
-    loadThree().then(() => {
+    /* the scene is built in a task of its own, not in the one that ran three.js's module (one 365 ms task on the first switch) */
+    loadThree().then(() => new Promise(r => setTimeout(r))).then(() => {
       if (!mounted || my !== token) return;
       if (isTower()) { POSE = POSE_T; SP = SPOTS_T; } else { POSE = POSE_L; SP = SPOTS; }
       const cv = document.createElement('canvas'); cv.className = 'm3-canvas'; stage.appendChild(cv);
@@ -1615,14 +1633,18 @@ SH.homeVariant({
       S.az.set(POSE.az + (ctx.intro ? .7 : 0)); S.el.set(POSE.el + (ctx.intro ? .25 : 0)); S.dist.set(POSE.dist * (ctx.intro ? 1.6 : 1));
       S.az.t = POSE.az; S.el.t = POSE.el; S.dist.t = POSE.dist; [S.tx.t, S.ty.t, S.tz.t] = POSE.target; S.tx.set(S.tx.t); S.ty.set(S.ty.t); S.tz.set(S.tz.t);
       S.offAz.set(0); S.offEl.set(0); S.zoom.set(1); S.shell.set(1);
-      if (ctx.intro) {
-        S.lid.set(0); S.screen.set(0); S.kb.set(0);
-        anim(cv, [{ opacity: 0, filter: 'blur(12px)' }, { opacity: 1, filter: 'blur(0px)' }], { d: 800, e: EASE.out });
-        timers.push(setTimeout(() => { S.lid.t = OPEN; }, 380 * SH.motion()));
-        timers.push(setTimeout(() => { S.screen.t = 1; }, 900 * SH.motion()));
-        timers.push(setTimeout(() => { S.kb.t = 1; }, 1250 * SH.motion()));
-      } else { S.lid.set(OPEN); S.screen.set(1); S.kb.set(1); }
-      R.scrT = 1; R.scrNew = true; dirty = true; tickers.add(frame);
+      if (ctx.intro) { S.lid.set(0); S.screen.set(0); S.kb.set(0); } else { S.lid.set(OPEN); S.screen.set(1); S.kb.set(1); }
+      const R1 = R;
+      return warm(R1, my).then(() => {
+        if (!mounted || my !== token || R !== R1) return;
+        if (ctx.intro) {
+          anim(cv, [{ opacity: 0, filter: 'blur(12px)' }, { opacity: 1, filter: 'blur(0px)' }], { d: 800, e: EASE.out });
+          timers.push(setTimeout(() => { S.lid.t = OPEN; }, 380 * SH.motion()));
+          timers.push(setTimeout(() => { S.screen.t = 1; }, 900 * SH.motion()));
+          timers.push(setTimeout(() => { S.kb.t = 1; }, 1250 * SH.motion()));
+        }
+        R.scrT = 1; R.scrNew = true; dirty = true; tickers.add(frame);
+      });
     }).catch(e => { console.warn('StellarHub: could not load three.js', e); if (mounted && my === token) { stage.innerHTML = fallbackFor(); stage.classList.add('flat'); } });
   },
   unmount() {

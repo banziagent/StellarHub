@@ -748,8 +748,14 @@ function makeRow(p) {
 }
 function fillRow(el, p) {
   if (p.icon && el.dataset.ic !== '1') { el.dataset.ic = '1'; $('.mono', el).outerHTML = mono(p.n, p.icon); }
-  const sub = $('.pn span', el); const st = procSub(p); if (sub.textContent !== st) sub.textContent = st;
-  $$('.c', el).forEach(c => { const k = c.dataset.c; c.textContent = CELL[k](p[k]); c.style.setProperty('--h', (Math.round(clamp01(p[k] / HEAT[k]) * 50) / 50).toFixed(2)); });  /* (in 2 % steps: a tint that moved by 0.1 % started a half-second repaint of the cell, 70 of them every sample) */
+  const sub = el._sub || (el._sub = $('.pn span', el)); const st = procSub(p); if (sub.textContent !== st) sub.textContent = st;
+  /* only the cells that changed are written (each cell keeps its text and tint): all five cells of ~70 rows at every sample
+     were new text nodes, a layout of the whole table and a change for every observer of the page */
+  for (const c of el._cells || (el._cells = $$('.c', el))) {
+    const k = c.dataset.c, tx = CELL[k](p[k]), h = (Math.round(clamp01(p[k] / HEAT[k]) * 50) / 50).toFixed(2);  /* (in 2 % steps: a tint that moved by 0.1 % started a half-second repaint of the cell, 70 of them every sample) */
+    if (c._tx !== tx) { c.textContent = tx; c._tx = tx; }
+    if (c._h !== h) { c.style.setProperty('--h', h); c._h = h; }
+  }
 }
 /* the rows only change places every few seconds (or right away when the user asks: sort, search, end task), so they stay readable */
 let lastReorder = 0;
@@ -772,7 +778,10 @@ function renderProcs(reorder, force) {
   rowEls.forEach(el => el.getAnimations().forEach(a => { if (a.effect && a.effect.getKeyframes().some(k => k.transform)) a.cancel(); }));
   const first = new Map(); rowEls.forEach((el, id) => { if (el.parentNode) first.set(id, el.getBoundingClientRect().top); });
   const keep = new Set(list.map(p => p.id));
-  rowEls.forEach((el, id) => { if (!keep.has(id) && el.parentNode) el.remove(); });
+  /* the row of a program that has closed goes for good (each one ever seen stayed in the map, out of the page, and was
+     looked at again at every reorder); one only hidden by the search stays for when it is cleared */
+  const alive = new Set(procList().filter(p => p.alive).map(p => p.id));
+  rowEls.forEach((el, id) => { if (keep.has(id)) return; if (el.parentNode) el.remove(); if (!alive.has(id)) rowEls.delete(id); });
   list.forEach(p => { let el = rowEls.get(p.id); if (!el) { el = makeRow(p); rowEls.set(p.id, el); } fillRow(el, p); procBody.appendChild(el); });
   if (SH.effInt() === 'min') return;
   /* every new place is read before the first slide starts: a read after each new animation laid the list out again,
