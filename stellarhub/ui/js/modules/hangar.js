@@ -293,7 +293,7 @@ function icon(a, cls = '') {
 /* broken remote images (sample mode) fall back to the letter */
 document.addEventListener('error', e => { const im = e.target; if (im.tagName !== 'IMG') return; const box = im.closest && im.closest(`#v-${ID} .hg-ic`); if (!box) return;
   const a = BY[box.dataset.ic] || { name: box.dataset.ic }; box.innerHTML = letter(a); }, true);
-function applyIcons(map) {
+function applyIcons(map, quiet) {
   const fresh = Object.entries(map || {}).filter(([id, u]) => u && S.icons[id] !== u);
   if (!fresh.length) return;
   fresh.forEach(([id, u]) => { S.icons[id] = u; });
@@ -302,6 +302,7 @@ function applyIcons(map) {
   $$(`#v-${ID} .hg-ic[data-ic]`).forEach(b => { const k = b.dataset.ic; (boxes.get(k) || boxes.set(k, []).get(k)).push(b); });
   const done = [];
   fresh.forEach(([id, u]) => (boxes.get(id) || []).forEach(box => { box.innerHTML = `<img src="${esc(u)}" alt="" loading="lazy" decoding="async">`; done.push(box); }));
+  if (quiet) return;     /* icons coming in after the first screenful simply appear: no visibility reads (no layout) */
   let n = 0;
   for (const box of done) {
     if (n >= 24) break;  /* only the first screenful pops in, the rest simply appear */
@@ -309,12 +310,26 @@ function applyIcons(map) {
   }
 }
 const iconReq = new Set();
+/* the icons saved on disk come in small batches, the ones in view first: in one reply (3.0) every catalog icon
+   travelled as one ~3.6 MB answer of data URIs and none showed for ~1.4 s. Now the first screenful is asked alone and
+   paints at once; the rest are asked together in batches, each one simply appearing as it arrives. */
+const ICON_FIRST = 24, ICON_BATCH = 48;
+function idsInView() {
+  const s = new Set(), h = innerHeight;
+  $$(`#v-${ID} .hg-ic[data-ic]`).forEach(b => { if (!b.offsetParent) return; const r = b.getBoundingClientRect(); if (r.bottom > 0 && r.top < h) s.add(b.dataset.ic); });
+  return s;
+}
 async function loadIcons(list) {
   if (!REAL) return;
   const want = list.filter(a => a && !S.icons[a.id] && !iconReq.has(a.id)); if (!want.length) return;
   want.forEach(a => iconReq.add(a.id));
-  let have = {}; try { have = await SH.engine(ID, 'icons_cached', want.map(a => a.id)) || {}; } catch { have = {}; }
-  applyIcons(have);
+  const seen = idsInView(), order = [...want.filter(a => seen.has(a.id)), ...want.filter(a => !seen.has(a.id))];
+  const have = {};
+  const batch = async (part, quiet) => { let got = {}; try { got = await SH.engine(ID, 'icons_cached', part.map(a => a.id)) || {}; } catch { got = {}; }
+    Object.assign(have, got); applyIcons(got, quiet); };
+  await batch(order.slice(0, ICON_FIRST), false);
+  const rest = []; for (let i = ICON_FIRST; i < order.length; i += ICON_BATCH) rest.push(batch(order.slice(i, i + ICON_BATCH), true));
+  await Promise.all(rest);
   const miss = want.filter(a => !have[a.id]); if (!miss.length) return;
   SH.job(ID, 'fetch_icons', [miss.map(a => ({ id: a.id, name: a.name, icon: a.icon || '' }))], { onProgress: m => { if (m.data && m.data.icons) applyIcons(m.data.icons); } })
     .then(r => r && applyIcons(r.icons)).catch(() => {});

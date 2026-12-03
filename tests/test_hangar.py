@@ -295,7 +295,7 @@ class Translations(unittest.TestCase):
         descs = re.findall(r"""^\s*A\('[^']+', '[^']*', '[^']*', '\w+', t\((?:'([^']*)'|"([^"]*)")\)""", js, re.M)
         descs = [a or b for a, b in descs]
         self.assertGreaterEqual(len(descs), 120)
-        for lang in ("es", "pt", "it", "fr", "zh", "ja", "ru"):
+        for lang in ("es", "pt", "it", "fr", "zh", "ja", "ru", "uk"):
             with open(os.path.join(UI, "i18n", lang, "hangar.json"), encoding="utf-8") as fh:
                 d = json.load(fh)
             missing = [x for x in descs if x not in d]
@@ -332,6 +332,49 @@ class QueueToast(unittest.TestCase):
         self.assertEqual(out["toasts"], ["2 apps installed.", "1 app installed.", "1 was already installed.",
                                          "1 app installed. 1 failed.", "1 app installed."])
         self.assertEqual(out["ends"], [True, True, True, True, True])
+
+
+@unittest.skipUnless(shutil.which("node"), "needs Node.js")
+class IconBatches(unittest.TestCase):
+    """The icons saved on disk come in small batches, the ones in view first (one ~3.6 MB reply held every icon back
+    for ~1.4 s): the first screenful alone, then the rest together; each batch is painted as it arrives, every icon is
+    asked for once, the missing ones are fetched."""
+    def test_in_view_first_then_small_batches(self):
+        import subprocess
+        from tests.test_ui_dialogs import js_function
+        with open(os.path.join(UI, "js", "modules", "hangar.js"), encoding="utf-8") as fh:
+            src = fh.read()
+        js = r"""
+          const ID = 'hangar', REAL = true, S = { icons: {} }, calls = [], painted = [], jobs = [];
+          const APPS = Array.from({ length: 130 }, (_, i) => ({ id: 'A.' + i, name: 'App ' + i }));
+          const inView = new Set(['A.100', 'A.101', 'A.7']);
+          globalThis.innerHeight = 800;
+          const $$ = () => APPS.map(a => ({ dataset: { ic: a.id }, offsetParent: {},
+            getBoundingClientRect: () => inView.has(a.id) ? { top: 10, bottom: 50 } : { top: 2000, bottom: 2040 } }));
+          const SH = { engine: async (mod, fn, ids) => { calls.push(ids); return Object.fromEntries(ids.filter(x => x !== 'A.5').map(x => [x, 'data:' + x])); },
+                       job: (mod, fn, args) => { jobs.push(args[0].map(a => a.id)); return Promise.resolve(null); } };
+          const applyIcons = (m, quiet) => painted.push([Object.keys(m).length, !!quiet]);
+          const iconReq = new Set();
+          const ICON_FIRST = 24, ICON_BATCH = 48;
+          """ + js_function(src, "idsInView") + js_function(src, "loadIcons") + r"""
+          loadIcons(APPS).then(async () => { await loadIcons(APPS);
+            process.stdout.write(JSON.stringify({ calls, painted, jobs })); });
+        """
+        self.assertIn("const ICON_FIRST = 24, ICON_BATCH = 48;", src)
+        d = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, d, True)
+        f = os.path.join(d, "t.js")
+        with open(f, "w", encoding="utf-8") as fh:
+            fh.write(js)
+        r = subprocess.run(["node", f], capture_output=True, text=True, encoding="utf-8", timeout=60)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        out = json.loads(r.stdout)
+        self.assertEqual([len(c) for c in out["calls"]], [24, 48, 48, 10])     # asked once: the second call asks nothing
+        self.assertEqual(out["calls"][0][:3], ["A.7", "A.100", "A.101"])        # what is in view comes first
+        flat = [x for c in out["calls"] for x in c]
+        self.assertEqual(sorted(flat), sorted(f"A.{i}" for i in range(130)))
+        self.assertEqual(out["painted"], [[23, False], [48, True], [48, True], [10, True]])   # the first screenful pops in
+        self.assertEqual(out["jobs"], [["A.5"]])                               # only the missing one is fetched
 
 
 if __name__ == "__main__":
