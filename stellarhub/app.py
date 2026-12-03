@@ -13,7 +13,6 @@ import os
 import sys
 import threading
 import time
-from pathlib import Path
 
 from . import config, instance, startup, winmgr
 from .api import Api
@@ -99,7 +98,7 @@ def main():
     (win_w, win_h), win_min = winmgr.main_window_sizes()
     api._light = winmgr._light[0] = winmgr.mode_light()  # light mode (3.0.0): the windows open in it, nothing flashes
     window = webview.create_window(
-        title, url=str(Path(config.UI_DIR) / "index.html"), js_api=api,
+        title, url=startup.page_url(), js_api=api,
         width=win_w, height=win_h, min_size=win_min, frameless=True, easy_drag=False, shadow=True,
         background_color=config.bg(api._light), text_select=False, hidden=launch.hidden,
         x=-32000 if launch.splash else None, y=-32000 if launch.splash else None,

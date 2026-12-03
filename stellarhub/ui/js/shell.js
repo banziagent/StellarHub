@@ -238,12 +238,33 @@ const dks = $$('.dk', dock).map(el => ({ el, s: new Spring(1, 320, 24), cx: 0, d
 const dseps = $$('.sep', dock).map(el => ({ el, before: dks.filter(d => d.el.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING).length, px: '' }));
 const dotX = new Spring(0, 260, 24); let dockMouse = null, dockCx = false, dockBusy = false, dockHot = false, dockPx = '';
 dock.addEventListener('pointermove', e => dockMouse = e.clientX);
-/* the pointer (or the focus) on Live Monitor's button: its process counters open now (~0.5 s), not at the click
-   (engine monitor.prepare: on another thread, closed again if Live Monitor isn't opened) */
-let monPrepAt = -1e9;
-const monPrep = e => { if (!e.target.closest || !e.target.closest('[data-go="monitor"]') || performance.now() - monPrepAt < 30000 || !SH.tele || SH.tele.simulated) return;
-  monPrepAt = performance.now(); SH.engine('monitor', 'prepare').catch(() => {}); };
-dock.addEventListener('pointerover', monPrep); dock.addEventListener('focusin', monPrep);
+/* Live Monitor about to be opened: its process counters open now, not at the visit (engine monitor.prepare, on another
+   thread, closed again if Live Monitor doesn't read them within 90 s; at most once per 30 s from the page). The first
+   list takes ~0.8 s from the moment they start opening, so only a head start helps: the pointer (or the focus) on its
+   dock button; on Home, the pointer resting on the processor or memory (150 ms; the focus at once) and the component
+   card's way to Live Monitor; its row highlighted in the palette; Ctrl pressed alone by someone who has used Ctrl+1..9
+   in this run (Ctrl+2 itself is no head start: the view asks for the list at once) */
+const MON_PROC_TABS = new Set(['overview', 'cpu', 'gpu', 'memory', 'network', 'processes']);
+let monPrepAt = -1e9, homePrepT = 0, ctrlNav = false;
+function monPrep() {
+  if (state.view === 'monitor' || performance.now() - monPrepAt < 30000 || !SH.tele || SH.tele.simulated) return;
+  monPrepAt = performance.now(); SH.engine('monitor', 'prepare').catch(() => {});
+}
+SH.monitorPrep = monPrep;
+const dockPrep = e => { if (e.target.closest && e.target.closest('[data-go="monitor"]')) monPrep(); };
+dock.addEventListener('pointerover', dockPrep); dock.addEventListener('focusin', dockPrep);
+const toMonitor = e => {
+  if (!e.target || !e.target.closest) return false;
+  if (e.target.closest('#v-home [data-comp="cpu"], #v-home [data-comp="ram"]')) return true;
+  const b = e.target.closest('[data-m="monitor"]'); return !!b && MON_PROC_TABS.has(b.dataset.tab || 'overview');
+};
+/* on Home's view and the component card only: pointerover and focusin listeners on the whole window held the start's
+   first frame back ~150 ms (the window's reveal waits for it) */
+const prepOn = el => { if (!el || el.shPrep) return; el.shPrep = true;
+  el.addEventListener('pointerover', e => { clearTimeout(homePrepT); if (toMonitor(e)) homePrepT = setTimeout(monPrep, 150); });
+  el.addEventListener('pointerleave', () => clearTimeout(homePrepT));
+  el.addEventListener('focusin', e => { if (toMonitor(e)) monPrep(); }); };
+prepOn($('#v-home')); SH.on('boot', () => prepOn($('.cs-o')));
 dock.addEventListener('pointerleave', () => { dockMouse = null; dockCx = false; });
 const dotEl = $('#dockDot');
 tickers.add(dt => {
@@ -626,6 +647,7 @@ function setPalIdx(i, snap) {
   const items = $$('#palRes .it'); items.forEach((el, k) => el.classList.toggle('on', k === palIdx));
   const el = items[palIdx]; hlY.t = el.offsetTop; if (snap) hlY.set(hlY.t);
   el.scrollIntoView({ block: 'nearest' });
+  const it = palList[palIdx]; if (it && !it.run && it.go === 'monitor' && MON_PROC_TABS.has(it.tab || 'overview')) monPrep();
 }
 tickers.add(dt => { if (!state.palOpen) return; const h = $('#palHl'); if (!h) return; hlY.step(dt); h.style.transform = `translateY(${hlY.v.toFixed(2)}px)`; });
 function openPal() {
@@ -1348,12 +1370,13 @@ if (bugBtn) { bugBtn.innerHTML = ic('bugreport'); bugBtn.addEventListener('click
 const ORDER = DOCK.filter(x => x !== '|');
 addEventListener('keydown', e => {
   const k = e.key.toLowerCase();
+  if (e.key === 'Control' && !e.repeat && !e.altKey && !e.shiftKey && ctrlNav) monPrep();  /* Ctrl+1..9 used before: maybe 2 next */
   /* a dialog on top (the component sheet, the update or administrator dialog, a confirmation, the bug popover) keeps the
      palette and the settings from opening behind it: the focus trap would make the dialog on screen inert */
   const dlg = SH.modal && SH.modal.open, held = !!dlg && dlg.id !== 'palO' && dlg.id !== 'setO';
   if ((e.ctrlKey || e.metaKey) && k === 'k') { e.preventDefault(); if (state.palOpen) closePal(); else if (!held) openPal(); return; }
   if ((e.ctrlKey || e.metaKey) && k === ',') { e.preventDefault(); if (state.setOpen) closeSettings(); else if (!held) openSettings(); return; }
-  if ((e.ctrlKey || e.metaKey) && /^[1-9]$/.test(k)) { e.preventDefault(); const id = ORDER[+k - 1]; if (id) go(id); return; }
+  if ((e.ctrlKey || e.metaKey) && /^[1-9]$/.test(k)) { e.preventDefault(); ctrlNav = true; const id = ORDER[+k - 1]; if (id) go(id); return; }
   if (e.key === 'Escape') { if (state.palOpen) closePal(); else if (state.setOpen) closeSettings(); else if (noteShown) hideNote(); else if (state.view !== 'home' && !e.defaultPrevented && !(e.target && e.target.closest && e.target.closest('input:not([type=range]):not([type=checkbox]):not([type=radio]):not([type=button]),textarea,select,[contenteditable=""],[contenteditable="true"]'))) go('home'); return; }
   if (state.palOpen) {
     if (e.key === 'ArrowDown') { e.preventDefault(); setPalIdx(palIdx + 1); }
@@ -1425,8 +1448,13 @@ SH.boot = async () => {
   if (!state.admin && S().adminHints && !seen) setTimeout(() => { try { sessionStorage.setItem('sh.noteAuto', '1'); } catch {} if (!state.setOpen && !state.palOpen) showNote(true); }, 4200);
   SH.emit('boot');
   /* startup time goes to the log; ui_ready reveals the window and answers whether it is on screen ('shown': the start sound) */
-  SH.booted = true; requestAnimationFrame(() => SH.call('ui_ready').then(v => { SH.emit('shown', { shown: v !== false }); SH.modulesReady(); }));
-  setTimeout(SH.modulesReady, 3000);
+  /* the modules' files once the window is on screen, in the first idle moment after it (its first frames go first;
+     at most 400 ms later): anything that needs one sooner asks SH.modulesReady() itself and they come at once */
+  const idle = f => window.requestIdleCallback ? requestIdleCallback(f, { timeout: 400 }) : setTimeout(f, 50);
+  /* with them, the saved settings come out of the address (?lang=, ?look=, ?theme=: i18n.js cleanUrl) */
+  const afterShown = () => { if (SH.i18n && SH.i18n.cleanUrl) SH.i18n.cleanUrl(); SH.modulesReady(); };
+  SH.booted = true; requestAnimationFrame(() => SH.call('ui_ready').then(v => { SH.emit('shown', { shown: v !== false }); idle(afterShown); }));
+  setTimeout(afterShown, 3000);
   bootDone();
   /* the page can reload (language change) while a task keeps running in Python: its waiters are gone, so say it is
      still running and report how it ended */

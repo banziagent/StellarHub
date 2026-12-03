@@ -250,7 +250,7 @@ class MonitorPrepare(unittest.TestCase):
             shell = fh.read()
         self.assertIn("e.target.closest('[data-go=\"monitor\"]')", shell)
         self.assertIn("SH.engine('monitor', 'prepare')", shell)
-        self.assertIn("dock.addEventListener('pointerover', monPrep); dock.addEventListener('focusin', monPrep);", shell)
+        self.assertIn("dock.addEventListener('pointerover', dockPrep); dock.addEventListener('focusin', dockPrep);", shell)  # round 3: monPrep is shared
 
 
 if __name__ == "__main__":

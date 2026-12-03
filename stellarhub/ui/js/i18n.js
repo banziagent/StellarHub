@@ -41,7 +41,34 @@ function stored() { try { return localStorage.getItem('sh.lang'); } catch { retu
 /* 'auto' (or nothing saved) follows Windows; anything else must be a known code */
 function resolve(pref) { return pref && pref !== 'auto' && CODES.includes(pref) ? pref : systemLang(); }
 
-const pref = stored() || 'auto';
+/* ?lang= (with ?look= and ?theme=, read by the head script): the saved setting, which the app puts in the main window's
+   address (startup.page_url). It comes before the local copy, which a new WebView2 profile (the first start after an
+   install) doesn't have yet: without it a language other than Windows' was a reload of the whole page (~0.3 s). It is
+   kept as the local copy and taken out of the address (cleanUrl) before anything can reload the page, so that a reload
+   never reads it: by remember() (a language chosen in Settings, the boot's switch) and once the window is on screen
+   (shell.js). Not while the page loads: history.replaceState() there held the first frame, and so the window, back
+   ~150 ms (isolated copies, page loaded -> ui_ready 0.19 s against 0.04 s without it). */
+const URL_KEYS = ['lang', 'look', 'theme'];
+const fromUrl = (() => {
+  try {
+    const v = new URLSearchParams(location.search).get('lang');
+    return v === 'auto' || CODES.includes(v) ? v : null;
+  } catch { return null; }
+})();
+let urlClean = false;
+function cleanUrl() {
+  if (urlClean) return;
+  urlClean = true;
+  try {
+    const u = new URLSearchParams(location.search);
+    if (!URL_KEYS.some(k => u.has(k))) return;
+    URL_KEYS.forEach(k => u.delete(k));
+    const rest = u.toString();
+    history.replaceState(history.state, '', location.pathname + (rest ? '?' + rest : '') + location.hash);
+  } catch { /* nothing to clean */ }
+}
+if (fromUrl) try { localStorage.setItem('sh.lang', fromUrl); } catch {}
+const pref = fromUrl || stored() || 'auto';
 const lang = resolve(pref);
 const dict = Object.create(null);
 /* one synchronous GET: the whole language in one file (ui/i18n/_bundle/<lang>.json, made by stellarhub/i18n.py
@@ -103,8 +130,8 @@ SH.i18n = {
   lang, pref, LANGS, CODES, systemLang, resolve,
   locale: (LANGS.find(l => l[0] === lang) || LANGS[0])[3],
   has: s => dict[s] !== undefined,
-  translateStatic,
-  /* remember the choice for the next start (synchronously readable) */
-  remember(p) { try { localStorage.setItem('sh.lang', p || 'auto'); } catch {} },
+  translateStatic, cleanUrl,
+  /* remember the choice for the next start (synchronously readable); a reload follows: the address no longer says ?lang= */
+  remember(p) { cleanUrl(); try { localStorage.setItem('sh.lang', p || 'auto'); } catch {} },
 };
 })();

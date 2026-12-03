@@ -326,6 +326,39 @@ def ui_port():
     return port
 
 
+PAGE_THEMES = ("deep", "dusk", "eclipse")
+
+
+def page_url(page="index.html", s=None):
+    """The main window's address with what the page's first paint needs from the saved settings: the language (?lang=),
+    light or dark (?look=, as the window's own background) and the theme (?theme=). The page keeps a local copy of them
+    for its first paint, but a new WebView2 profile (the first start after an install) has none yet: a language other
+    than Windows' then reloaded the whole page once (~0.3 s), and a light mode or a theme Windows doesn't say drew the
+    start dark or in Deep space before switching. Match Windows with an apps theme that can't be read leaves ?look= out
+    (the page asks prefers-color-scheme, as before). The page takes them out of the address once the window is on
+    screen, and before any reload (i18n.js cleanUrl)."""
+    from urllib.parse import urlencode
+    url = str(Path(config.UI_DIR) / page)
+    try:
+        s = settings.get() if s is None else s
+        q = {}
+        lang = s.get("language") or "auto"
+        if isinstance(lang, str) and (lang == "auto" or (len(lang) == 2 and lang.isascii() and lang.isalpha() and lang.islower())):
+            q["lang"] = lang
+        look = settings.color_mode(s)
+        if look == "system":
+            from . import winmgr
+            light = winmgr.apps_light()
+            look = None if light is None else "light" if light else "dark"
+        if look:
+            q["look"] = look
+        if s.get("theme") in PAGE_THEMES:
+            q["theme"] = s["theme"]
+        return url + ("?" + urlencode(q) if q else "")
+    except Exception:  # noqa: BLE001  the page still has its own copy and the settings
+        return url
+
+
 # WebView2 browser switches StellarHub needs: the interface sounds play without waiting for a click (the start sound plays
 # as the window appears). pywebview's own switch is repeated because the environment variable replaces, rather than
 # adds to, the arguments pywebview gives WebView2.

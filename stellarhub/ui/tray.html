@@ -9,12 +9,14 @@
    setting cached by SH.applyMode (localStorage 'sh.cmode'): Light or Dark as chosen, Match Windows by the page's own
    prefers-color-scheme (WebView2 follows Windows' apps theme), else the last resolved mode ('sh.mode'). A high-contrast
    Windows theme keeps the dark tokens. core.js (SH.applyMode) takes over once the settings are read. The theme too
-   ('sh.theme'), so the loading screen already has the light theme's ground. */
-(function () { var d = document.documentElement, q = '', c = '', m = '', sys = '', hc = false;
-  try { q = new URLSearchParams(location.search).get('mode') || ''; } catch (e) {}
+   ('sh.theme'), so the loading screen already has the light theme's ground. ?look=light|dark and ?theme= come before that
+   cache: the app puts the saved settings in the main window's address (startup.page_url), as a new WebView2 profile (the
+   first start after an install) has no cache yet; i18n.js takes them out of the address. */
+(function () { var d = document.documentElement, q = '', lk = '', qt = '', c = '', m = '', sys = '', hc = false;
+  try { var u = new URLSearchParams(location.search); q = u.get('mode') || ''; lk = u.get('look') || ''; qt = u.get('theme') || ''; } catch (e) {}
   try { c = localStorage.getItem('sh.cmode') || ''; m = localStorage.getItem('sh.mode') || ''; } catch (e) {}
   try { sys = matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark'; hc = matchMedia('(forced-colors: active)').matches; } catch (e) {}
-  d.dataset.mode = q === 'light' || q === 'dark' ? q : hc ? 'dark' : c === 'light' || c === 'dark' ? c : c === 'system' ? (sys || m || 'dark') : (m || sys || 'dark'); try { var th = localStorage.getItem('sh.theme'); if (th === 'dusk' || th === 'eclipse') d.dataset.theme = th; } catch (e) {}; })();
+  d.dataset.mode = q === 'light' || q === 'dark' ? q : hc ? 'dark' : lk === 'light' || lk === 'dark' ? lk : c === 'light' || c === 'dark' ? c : c === 'system' ? (sys || m || 'dark') : (m || sys || 'dark'); try { var th = qt || localStorage.getItem('sh.theme'); if (th === 'dusk' || th === 'eclipse') d.dataset.theme = th; } catch (e) {}; })();
 </script>
 <link rel="stylesheet" href="css/base.css">
 <style>
