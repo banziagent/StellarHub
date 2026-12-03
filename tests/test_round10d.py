@@ -30,7 +30,7 @@ import unittest
 
 from tests.test_ui_dialogs import js_function, read
 
-LANGS = ["es", "pt", "it", "fr", "zh", "ja", "ru"]
+LANGS = ["es", "pt", "it", "fr", "zh", "ja", "ru", "uk"]
 
 
 def node(test, code):

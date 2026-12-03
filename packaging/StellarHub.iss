@@ -17,11 +17,11 @@
 ; file when it ends, and opens StellarHub itself the moment the files are in place (or, if the installation failed,
 ; the previous version again), so nothing is left waiting on a helper.
 ;
-; The wizard follows the Windows display language (English, Spanish, Portuguese, Italian, French, Chinese, Japanese or Russian);
-; /LANG=spanish (english, portuguese, italian, french, chinesesimplified, japanese, russian) forces one.
+; The wizard follows the Windows display language (English, Spanish, Portuguese, Italian, French, Chinese, Japanese, Russian
+; or Ukrainian); /LANG=spanish (english, portuguese, italian, french, chinesesimplified, japanese, russian, ukrainian) forces one.
 ; Silent installs keep the current settings, or use the defaults on a first install. They can also set the options:
 ;   /OPTIONS=desktop,startup,admin,widget,updates   (the ones listed are turned on, the rest off)
-;   /APPLANG=es                             (en, es, pt, it, fr, zh, ja, ru)
+;   /APPLANG=es                             (en, es, pt, it, fr, zh, ja, ru, uk)
 
 #ifndef AppVersion
   #error Pass the version: ISCC /DAppVersion=x.y.z StellarHub.iss
@@ -108,6 +108,7 @@ Name: "french"; MessagesFile: "compiler:Languages\French.isl"
 Name: "chinesesimplified"; MessagesFile: "languages\ChineseSimplified.isl"
 Name: "japanese"; MessagesFile: "compiler:Languages\Japanese.isl"
 Name: "russian"; MessagesFile: "compiler:Languages\Russian.isl"
+Name: "ukrainian"; MessagesFile: "compiler:Languages\Ukrainian.isl"
 
 [Messages]
 ; no boilerplate about the buttons on the welcome and finish pages
@@ -153,6 +154,11 @@ russian.WelcomeLabel2=Программа установит [name/ver] на ва
 russian.FinishedHeadingLabel=StellarHub готов к работе
 russian.FinishedLabelNoIcons=StellarHub установлен.
 russian.FinishedLabel=StellarHub установлен. Открыть его можно в любой момент из меню «Пуск».
+ukrainian.WelcomeLabel1=Ласкаво просимо до StellarHub
+ukrainian.WelcomeLabel2=Буде встановлено [name/ver] на ваш ПК.%n%nДані про обладнання в реальному часі, драйвери, програми, місце на диску, очищення й перевірка обладнання: усе, що потрібно вашому ПК, в одному місці.
+ukrainian.FinishedHeadingLabel=StellarHub готовий до роботи
+ukrainian.FinishedLabelNoIcons=StellarHub встановлено.
+ukrainian.FinishedLabel=StellarHub встановлено. Відкрити його можна будь-коли з меню «Пуск».
 
 [CustomMessages]
 english.AppTagline=The control center for your Windows PC
@@ -352,6 +358,30 @@ russian.RunWebView=Установка Microsoft Edge WebView2 Runtime...
 russian.RunApp=Открыть StellarHub
 russian.RunNotes=Что нового в версии %1
 russian.UninstRemoveData=Удалить также параметры StellarHub и историю запланированных задач?%n%nВыберите «Нет», чтобы сохранить их для будущей установки.
+ukrainian.AppTagline=Центр керування вашим ПК з Windows
+ukrainian.InfoInstalls=Встановлює StellarHub. Якщо у Windows ще немає Microsoft Edge WebView2 Runtime, його теж буде завантажено із сайту Microsoft і встановлено.
+ukrainian.InfoRequires=Потрібна 64-розрядна Windows 10 (версія 1809) або новіша.
+ukrainian.InfoFree=Безкоштовна програма з відкритим кодом за ліцензією GNU GPL v3. Без реклами й облікових записів.
+ukrainian.LinkGitHub=StellarHub на GitHub
+ukrainian.OptionsTitle=Виберіть параметри
+ukrainian.OptionsDesc=Як запускати StellarHub? Усе це можна змінити пізніше в розділі «Параметри».
+ukrainian.OptDesktop=Створити ярлик на робочому столі
+ukrainian.OptStartup=Відкривати StellarHub під час запуску Windows
+ukrainian.OptStartupHint=Програма тихо чекатиме в області сповіщень, поруч із годинником.
+ukrainian.OptAdmin=Завжди запускати від імені адміністратора
+ukrainian.OptAdminHint=Усі інструменти працюють одразу, без запиту дозволу Windows щоразу.
+ukrainian.OptAdminHintUser=Усі інструменти працюють одразу. Windows проситиме дозвіл щоразу, коли відкривається StellarHub.
+ukrainian.OptWidget=Показувати віджет поверх вікон під час запуску
+ukrainian.OptWidgetHint=Невелика панель з основними показниками ПК у реальному часі, поверх усіх вікон.
+ukrainian.OptUpdate=Оновлювати StellarHub
+ukrainian.OptUpdateHint=Під час запуску StellarHub шукає нову версію на GitHub і питає перед оновленням.
+ukrainian.OptLanguage=Мова програми
+ukrainian.StatusApplying=Застосування вибраних параметрів...
+ukrainian.StatusWarm=Підготовка StellarHub до першого запуску...
+ukrainian.RunWebView=Встановлення Microsoft Edge WebView2 Runtime...
+ukrainian.RunApp=Відкрити StellarHub
+ukrainian.RunNotes=Що нового у версії %1
+ukrainian.UninstRemoveData=Видалити також налаштування StellarHub та історію запланованих завдань?%n%nВиберіть «Ні», щоб зберегти їх для майбутнього встановлення.
 
 [InstallDelete]
 ; an update replaces the runtime folder completely (the old one is kept as _internal.bak until the new one is in
@@ -507,6 +537,7 @@ begin
     5: Result := 'zh';
     6: Result := 'ja';
     7: Result := 'ru';
+    8: Result := 'uk';
   else
     Result := 'en';
   end;
@@ -518,7 +549,7 @@ var
 begin
   Result := -1;
   Code := Lowercase(Copy(Trim(Code), 1, 2));
-  for I := 0 to 7 do
+  for I := 0 to 8 do
     if AppLangAt(I) = Code then
       Result := I;
 end;
@@ -532,6 +563,7 @@ begin
   else if WizardLanguage = 'chinesesimplified' then Result := 'zh'
   else if WizardLanguage = 'japanese' then Result := 'ja'
   else if WizardLanguage = 'russian' then Result := 'ru'
+  else if WizardLanguage = 'ukrainian' then Result := 'uk'
   else Result := 'en';
 end;
 
@@ -690,6 +722,7 @@ begin
   LangCombo.Items.Add('简体中文');
   LangCombo.Items.Add('日本語');
   LangCombo.Items.Add('Русский');
+  LangCombo.Items.Add('Українська');
   LangCombo.ItemIndex := AppLangIndex(WasLang);
   LangLabel.FocusControl := LangCombo;
 end;

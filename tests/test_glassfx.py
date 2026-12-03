@@ -15,7 +15,7 @@ import unittest
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 UI = os.path.join(ROOT, "stellarhub", "ui")
-LANGS = ["es", "pt", "it", "fr", "zh", "ja", "ru"]
+LANGS = ["es", "pt", "it", "fr", "zh", "ja", "ru", "uk"]
 
 
 def read(*p):

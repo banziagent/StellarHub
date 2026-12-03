@@ -22,7 +22,7 @@ from stellarhub import settings  # noqa: E402
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 UI = os.path.join(ROOT, "stellarhub", "ui")
-LANGS = ["es", "pt", "it", "fr", "zh", "ja", "ru"]
+LANGS = ["es", "pt", "it", "fr", "zh", "ja", "ru", "uk"]
 
 
 def read(*p):
@@ -185,13 +185,15 @@ class Percent(unittest.TestCase):
     def test_spacing_follows_the_language(self):
         body = "out([SH.fmtPct(80), SH.fmtPct(7.25, 'auto'), SH.fmtPct(12.5, 'auto'), SH.fmtPct(33.333, 1), SH.fmtPct(NaN), SH.activity.pct({ pct: .384 })]);"
         got = {l: run_core(body, lang=[l, loc]) for l, loc in (("en", "en-US"), ("es", "es-ES"), ("fr", "fr-FR"), ("ru", "ru-RU"),
-                                                                 ("zh", "zh-CN"), ("ja", "ja-JP"), ("pt", "pt-BR"), ("it", "it-IT"))}
+                                                                 ("zh", "zh-CN"), ("ja", "ja-JP"), ("pt", "pt-BR"), ("it", "it-IT"),
+                                                                 ("uk", "uk-UA"))}
         self.assertEqual(got["en"], ["80%", "7.3%", "13%", "33.3%", "—", "38%"])
         self.assertEqual(got["es"], ["80 %", "7,3 %", "13 %", "33,3 %", "—", "38 %"])
         self.assertEqual(got["fr"][0], "80 %")        # French: the narrow no-break space, as Live Monitor always had
         self.assertEqual(got["ru"][:2], ["80 %", "7,3 %"])
         for l in ("zh", "ja", "pt", "it"):
             self.assertEqual(got[l][0], "80%", l)
+        self.assertEqual(got["uk"][:2], ["80%", "7,3%"])      # Ukrainian: a decimal comma, no space before % (as CLDR writes it)
 
     def test_used_where_values_are_built(self):
         for f, s in (("component-sheet.js", "SH.fmtPct(v().ram / (v().ramTotal || 1) * 100)"), ("component-sheet.js", "f('batteryHealth', undefined, PCT)"),

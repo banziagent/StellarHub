@@ -295,7 +295,7 @@ class Translations(unittest.TestCase):
     def test_every_sentence_in_every_language(self):
         ui = os.path.join(ROOT, "stellarhub", "ui", "i18n")
         ph = lambda s: sorted(set(re.findall(r"\{(\w+)\}", s)))
-        for lang in ("es", "pt", "it", "fr", "zh", "ja", "ru"):
+        for lang in ("es", "pt", "it", "fr", "zh", "ja", "ru", "uk"):
             d = {}
             for f in os.listdir(os.path.join(ui, lang)):
                 if f.endswith(".json"):

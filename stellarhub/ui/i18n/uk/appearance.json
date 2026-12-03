@@ -1,0 +1,19 @@
+{
+  "Mode": "Режим",
+  "Match Windows": "Як у Windows",
+  "Light": "Світлий",
+  "Dark": "Темний",
+  "Match Windows follows the light or dark setting in Windows, and changes with it.": "«Як у Windows» використовує світлий або темний режим Windows і змінюється разом із ним.",
+  "In light mode, colors are drawn a little deeper so text stays easy to read.": "У світлому режимі кольори трохи глибші, щоб текст легко читався.",
+  "Constellations": "Сузір'я",
+  "Light mode uses a calm daylight sky. The moving stars come back in dark mode.": "У світлому режимі — спокійне денне небо. Рухомі зорі повернуться в темному режимі.",
+  "Switch to light mode": "Увімкнути світлий режим",
+  "Switch to dark mode": "Увімкнути темний режим",
+  "Match the light or dark setting of Windows": "Світлий або темний режим, як у Windows",
+  "Star chart": "Зоряна карта",
+  "Dawn": "Світанок",
+  "Zenith": "Зеніт",
+  "Each theme has a light and a dark version. In light mode they are {a}, {b} and {c}.": "Кожна тема має світлий і темний варіант. У світлому режимі це «{a}», «{b}» і «{c}».",
+  "Each theme has a light and a dark version. In dark mode they are {a}, {b} and {c}.": "Кожна тема має світлий і темний варіант. У темному режимі це «{a}», «{b}» і «{c}».",
+  "Star figures and chart lines drawn behind the panels.": "Сузір'я та лінії зоряної карти за панелями."
+}
