@@ -137,16 +137,34 @@ class CleanerInUse(unittest.TestCase):
         return p
 
     def test_core_and_security_processes_are_never_opened(self):
-        tool = self.proc(-2, "tool.exe", r"C:\Work\tool")
-        guarded = [self.proc(-3, "lsass.exe", r"C:\Windows\System32"), self.proc(-4, "avp.exe", r"C:\Kaspersky"),
-                   self.proc(-5, "MsMpEng.exe", r"C:\ProgramData\Defender")]
-        with mock.patch("psutil.process_iter", return_value=[tool] + guarded):
-            got = cleaner.in_use_paths(budget=60)
-        self.assertIn(cleaner._norm(r"C:\Work\tool"), got)
-        self.assertIn(cleaner._norm(r"C:\Work\tool\open.bin"), got)
-        for p in guarded:
-            p.cwd.assert_not_called()
-            p.open_files.assert_not_called()
+        """Their handles are never asked for, through the handle table (the normal way) or psutil (the fallback)."""
+        from stellarhub.engine.removal import handles
+        asked = []
+
+        def table(order, deadline=None, on_step=None):
+            asked.extend(order)
+            return {-2: [r"C:\Work\tool\open.bin"]}
+
+        for how in ("table", "psutil"):
+            with self.subTest(how=how):
+                tool = self.proc(-2, "tool.exe", r"C:\Work\tool")
+                guarded = [self.proc(-3, "lsass.exe", r"C:\Windows\System32"), self.proc(-4, "avp.exe", r"C:\Kaspersky"),
+                           self.proc(-5, "MsMpEng.exe", r"C:\ProgramData\Defender")]
+                fake = mock.patch.object(handles, "open_files", side_effect=table if how == "table" else OSError("no"))
+                with mock.patch("psutil.process_iter", return_value=[tool] + guarded), fake:
+                    for fn in (cleaner.in_use_paths, lambda budget: cleaner.in_use_isolated(budget, helpers=0)):
+                        got = fn(budget=60)
+                        self.assertIn(cleaner._norm(r"C:\Work\tool"), got)
+                        self.assertIn(cleaner._norm(r"C:\Work\tool\open.bin"), got)
+                for p in guarded:
+                    p.cwd.assert_not_called()
+                    p.open_files.assert_not_called()
+                for pid in (-3, -4, -5):
+                    self.assertNotIn(pid, asked)
+                if how == "psutil":
+                    tool.open_files.assert_called()
+                else:
+                    tool.open_files.assert_not_called()
 
     def test_the_list_is_lower_case(self):
         self.assertTrue(all(n == n.lower() for n in cleaner.NOT_INSPECTED))

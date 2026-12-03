@@ -32,7 +32,7 @@ GRACE_CHOICES = (1, 7, 30)
 WALK_WORKERS = 4           # threads per category when walking folders
 CAT_WORKERS = 3            # categories measured at the same time
 DELETE_WORKERS = 6         # threads when deleting
-IN_USE_HELPERS = 8       # helper processes asking the programs for their open files
+IN_USE_HELPERS = 8       # helper processes asking psutil for open files (only when the handle table can't be read)
 IN_USE_FAST_BUDGET = 3.0   # the same with helper processes: covers more programs (~880 paths vs ~520) in half the time
 IN_USE_BUDGET = 6.0        # seconds spent at most asking processes for their open files
 LOOSE = "(files directly in this folder)"   # English key; the row shows tr(LOOSE)
@@ -407,27 +407,18 @@ def _cwd(p, info):
     return c if isinstance(c, str) else None
 
 
-def in_use_paths(budget=IN_USE_BUDGET, on_step=None):
-    """{normalized path: process name} for everything running processes are using: their working folder, their
-    executable, every absolute path in their command line and (time-boxed, best effort) their open files.
-    on_step(done, total) is called after each process so a screen can show real progress."""
-    try:
-        import psutil
-    except ImportError:
-        return {}
-    out = {}
-    t0 = time.monotonic()
+def _running(win=None):
+    """The running programs as in_use_paths() looks at them: {normalized path: process name} for their exe, working
+    folder and the paths in their command lines, and the processes whose open files may be asked, as
+    [(0 for a program outside the Windows folder / 1 inside it, pid, name, psutil.Process)] (this process and
+    NOT_INSPECTED ones left out)."""
+    import psutil
+    out, todo = {}, []
     me = os.getpid()
-    procs = list(psutil.process_iter(["name", "exe", "cmdline"]))
-    for i, p in enumerate(procs, 1):
-        if on_step:
-            try:
-                on_step(i, len(procs))
-            except Exception:
-                pass
+    for p in psutil.process_iter(["name", "exe", "cmdline"]):
         try:
             info = p.info
-        except Exception:
+        except Exception:  # noqa: BLE001
             continue
         name = info.get("name") or tr("a program")
         cands = [info.get("exe"), _cwd(p, info)]
@@ -436,7 +427,55 @@ def in_use_paths(budget=IN_USE_BUDGET, on_step=None):
         for x in cands:
             if x:
                 out.setdefault(_norm(x.strip().rstrip("\\")), name)
-        if p.pid != me and _inspectable(info.get("name")) and time.monotonic() - t0 < budget:
+        if p.pid != me and _inspectable(info.get("name")):
+            low = (info.get("exe") or "").lower()
+            todo.append((1 if win and low.startswith(win) else 0, p.pid, name, p))
+    return out, todo
+
+
+def _snapshot_files(todo, budget, on_step):
+    """{pid: [open file]} for the processes of `todo` from one snapshot of the handle table (handles.py), or None
+    when it can't be read (then psutil is asked, the old way)."""
+    try:
+        from . import handles
+        return handles.open_files([pid for _, pid, _, _ in todo], deadline=time.monotonic() + budget, on_step=on_step)
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def in_use_paths(budget=IN_USE_BUDGET, on_step=None):
+    """{normalized path: process name} for everything running processes are using: their working folder, their
+    executable, every absolute path in their command line and (time-boxed) their open files. The open files come
+    from one snapshot of the system's handle table (~0.3 s for every program); if that can't be read, psutil asks
+    each program in this process (~0.1 s each). on_step(done, total) follows the processes."""
+    try:
+        import psutil  # noqa: F401
+    except ImportError:
+        return {}
+    t0 = time.monotonic()
+    out, todo = _running()
+    files = _snapshot_files(todo, budget, on_step)
+    if files is not None:
+        return _add_files(out, todo, files)
+    return _psutil_files(out, todo, t0, budget, on_step)
+
+
+def _add_files(out, todo, files):
+    for _, pid, name, _ in todo:
+        for f in files.get(pid, ()):
+            out.setdefault(_norm(f), name)
+    return out
+
+
+def _psutil_files(out, todo, t0, budget, on_step):
+    """The old way, in this process: psutil asks each program for its open files (~0.1 s each), within budget."""
+    for i, (_, pid, name, p) in enumerate(todo, 1):
+        if on_step:
+            try:
+                on_step(i, len(todo))
+            except Exception:
+                pass
+        if time.monotonic() - t0 < budget:
             try:
                 for f in p.open_files():
                     out.setdefault(_norm(f.path), name)
@@ -471,44 +510,42 @@ def _in_use_child(pq, rq, deadline):
 
 
 def in_use_isolated(budget=IN_USE_FAST_BUDGET, on_step=None, helpers=IN_USE_HELPERS):
-    """The same answer as in_use_paths(), found faster. psutil's open-files query costs ~0.1 s per process and keeps
-    the interpreter lock while it runs, so on one thread it both took the whole time budget and froze every other
-    thread (the folder walks included). Here several helper processes ask it for different programs at once, the
-    programs a person uses (outside the Windows folder) first, so the same time budget covers more of them. If the
-    helpers cannot start, it is done in this process."""
+    """The same answer as in_use_paths(), for the cleaner: the programs a person uses (outside the Windows folder) are
+    asked first. Their open files come from one snapshot of the system's handle table, in this process (handles.py:
+    ~0.3 s for every program). Only when that can't be read are they asked through psutil, which costs ~0.1 s per
+    process and keeps the interpreter lock (on one thread it took the whole time budget and froze the folder walks):
+    then several helper processes ask it for different programs at once, as 3.0 always did."""
     try:
-        import psutil
+        import psutil  # noqa: F401
+    except ImportError:
+        return {}
+    t0 = time.monotonic()
+    out, todo = _running((paths.kf("Windows") or r"C:\Windows").lower())
+    todo.sort(key=lambda t: t[:2])
+    files = _snapshot_files(todo, budget, on_step)
+    if files is not None:
+        return _add_files(out, todo, files)
+    return _in_use_helpers(out, todo, t0, budget, on_step, helpers)
+
+
+def _in_use_helpers(out, todo, t0, budget, on_step, helpers):
+    """psutil's open files of `todo`, asked by `helpers` helper processes at once (each program costs ~0.1 s with
+    the interpreter lock held); in this process when the helpers cannot start (or none are wanted)."""
+    if helpers <= 0:
+        return _psutil_files(out, todo, t0, budget, on_step)
+    try:
         import multiprocessing as mp
         import queue as _q
         ctx = mp.get_context("spawn")
         pq, rq = ctx.Queue(), ctx.Queue()
-        deadline = time.time() + budget
+        deadline = time.time() + max(0.0, budget - (time.monotonic() - t0))
         procs = [ctx.Process(target=_in_use_child, args=(pq, rq, deadline), daemon=True) for _ in range(helpers)]
         for pr in procs:
             pr.start()
     except Exception:  # noqa: BLE001
-        return in_use_paths(budget, on_step)
+        return _psutil_files(out, todo, t0, budget, on_step)
     try:
-        out = {}
-        win = (paths.kf("Windows") or r"C:\Windows").lower()
-        me = os.getpid()
-        todo = []
-        for p in psutil.process_iter(["name", "exe", "cmdline"]):
-            try:
-                info = p.info
-            except Exception:  # noqa: BLE001
-                continue
-            name = info.get("name") or tr("a program")
-            cands = [info.get("exe"), _cwd(p, info)]
-            cmd = info.get("cmdline") or []
-            cands += _cmd_paths(cmd)
-            for x in cands:
-                if x:
-                    out.setdefault(_norm(x.strip().rstrip("\\")), name)
-            if p.pid != me and _inspectable(info.get("name")):
-                todo.append((0 if not (info.get("exe") or "").lower().startswith(win) else 1, p.pid, name))
-        todo.sort()
-        for _, pid, name in todo:
+        for _, pid, name, _ in todo:
             pq.put((pid, name))
         for _ in procs:
             pq.put(None)

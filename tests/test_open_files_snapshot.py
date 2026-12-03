@@ -1,0 +1,125 @@
+"""The cleaner's "which program has this file open" answer from one snapshot of the handle table (removal/handles.py):
+a file another program holds open is found (and named after that program), folders are not files, a program blocked
+on a pipe does not hold the answer up, a handle whose name never comes back is skipped without losing the others,
+and anything that breaks makes the caller fall back to psutil instead of taking a half answer."""
+import os
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+import unittest
+from unittest import mock
+
+from stellarhub.engine.removal import cleaner, handles
+
+# a child that holds `path` open (and the folder it is in, as a handle of its own) until its stdin closes: it sits
+# in a blocking, synchronous read of a pipe the whole time (the case where asking a handle's name can hang)
+HOLDER = r"""
+import ctypes, sys
+from ctypes import wintypes as wt
+k = ctypes.WinDLL("kernel32", use_last_error=True)
+k.CreateFileW.restype = wt.HANDLE
+k.CreateFileW.argtypes = [wt.LPCWSTR, wt.DWORD, wt.DWORD, ctypes.c_void_p, wt.DWORD, wt.DWORD, wt.HANDLE]
+f = open(sys.argv[1], "rb")
+d = k.CreateFileW(sys.argv[2], 1, 7, None, 3, 0x02000000, None)   # FILE_LIST_DIRECTORY, FILE_FLAG_BACKUP_SEMANTICS
+print("ready", flush=True)
+sys.stdin.read()
+"""
+
+
+@unittest.skipUnless(os.name == "nt", "Windows handle table")
+class OpenFilesSnapshot(unittest.TestCase):
+    def setUp(self):
+        self.dir = tempfile.mkdtemp(prefix="sh-open-files-")
+        self.sub = os.path.join(self.dir, "work")
+        os.makedirs(self.sub)
+        self.file = os.path.join(self.sub, "held.bin")
+        with open(self.file, "wb") as fh:
+            fh.write(b"x" * 100)
+        self.child = subprocess.Popen([sys.executable, "-c", HOLDER, self.file, self.sub], stdin=subprocess.PIPE,
+                                      stdout=subprocess.PIPE)
+        self.assertEqual(self.child.stdout.readline().strip(), b"ready")
+
+    def tearDown(self):
+        try:
+            self.child.stdin.close()
+            self.child.wait(10)
+            self.child.stdout.close()
+        finally:
+            import shutil
+            shutil.rmtree(self.dir, ignore_errors=True)
+
+    def test_a_file_another_program_holds_is_found_but_not_its_folder(self):
+        t = time.monotonic()
+        got = handles.open_files([self.child.pid])
+        self.assertLess(time.monotonic() - t, 10)
+        mine = [os.path.normcase(p) for p in got.get(self.child.pid, [])]
+        self.assertIn(os.path.normcase(self.file), mine)
+        self.assertNotIn(os.path.normcase(self.sub), mine)      # a folder handle is not an open file (as psutil)
+
+    def test_the_cleaner_keeps_the_folder_of_a_held_file(self):
+        for fn in (cleaner.in_use_paths, cleaner.in_use_isolated):
+            got = fn()
+            self.assertIn(cleaner._norm(self.file), got, fn.__name__)
+            self.assertIn("python", got[cleaner._norm(self.file)].lower())
+            self.assertEqual(cleaner._user_for(self.sub, got), got[cleaner._norm(self.file)])
+
+    def test_the_same_answer_as_psutil(self):
+        import psutil
+        try:
+            old = {os.path.normcase(f.path) for f in psutil.Process(self.child.pid).open_files()}
+        except psutil.Error:
+            self.skipTest("psutil can't read this process")
+        new = {os.path.normcase(p) for p in handles.open_files([self.child.pid]).get(self.child.pid, [])}
+        self.assertEqual(old, new)
+
+
+class Watchdog(unittest.TestCase):
+    def test_a_handle_that_never_answers_is_skipped_and_the_rest_are_named(self):
+        release = threading.Event()
+        work = {7: [1, 2, 3, 4]}
+
+        def name_of(hp, hv, bufs):
+            if hv == 2:
+                release.wait(30)           # stuck: Windows never gives this handle's name back
+            return (f"\\Device\\HarddiskVolume9\\f{hv}.bin", False)
+
+        with mock.patch.object(handles, "file_handles", return_value=work), \
+                mock.patch.object(handles, "_devices", return_value={"\\device\\harddiskvolume9": "Q:"}), \
+                mock.patch.object(handles._Worker, "name_of", staticmethod(name_of)), \
+                mock.patch.object(handles, "HANG_S", 0.3), \
+                mock.patch.object(handles, "_open_process", return_value=1), \
+                mock.patch.object(handles, "_close", return_value=True):
+            t = time.monotonic()
+            got = handles.open_files([7])
+            took = time.monotonic() - t
+        release.set()
+        self.assertLess(took, 5)
+        self.assertEqual(got, {7: [r"Q:\f1.bin", r"Q:\f3.bin", r"Q:\f4.bin"]})
+
+    def test_a_worker_that_breaks_is_not_taken_for_an_answer(self):
+        def boom(hp, hv, bufs):
+            raise ValueError("broken")
+        with mock.patch.object(handles, "file_handles", return_value={7: [1]}), \
+                mock.patch.object(handles._Worker, "name_of", staticmethod(boom)), \
+                mock.patch.object(handles, "_open_process", return_value=1), \
+                mock.patch.object(handles, "_close", return_value=True):
+            with self.assertRaises(OSError):
+                handles.open_files([7])
+        with mock.patch.object(handles, "open_files", side_effect=OSError("broken")):
+            self.assertIsNone(cleaner._snapshot_files([(0, 7, "x.exe", None)], 1, None))
+
+
+class DosPaths(unittest.TestCase):
+    def test_paths(self):
+        dev = {"\\device\\harddiskvolume3": "C:"}
+        self.assertEqual(handles.dos_path(r"\Device\HarddiskVolume3\Users\a\f.txt", dev), r"C:\Users\a\f.txt")
+        self.assertEqual(handles.dos_path(r"\Device\Mup\server\share\f.txt", dev), r"\\server\share\f.txt")
+        self.assertEqual(handles.dos_path(r"\??\D:\x\y", dev), r"D:\x\y")
+        self.assertIsNone(handles.dos_path(r"\Device\HarddiskVolume7\x", dev))   # no drive letter
+        self.assertIsNone(handles.dos_path(r"\Device\NamedPipe", dev))
+
+
+if __name__ == "__main__":
+    unittest.main()
