@@ -47,23 +47,56 @@ def build_bundles(i18n_dir=None):
             continue
         names = [a + ".json" for a in areas if os.path.isfile(os.path.join(folder, a + ".json"))]
         out = os.path.join(base, "_bundle", lang + ".json")
+        out_py = os.path.join(base, "_bundle", lang + ".py.json")
         try:
-            newest = max([os.path.getmtime(os.path.join(folder, n)) for n in names] + [os.path.getmtime(os.path.join(os.path.dirname(base), "js", "i18n.js"))])
-            if os.path.isfile(out) and os.path.getmtime(out) >= newest:
+            newest = max([os.path.getmtime(os.path.join(folder, n)) for n in os.listdir(folder) if n.endswith(".json")]
+                         + [os.path.getmtime(os.path.join(os.path.dirname(base), "js", "i18n.js"))])
+            if all(os.path.isfile(f) and os.path.getmtime(f) >= newest for f in (out, out_py)):
                 continue
             merged = {}
             for n in names:
                 with open(os.path.join(folder, n), encoding="utf-8") as fh:
                     merged.update(json.load(fh))
+            # the engine merges every file of the folder in name order (_read_folder), the page in AREAS order: the
+            # few sentences two areas translate differently are kept apart, so the engine's text stays what it was
+            engine = _read_folder(folder)
+            differ = {k: v for k, v in engine.items() if merged.get(k) != v}
             os.makedirs(os.path.dirname(out), exist_ok=True)
-            tmp = out + ".tmp"
-            with open(tmp, "w", encoding="utf-8") as fh:
-                json.dump(merged, fh, ensure_ascii=False, separators=(",", ":"))
-            os.replace(tmp, out)
+            for path, data in ((out, merged), (out_py, differ)):
+                tmp = path + ".tmp"
+                with open(tmp, "w", encoding="utf-8") as fh:
+                    json.dump(data, fh, ensure_ascii=False, separators=(",", ":"))
+                os.replace(tmp, path)
             written += 1
         except (OSError, ValueError):
             pass  # no bundle: the page reads the single files
     return written
+
+
+def _read_folder(folder):
+    """A language's area files merged in name order (a broken file only leaves its area in English)."""
+    merged = {}
+    for name in sorted(os.listdir(folder)):
+        if name.endswith(".json"):
+            try:
+                with open(os.path.join(folder, name), encoding="utf-8") as fh:
+                    merged.update(json.load(fh))
+            except (OSError, ValueError):
+                pass
+    return merged
+
+
+def _read_bundle(base, lang):
+    """The installed program ships only the one-file dictionaries (packaging/StellarHub.spec): the page's bundle plus
+    the engine's few differences (build_bundles), one read each instead of 25 files. {} when there is none."""
+    merged = {}
+    for name in (lang + ".json", lang + ".py.json"):
+        try:
+            with open(os.path.join(base, "_bundle", name), encoding="utf-8") as fh:
+                merged.update(json.load(fh))
+        except (OSError, ValueError):
+            pass
+    return merged
 
 
 def windows_language():
@@ -92,14 +125,11 @@ def set_language(pref):
             return lang
         merged = {}
         folder = os.path.join(_ui_dir(), lang)
-        if lang != "en" and os.path.isdir(folder):
-            for name in sorted(os.listdir(folder)):
-                if name.endswith(".json"):
-                    try:
-                        with open(os.path.join(folder, name), encoding="utf-8") as fh:
-                            merged.update(json.load(fh))
-                    except (OSError, ValueError):
-                        pass  # a broken file only leaves its area in English
+        if lang != "en":  # the installed program's bundle; the area files from the source (or with no bundle)
+            if getattr(sys, "frozen", False) or not os.path.isdir(folder):
+                merged = _read_bundle(_ui_dir(), lang)
+            if not merged and os.path.isdir(folder):
+                merged = _read_folder(folder)
         _lang, _dict = lang, merged
     return lang
 

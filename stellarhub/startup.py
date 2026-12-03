@@ -171,26 +171,34 @@ def warm():
     """--warm (the installer, once the files are in place, with its progress window up): loads every DLL of the
     program once. The first time Windows runs a new file, Defender / SmartScreen scan it, and that can take 15-20 s
     on the first start of a fresh install or update, with nothing on screen. Paying it here, while the installer
-    shows its progress, makes the first real start as fast as any other."""
+    shows its progress, makes the first real start as fast as any other. Every other file is read once too: the
+    code archive (StellarHub.pkg), the standard library (base_library.zip) and the interface's files, which the start
+    opens right after (an antivirus that looks at a file when a new program first opens it does that here)."""
     t0 = time.monotonic()
     k32 = ctypes.windll.kernel32
     k32.LoadLibraryExW.restype = ctypes.c_void_p
-    n = 0
-    for root, _dirs, files in os.walk(config.base_dir()):
+    n = m = 0
+    # the exe's folder (StellarHub.pkg is there); from source, the package (never the repository's .git or venvs)
+    top = paths.program_dir() if config.FROZEN else os.path.join(config.base_dir(), "stellarhub")
+    for root, dirs, files in os.walk(top):
+        if root == top:  # a portable copy's settings and downloaded update are not the program
+            dirs[:] = [d for d in dirs if d.lower() not in ("data", "update")]
         for f in files:
+            path = os.path.join(root, f)
             if f.lower().endswith((".dll", ".pyd")):
-                path = os.path.join(root, f)
                 h = k32.LoadLibraryExW(path, None, 0x1)  # DONT_RESOLVE_DLL_REFERENCES: mapped (and scanned), not run
                 if h:
                     k32.FreeLibrary(ctypes.c_void_p(h))
                 n += 1
-            elif f.lower().endswith(".exe"):
+            else:
                 try:
-                    with open(os.path.join(root, f), "rb") as fh:
-                        fh.read(1 << 20)
+                    with open(path, "rb") as fh:
+                        while fh.read(1 << 20):
+                            pass
+                    m += 1
                 except OSError:
                     pass
-    print(f"[warm] {n} libraries in {time.monotonic() - t0:.1f} s", flush=True)
+    print(f"[warm] {n} libraries and {m} other files in {time.monotonic() - t0:.1f} s", flush=True)
 
 
 def cli_setup(pairs):

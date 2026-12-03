@@ -10,6 +10,13 @@
 #     (packaging/build.ps1, packaging/check_bootloader.py): the prebuilt one is byte-identical in thousands of other
 #     programs, some of them malware, and antivirus machine-learning models match on it.
 #   * everything else in _internal, so the install folder holds just StellarHub.exe and that one folder.
+#   * the Python code (PYZ) in StellarHub.pkg next to StellarHub.exe, not appended to it (append_pkg=False). Windows
+#     runs a new program only once the antivirus has scanned it, and it scanned the 5 MB exe with the archive inside
+#     for 9-16 s before any of StellarHub could start (Kaspersky, fresh unzip of the portable); a 0.4 MB exe starts
+#     in 0.2 s and the archive is read like any data file. The bootloader marks itself for this, so it still differs
+#     from the stock one.
+#   * only what runs: no UCRT forwarders (Windows 10+ always uses its own), no bz2/lzma (nothing unpacks such files;
+#     shutil and zipfile do without them), and of the translations only the one-file dictionaries the app reads.
 import os
 import sys
 
@@ -22,6 +29,11 @@ ASSETS = os.path.join(ROOT, "build", "assets")
 sys.path.insert(0, ROOT)
 from stellarhub import i18n as _i18n  # noqa: E402
 _i18n.build_bundles(os.path.join(ROOT, "stellarhub", "ui", "i18n"))
+# only the bundles ship (_ships below): a language without one would open in English, so the build stops instead
+_missing = [f"{c}{x}" for c in _i18n.CODES[1:] for x in (".json", ".py.json")
+            if not os.path.isfile(os.path.join(ROOT, "stellarhub", "ui", "i18n", "_bundle", c + x))]
+if _missing:
+    raise SystemExit("translation bundles missing (stellarhub/i18n.py build_bundles): " + ", ".join(_missing))
 
 a = Analysis(  # noqa: F821
     [os.path.join(ROOT, "run.py")],
@@ -40,9 +52,29 @@ a = Analysis(  # noqa: F821
               "setuptools", "pkg_resources", "pydoc", "doctest", "unittest",
               "xmlrpc", "ftplib", "curses", "_pyrepl", "asyncio", "pdb",
               # Pillow's AVIF codec (7.9 MB): the app icons come as PNG/ICO/WebP, never AVIF (WebP is kept)
-              "PIL._avif", "PIL.AvifImagePlugin"],
+              "PIL._avif", "PIL.AvifImagePlugin",
+              # bz2 / lzma: shutil (imported at every start) loaded both .pyd before main; no file StellarHub opens
+              # is compressed that way (its zips are deflate)
+              "bz2", "_bz2", "lzma", "_lzma"],
     noarchive=False,
 )
+
+
+def _ships(dest):
+    """False for what the frozen app never opens: the UCRT forwarders a CI Python brings along (Windows 10 and 11 use
+    the system's Universal CRT even when a copy sits next to the program; 43 files), and the translations area by
+    area (the page and the engine read ui/i18n/_bundle/<lang>.json, one file per language; i18n.set_language)."""
+    d = dest.replace("\\", "/").lower()
+    name = d.rsplit("/", 1)[-1]
+    if "/" not in d and (name.startswith("api-ms-win-") or name == "ucrtbase.dll"):
+        return False
+    if d.startswith("stellarhub/ui/i18n/") and not d.startswith("stellarhub/ui/i18n/_bundle/"):
+        return False
+    return True
+
+
+a.binaries = [e for e in a.binaries if _ships(e[0])]
+a.datas = [e for e in a.datas if _ships(e[0])]
 pyz = PYZ(a.pure)  # noqa: F821
 
 exe = EXE(  # noqa: F821
@@ -58,6 +90,7 @@ exe = EXE(  # noqa: F821
     disable_windowed_traceback=True,  # a failing worker process must not pop up a raw Python error dialog
     upx=False,
     uac_admin=False,  # starts as a normal user; administrator mode is the user's choice inside the app
+    append_pkg=False,  # the code in StellarHub.pkg beside the exe: see the notes at the top
 )
 coll = COLLECT(  # noqa: F821
     exe,
