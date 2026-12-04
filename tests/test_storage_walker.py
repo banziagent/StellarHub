@@ -46,7 +46,10 @@ def scandir_walk(s, target):
         d, p = work.pop()
         files, small, nf, nb, mt, kids = [], None, 0, 0, 0, []
         try:
-            with os.scandir(p) as it:
+            # os.scandir lists "p\*"; Windows Server 2025 trims a space or a dot from the end of a folder name even
+            # there ("trail \*" listed "trail"), so such a folder is read as it is through the \\?\ prefix
+            q = "\\\\?\\" + p if p[-1:] in (" ", ".") and not p.startswith("\\\\") else p
+            with os.scandir(q) as it:
                 for e in it:
                     st = e.stat(follow_symlinks=False)
                     attrs = st.st_file_attributes
