@@ -126,11 +126,19 @@ class Fallbacks(unittest.TestCase):
 class SameAsPowerShell(unittest.TestCase):
     def test_store_apps(self):
         from stellarhub.engine import appx
-        mine = {(p["PackageFullName"], p["InstallLocation"]) for p in appx.main_packages()}
-        out = _ps("Get-AppxPackage -PackageTypeFilter Main | ForEach-Object { $_.PackageFullName + '|' + $_.InstallLocation }")
-        theirs = {tuple(line.split("|", 1)) for line in out.splitlines() if "|" in line}
+        # Windows' folder can be spelled C:\WINDOWS on one side and C:\Windows on the other (same folder), and a
+        # package can update between the two reads (winget's source does it often): compare paths case-blind and
+        # read both again once if they differ
+        def both():
+            mine = {(p["PackageFullName"], os.path.normcase(p["InstallLocation"] or "")) for p in appx.main_packages()}
+            out = _ps("Get-AppxPackage -PackageTypeFilter Main | ForEach-Object { $_.PackageFullName + '|' + $_.InstallLocation }")
+            theirs = {(n, os.path.normcase(loc)) for n, loc in (line.split("|", 1) for line in out.splitlines() if "|" in line)}
+            return mine, theirs
+        mine, theirs = both()
         if not theirs:
             self.skipTest("Get-AppxPackage gave nothing")
+        if mine != theirs:
+            mine, theirs = both()
         self.assertEqual(mine, theirs)
 
     def test_system_log_errors(self):

@@ -448,11 +448,15 @@ def _scan_folders(job, s, target, whole_drive, threads, t0):
             kids = []
             try:
                 # The rules os.scandir(p) followed: it lists "p\*", so without long path support a folder whose
-                # "p\*" passes 259 characters can't be read; the trailing backslash keeps a last name ending in a
-                # space or a dot as it is (Windows trims those from the last part of a path).
+                # "p\*" passes 259 characters can't be read. Windows trims a space or a dot from the end of a
+                # path's names; a trailing backslash keeps them on some versions but not all (Server 2025 opened
+                # "trail" for "trail \"), so such a folder is opened with the \\?\ prefix, which takes it as is.
                 if not long_ok and len(p) + 2 >= 260:
                     raise FileNotFoundError(2, "path too long", p)
-                h = create(p if p.endswith("\\") else p + "\\", _LIST_DIRECTORY, 7, None, 3, _BACKUP_SEMANTICS, None)
+                q = p if p.endswith("\\") else p + "\\"
+                if q[-2:-1] in (" ", ".") and not q.startswith("\\\\?\\"):
+                    q = "\\\\?\\UNC\\" + q[2:] if q.startswith("\\\\") else "\\\\?\\" + q
+                h = create(q, _LIST_DIRECTORY, 7, None, 3, _BACKUP_SEMANTICS, None)
                 if h == invalid or not h:
                     raise ctypes.WinError(lasterr())
                 try:
