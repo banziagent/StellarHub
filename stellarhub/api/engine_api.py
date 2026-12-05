@@ -152,9 +152,11 @@ class EngineApi:
         return False
 
 
-def attach_telemetry(api, window):
+def attach_telemetry(api, window, now=False):
     """Builds the telemetry sampler off the start path (opening the performance counters takes ~0.5 s) and starts it
-    when the page has loaded."""
+    when the page has loaded. now: a start in the tray whose page loads later (lazypage.py): started at once (the tray
+    panel and the widget need it; it sleeps while nothing is on screen), and the page's load still tells WebView2 it is
+    hidden (_tele_refresh)."""
     def build_sampler():
         try:
             from ..engine.telemetry import Sampler
@@ -171,12 +173,18 @@ def attach_telemetry(api, window):
     sampler_thread = threading.Thread(target=build_sampler, daemon=True, name="sampler-init")
     sampler_thread.start()
 
+    started, once = [], threading.Lock()
+
     def start_sampler():
         sampler_thread.join(10)
-        if api._sampler:
-            api._sampler.start()
-            api._tele_refresh()
+        with once:
+            if api._sampler and not started:
+                started.append(1)
+                api._sampler.start()
+        api._tele_refresh()
     window.events.loaded += lambda: threading.Thread(target=start_sampler, daemon=True).start()
+    if now:
+        threading.Thread(target=start_sampler, daemon=True, name="sampler-start").start()
     watch_devices(api)
 
 

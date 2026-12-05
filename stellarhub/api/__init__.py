@@ -59,9 +59,49 @@ class Api(SettingsApi, MainWindowApi, WidgetApi, TrayPanelApi, EngineApi):
         self._senders = {}          # window -> Sender
         self._widget_pos_timer = None
         self._light = False         # light mode (3.0.0): what the interface resolved last (set_color_mode)
+        # A start in the tray that loads the page later (lazypage.py, round 5): "deferred" (not asked for yet),
+        # "loading" (on its way) or "ready" (ui_ready came). None: the page loads at the start, as always.
+        self._page = None
+        self._early = []            # what the main window was sent while its page was on its way: sent at ui_ready
 
     def _attach(self, window):
         self._window = window
+
+    def _load_page(self):
+        """A start in the tray: the main window's page starts loading now (lazypage.load). True when it was held."""
+        with self._lock:
+            if self._page != "deferred":
+                return False
+            self._page = "loading"
+        phase("page asked for")
+        from .. import lazypage
+        lazypage.load(self._window)
+        return True
+
+    def _begin_reveal(self):
+        """The user opened a window whose page is not there yet: the start screen comes up and the window shows once
+        the page has drawn its first frame (ui_ready -> _reveal), as at a normal start; at worst 45 s later."""
+        self._reveal_pending = True
+        try:
+            from .. import splash
+            splash.show()
+        except Exception as e:
+            print("splash:", e)
+        t = threading.Timer(45, self._reveal)
+        t.daemon = True
+        t.start()
+
+    def _page_ready(self):
+        """ui_ready of a page that loaded later: what was sent to it meanwhile goes now, in order, to a page that has
+        booted (a command sent before its scripts ran, like the tray's Settings, would have been lost)."""
+        with self._lock:
+            if self._page is None or self._page == "ready":
+                return False
+            self._page = "ready"
+            early, self._early = self._early, []
+        for code in early:
+            self._js(code)
+        return True
 
     def _on_screen(self):
         """Whether any StellarHub window can be seen: the main window (shown, not minimized), the tray panel or the
@@ -86,6 +126,7 @@ class Api(SettingsApi, MainWindowApi, WidgetApi, TrayPanelApi, EngineApi):
         if not self._reveal_pending:
             return
         self._reveal_pending = False
+        self._page_ready()  # (a page that loaded later and never said it was ready: the window shows anyway, at 45 s)
         try:  # from off screen to the primary monitor, where show_main maximizes it
             wa = winmgr.work_area()
             self._window.move(wa.left + 60, wa.top + 40)
@@ -107,6 +148,7 @@ class Api(SettingsApi, MainWindowApi, WidgetApi, TrayPanelApi, EngineApi):
         """The interface finished its first frame: logs how long the start took, from the process launch. Answers
         whether the window is on screen now (False when it started hidden in the tray): the UI plays the start sound."""
         phase("ui_ready")
+        late = self._page_ready()
         self._reveal()
         phase("revealed")
         shown = bool(self._visible)
@@ -118,7 +160,9 @@ class Api(SettingsApi, MainWindowApi, WidgetApi, TrayPanelApi, EngineApi):
                   f"{'administrator' if config.is_admin() else 'normal'})", flush=True)
         except Exception:
             pass
-        return shown
+        # a page that loaded later because the user opened the window: on screen, but not the start of the app ("late":
+        # no start sound, as when a start in the tray was opened later)
+        return "late" if late and shown else shown
 
     def _js(self, code, target=None, lossy=False):
         """Notifies the UI WITHOUT waiting, and in order (one sender thread per window)."""
@@ -126,6 +170,14 @@ class Api(SettingsApi, MainWindowApi, WidgetApi, TrayPanelApi, EngineApi):
         if w is None:
             return
         with self._lock:
+            if w is self._window and self._page in ("deferred", "loading"):
+                # a start in the tray whose page is not there yet: nothing to tell it before it is asked for (it reads
+                # everything when it starts); once asked for, kept for its ui_ready (live samples are not)
+                if self._page == "loading" and not lossy:
+                    if len(self._early) >= Sender.LIMIT:  # (a page that never comes: bounded, like a sender's queue)
+                        del self._early[0]
+                    self._early.append(code)
+                return
             sd = self._senders.get(w)
             if sd is None:
                 sd = self._senders[w] = Sender(w)

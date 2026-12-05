@@ -1472,7 +1472,7 @@ SH.boot = async () => {
   const idle = f => window.requestIdleCallback ? requestIdleCallback(f, { timeout: 400 }) : setTimeout(f, 50);
   /* with them, the saved settings come out of the address (?lang=, ?look=, ?theme=: i18n.js cleanUrl) */
   const afterShown = () => { if (SH.i18n && SH.i18n.cleanUrl) SH.i18n.cleanUrl(); SH.modulesReady(); };
-  SH.booted = true; requestAnimationFrame(() => SH.call('ui_ready').then(v => { SH.emit('shown', { shown: v !== false }); idle(afterShown); }));
+  SH.booted = true; requestAnimationFrame(() => SH.call('ui_ready').then(v => { SH.emit('shown', { shown: v !== false, late: v === 'late' }); idle(afterShown); }));
   setTimeout(afterShown, 3000);
   bootDone();
   /* the page can reload (language change) while a task keeps running in Python: its waiters are gone, so say it is

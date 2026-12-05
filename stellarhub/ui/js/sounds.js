@@ -38,8 +38,8 @@ SH.on('boot', () => {
 SH.on('setting', ({ key, val }) => { if (key === 'sounds' && val) idle(() => sound.preload(COMMON)); });
 
 /* ---------- the window appears ---------- */
-SH.on('shown', ({ shown }) => {
-  if (!shown) return;  /* started hidden in the tray with Windows: no sound when it is opened later */
+SH.on('shown', ({ shown, late }) => {
+  if (!shown || late) return;  /* started hidden in the tray with Windows: no sound when it is opened later (late: its page loaded then) */
   let again = false; try { again = !!sessionStorage.getItem('sh.started'); sessionStorage.setItem('sh.started', '1'); } catch {}
   if (again) return;   /* a reload (language change): it already greeted */
   const s = state.settings, asked = +s.adminAsked || 0;

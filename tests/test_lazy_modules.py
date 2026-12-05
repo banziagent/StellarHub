@@ -54,7 +54,7 @@ class Shell(unittest.TestCase):
         self.shell = read("js", "shell.js")
 
     def test_loaded_once_the_window_is_on_screen_and_never_later_than_3_s(self):
-        self.assertIn("SH.call('ui_ready').then(v => { SH.emit('shown', { shown: v !== false }); idle(afterShown); })", self.shell)  # in the first idle moment after (round 3)
+        self.assertIn("SH.call('ui_ready').then(v => { SH.emit('shown', { shown: v !== false, late: v === 'late' }); idle(afterShown); })", self.shell)  # in the first idle moment after (round 3)
         self.assertIn("const afterShown = () => { if (SH.i18n && SH.i18n.cleanUrl) SH.i18n.cleanUrl(); SH.modulesReady(); };", self.shell)
         self.assertIn("setTimeout(afterShown, 3000)", self.shell)
         self.assertIn("SH.emit('modules:loaded')", self.shell)

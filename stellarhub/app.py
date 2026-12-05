@@ -90,6 +90,12 @@ def main():
 
     api = Api()
     api._visible = not launch.hidden  # before anything can show the window (a second copy's "show" via listen_single)
+    # opened with Windows, in the tray: the page loads when the user opens the window or once the PC is quiet (lazypage)
+    defer = startup.defer_page(launch)
+    if defer:
+        from . import lazypage
+        defer = lazypage.install()
+        api._page = "deferred" if defer else None
     _phase("api built")
     title = tr("StellarHub (administrator)") if is_admin() else "StellarHub"
     from .chrome import Chrome
@@ -116,7 +122,11 @@ def main():
     api._chrome = Chrome(window, on_state)
     api._chrome.light = api._light
     # with the start screen up, the window is placed and maximized when it is revealed (Api._reveal)
-    window.events.shown += lambda: (None if api._reveal_pending else api._chrome.setup(start_max=True), winmgr.grant_media(window))
+    window.events.shown += lambda: (None if api._reveal_pending else api._chrome.setup(start_max=True),
+                                    None if defer else winmgr.grant_media(window))
+    if defer:  # the frame is made as before; its WebView2 starts later, and camera/microphone are granted then
+        window.events.before_show += lazypage.restore
+        lazypage.on_ready(lambda: winmgr.grant_media(window))
     window.events.closing += api._on_closing
     window.events.before_show += lambda: startup.allow_shutdown_close(api, window)  # a sign-out is never held up
     window.events.before_show += lambda: startup.skip_request_events(window)  # the page's files load without Python
@@ -141,7 +151,7 @@ def main():
     from .engine import jobs
     jobs.set_emitter(lambda ev, data: api._js(f"window.SH && SH.emit({json.dumps(ev)}, {json.dumps(data)})",
                                               lossy=isinstance(data, dict) and data.get("kind") == "progress"))
-    attach_telemetry(api, window)
+    attach_telemetry(api, window, now=defer)
 
     # Autopilot: runs the routines while the app is open, also hidden in the tray
     try:
@@ -169,6 +179,8 @@ def main():
     winmgr.watch_ui(window, lambda: max([s.busy_for() for s in list(api._senders.values())] or [0]),
                     quiet_fn=lambda: not api._on_screen())
     window.events.loaded += lambda: _phase("page loaded")
+    if defer:
+        startup.page_later(api)
     _phase("engine attached")
     startup.refresh_ui_cache()
     # last before the window: it needs .NET (pythonnet), which the prefetch thread is still loading. Here the work above

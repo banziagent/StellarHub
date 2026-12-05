@@ -266,6 +266,15 @@ class MainWindowApi:
         return False
 
     def show_main(self):
+        if self._page in ("deferred", "loading"):   # a start in the tray whose page is not there yet (lazypage.py)
+            self._visible = True
+            self._tele_refresh()
+            if not self._reveal_pending:
+                self._begin_reveal()
+            self._load_page()
+            if self._page == "ready":  # (its ui_ready came in the meantime)
+                self._reveal()
+            return True
         self._visible = True
         self._tele_refresh()
         tb = getattr(self, "_taskbar", None)

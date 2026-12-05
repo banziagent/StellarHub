@@ -298,6 +298,67 @@ def install_staged_update(splash_on):
 
 
 
+# ---------------------------------------------------------------- the page, later (lazypage.py)
+PAGE_LATER_S = 300.0       # a start in the tray loads its page this long after the start at the earliest,
+PAGE_LATER_MAX_S = 1200.0  # once the PC is quiet, and at the latest this long after (unless something is full screen)
+PAGE_CHECK_S = 30.0
+PAGE_QUIET_CPU = 35.0      # % of the whole processor over the last PAGE_CHECK_S
+
+
+def defer_page(launch, s=None):
+    """A start in the tray (with Windows) leaves the main window's page for later, unless the widget opens at the start
+    (the page opens it: WebView2 starts for it anyway)."""
+    if not launch.hidden:
+        return False
+    try:
+        s = settings.get() if s is None else s
+        return not s.get("widgetWasOpen")
+    except Exception:  # noqa: BLE001
+        return False
+
+
+def _cpu_busy(prev):
+    """% of the whole processor used since prev (psutil.cpu_times of the last call); (busy or None, now)."""
+    import psutil
+    now = psutil.cpu_times()
+    if prev is None:
+        return None, now
+    total = sum(now) - sum(prev)
+    idle = now.idle - prev.idle
+    return (100.0 * (1 - idle / total) if total > 0 else None), now
+
+
+def page_later(api, first=PAGE_LATER_S, last=PAGE_LATER_MAX_S, every=PAGE_CHECK_S, quiet=PAGE_QUIET_CPU):
+    """What the page does on its own while hidden (the update check, Home's quiet check of app updates) still happens
+    the same day: the page loads, still hidden, once the sign-in rush is over: `first`
+    seconds after the start, when the processor was under `quiet` % for `every` seconds and nothing is full screen (a
+    game, a presentation); after `last` seconds it no longer waits for a quiet moment. The user opening the window first
+    makes this moot."""
+    def run():
+        t0 = time.monotonic()
+        time.sleep(max(0.0, first - every))
+        _, prev = _cpu_busy(None)
+        while api._page == "deferred":
+            time.sleep(every)
+            if api._page != "deferred":
+                return
+            busy, prev = _cpu_busy(prev)
+            try:
+                from .engine import autopilot
+                full = autopilot.fullscreen_state()
+            except Exception:  # noqa: BLE001
+                full = 0
+            if full:
+                continue
+            if (busy is not None and busy < quiet) or time.monotonic() - t0 >= last:
+                phase(f"page loads in the background (processor {busy if busy is None else round(busy)} %)")
+                api._load_page()
+                return
+    t = threading.Thread(target=run, daemon=True, name="page-later")
+    t.start()
+    return t
+
+
 def ui_port():
     """A stable port for the interface: the page's local storage (language, small preferences) belongs to the
     address, so it must not change between starts. If ours is taken, pick a free one and remember it."""

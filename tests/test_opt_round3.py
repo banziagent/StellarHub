@@ -165,7 +165,7 @@ class ModulesWhenIdle(unittest.TestCase):
     def test_after_the_window_shows_in_the_first_idle_moment(self):
         shell = read("stellarhub", "ui", "js", "shell.js")
         self.assertIn("requestIdleCallback(f, { timeout: 400 })", shell)
-        self.assertIn("SH.call('ui_ready').then(v => { SH.emit('shown', { shown: v !== false }); idle(afterShown); })", shell)
+        self.assertIn("SH.call('ui_ready').then(v => { SH.emit('shown', { shown: v !== false, late: v === 'late' }); idle(afterShown); })", shell)
         self.assertIn("setTimeout(afterShown, 3000)", shell)  # and never later
         self.assertIn("const afterShown = () => { if (SH.i18n && SH.i18n.cleanUrl) SH.i18n.cleanUrl(); SH.modulesReady(); };", shell)
         i18n = read("stellarhub", "ui", "js", "i18n.js")
