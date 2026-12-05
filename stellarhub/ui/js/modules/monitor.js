@@ -22,7 +22,12 @@ function rgba(c, a) {
   if (h[0] === '#') { const n = parseInt(h.slice(1), 16); return `rgba(${n >> 16 & 255},${n >> 8 & 255},${n & 255},${a})`; }
   const p = h.match(/[\d.]+/g) || [158, 214, 255]; return `rgba(${p[0]},${p[1]},${p[2]},${a})`;
 }
+/* drawGen: changes when every chart has to draw again even if its data did not: the colors were read again, the window came
+   back (a hidden window may lose a canvas's pixels), a canvas got its context back */
+let drawGen = 0;
+document.addEventListener('visibilitychange', () => { if (!document.hidden) drawGen++; });
 function readColors() {
+  drawGen++;
   const cs = getComputedStyle(document.documentElement);
   ['accent', 'accent2', 'ok', 'warn', 'bad', 'line', 'mute', 'faint', 'ink', 'deep'].forEach(k => C[k] = cs.getPropertyValue('--' + k).trim());
 }
@@ -46,17 +51,26 @@ class Chart {
     new ResizeObserver(() => this.size()).observe(canvas);
     canvas.addEventListener('pointermove', e => { const r = canvas.getBoundingClientRect(); this.hx = e.clientX - r.left; });
     canvas.addEventListener('pointerleave', () => { this.hx = null; });
+    canvas.addEventListener('contextrestored', () => { this.drew = ''; });
   }
   replay() { this.reveal.set(0); this.reveal.t = 1; }
   size() {
     const r = this.c.getBoundingClientRect(); if (!r.width || !r.height) return;
     const d = Math.min(2, devicePixelRatio || 1);
     this.c.width = Math.round(r.width * d); this.c.height = Math.round(r.height * d); this.w = r.width; this.h = r.height;
-    this.ctx.setTransform(d, 0, 0, d, 0, 0);
+    this.ctx.setTransform(d, 0, 0, d, 0, 0); this.drew = '';
   }
+  /* Drawn only when what it shows changed: the glide between two samples lasts 700 ms, then the chart stands still until the
+     next one (300 ms of each second at the normal rate, 1.3 s of each 2 s at Saver), and redrawing the same picture every tick
+     still cost a raster and a composite of every chart (round 5: Live Monitor's GPU process). What it shows: the glide (frac),
+     the data (the sample's time), the reveal and the auto scale (springs, set on their target once they rest), the hover,
+     the colors, the size (size() empties the canvas) and the pause. */
   draw(frac, dt) {
     const { ctx, w, h, o } = this; if (!w || !h) { this.size(); return; }
-    this.reveal.step(dt);
+    this.reveal.step(dt); if (this.reveal.idle) this.reveal.set(this.reveal.t);
+    const key = `${frac}|${lastPush}|${paused}|${this.reveal.v}|${o.max === 'auto' ? this.mx.v + '|' + this.mx.t : ''}|${this.hx}|${drawGen}`;
+    if (key === this.drew && (o.max !== 'auto' || this.mx.idle)) return;
+    this.drew = key;
     ctx.clearRect(0, 0, w, h);
     const K = SH.chartKit, lab = h >= 110 && !o.bare, top = 6, B = h - (lab ? K.xpad : 3);
     K.grid(ctx, 0, w, top, B, o.grid);
@@ -64,7 +78,7 @@ class Chart {
     const series = o.series.filter(s => !(s.opt && REAL() && !SH.tele.has(s.key))).map(s => ({ ...s, data: hist(s.key).slice(-(o.n + 2)) }));
     if (!series.length) { ctx.clearRect(0, 0, w, h); return; }
     let max = o.max;
-    if (max === 'auto') { let m = o.min; series.forEach(s => s.data.forEach(v => { if (v > m) m = v; })); this.mx.t = m * 1.18; this.mx.step(dt); max = this.mx.v; }
+    if (max === 'auto') { let m = o.min; series.forEach(s => s.data.forEach(v => { if (v > m) m = v; })); this.mx.t = m * 1.18; this.mx.step(dt); if (this.mx.idle) this.mx.set(this.mx.t); max = this.mx.v; }
     const step = w / (o.n - 1), ph = B - top;
     ctx.save(); ctx.beginPath(); ctx.rect(0, 0, w * Math.max(0, Math.min(1, this.reveal.v)), h); ctx.clip();
     series.forEach(s => {
@@ -669,15 +683,19 @@ R.battery = (el, t) => {
   /* chart: the Windows report for the last 24 h if it has changes; otherwise what was measured this session */
   let pts = null;
   let batLeft = _t('24 h ago');
-  const cvs = S(el, 'bCh'); const ctx = cvs.getContext('2d'); const rv = new Spring(0, 30, 10); let w = 0, h = 0;
-  const size = () => { const r = cvs.getBoundingClientRect(); if (!r.width || !r.height) return; const d = Math.min(2, devicePixelRatio || 1); cvs.width = r.width * d; cvs.height = r.height * d; w = r.width; h = r.height; ctx.setTransform(d, 0, 0, d, 0, 0); };
+  const cvs = S(el, 'bCh'); const ctx = cvs.getContext('2d'); const rv = new Spring(0, 30, 10); let w = 0, h = 0, drew = '';
+  const size = () => { const r = cvs.getBoundingClientRect(); if (!r.width || !r.height) return; const d = Math.min(2, devicePixelRatio || 1); cvs.width = r.width * d; cvs.height = r.height * d; w = r.width; h = r.height; ctx.setTransform(d, 0, 0, d, 0, 0); drew = ''; };
+  cvs.addEventListener('contextrestored', () => { drew = ''; });
   new ResizeObserver(size).observe(cvs);
   const session = () => SH.tele.hist.battery.map(c => ({ c, plugged: !!V().charging }));
   batChart = {
     replay() { rv.set(0); rv.t = 1; },
     draw(dt) {
-      if (!w) { size(); return; } rv.step(dt); ctx.clearRect(0, 0, w, h);
-      const data = pts || (REAL() ? session() : BAT24); if (data.length < 2) return;
+      if (!w) { size(); return; } rv.step(dt); if (rv.idle) rv.set(rv.t);
+      /* drawn only when it changed, as Chart.draw */
+      const data = pts || (REAL() ? session() : BAT24), key = `${rv.v}|${lastPush}|${drawGen}|${data.length}|${batLeft}`;
+      if (key === drew) return; drew = key; ctx.clearRect(0, 0, w, h);
+      if (data.length < 2) return;
       const K = SH.chartKit, B = h - K.xpad, st = w / (data.length - 1), y = c => 6 + (B - 6) * (1 - c / 100);
       ctx.fillStyle = rgba(C.ink, .05); data.forEach((p, i) => { if (p.plugged) ctx.fillRect(i * st - st / 2, 0, st + .5, h); });
       K.grid(ctx, 0, w, 6, B, 4);
@@ -910,10 +928,13 @@ tickers.add((dt, t) => {
   if (!visible()) return;
   const tc = T[curTab]; if (!tc) return;
   const minI = SH.effInt() === 'min';
-  const frac = paused ? frozenFrac : minI ? 0 : Math.min(1, (t - lastPush) / 700);
+  /* lighter effects: the glide moves in 12 steps (one every ~58 ms, about 17 a second; the line moves ~1 px a step), so the
+     charts are drawn about half as often while they glide (Chart.draw skips a frame that would show the same) */
+  const g = Math.min(1, (t - lastPush) / 700), frac = paused ? frozenFrac : minI ? 0 : state.lite ? Math.ceil(g * 12) / 12 : g;
   for (const b of tc.nums) { b.s.step(dt); const s = b.nil ? '—' : b.fmt(Math.max(0, b.s.v)); if (s !== b.last) { b.el.textContent = s; b.last = s; } }
-  for (const b of tc.bars) { b.s.step(dt); b.el.style.transform = b.axis === 'y' ? `scaleY(${b.s.v.toFixed(4)})` : `scaleX(${b.s.v.toFixed(4)})`; }
-  for (const b of tc.arcs) { b.s.step(dt); b.el.setAttribute('stroke-dasharray', `${(b.len * b.s.v).toFixed(2)} ${b.total}`); }
+  /* a bar or ring at rest is not written again (each write restyled it at every tick) */
+  for (const b of tc.bars) { b.s.step(dt); const s = b.axis === 'y' ? `scaleY(${b.s.v.toFixed(4)})` : `scaleX(${b.s.v.toFixed(4)})`; if (s !== b.last) { b.el.style.transform = s; b.last = s; } }
+  for (const b of tc.arcs) { b.s.step(dt); const s = `${(b.len * b.s.v).toFixed(2)} ${b.total}`; if (s !== b.last) { b.el.setAttribute('stroke-dasharray', s); b.last = s; } }
   if (!minI && !paused) for (const f of tc.fans) { const rpm = f.get(V()); if (!rpm) continue; f.a = (f.a + dt * rpm / 60 * 360 * .25) % 360; f.el.style.transform = `rotate(${f.a.toFixed(1)}deg)`; }
   for (const c of tc.charts) c.draw(frac, dt);
   if (curTab === 'battery' && batChart) batChart.draw(dt);

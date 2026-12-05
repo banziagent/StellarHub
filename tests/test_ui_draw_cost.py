@@ -1,0 +1,124 @@
+"""What the interface costs to draw on weak integrated graphics (round 5, measured in headless Edge on an Intel HD 515).
+
+- Live Monitor's charts are drawn only when what they show changed: the glide between two samples lasts 700 ms, then a
+  chart stands still until the next sample, and redrawing the same picture every tick still cost a raster and a
+  composite of every chart. With lighter effects the glide moves in 12 steps. Bars and rings at rest are not written again.
+- Lighter effects: the Mosaic's tiles lie flat (no tilt, no drawing floating in 3D), which made each tile three
+  composited layers.
+The functions run in Node, taken from the real files, with a small stand-in for the page."""
+import json
+import os
+import shutil
+import subprocess
+import tempfile
+import unittest
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+UI = os.path.join(ROOT, "stellarhub", "ui")
+
+
+def read(*p):
+    with open(os.path.join(UI, *p), encoding="utf-8") as fh:
+        return fh.read()
+
+
+def block(src, start, end):
+    i = src.index(start)
+    return src[i:src.index(end, i) + len(end)]
+
+
+def node(code):
+    d = tempfile.mkdtemp()
+    try:
+        f = os.path.join(d, "t.js")
+        with open(f, "w", encoding="utf-8") as fh:
+            fh.write(code)
+        r = subprocess.run(["node", f], capture_output=True, text=True, encoding="utf-8", timeout=60)
+        assert r.returncode == 0, r.stdout + r.stderr
+        return json.loads(r.stdout.strip().splitlines()[-1])
+    finally:
+        shutil.rmtree(d, True)
+
+
+CHART_STAGE = r"""
+const effInt = () => 'max';
+let lastPush = 1000, paused = false, drawGen = 1;
+const C = { accent: '#ff7a66', accent2: '#9ed6ff' }; const REAL = () => false; const rgba = c => c; const fmt1 = v => String(v); const _t = s => s;
+const data = { cpu: Array.from({ length: 90 }, (_, i) => i % 50), down: Array.from({ length: 90 }, (_, i) => 5 + i % 7) };
+const hist = k => data[k];
+const SH = { chartKit: { xpad: 17, grid() {}, ticks() {}, xlabels() {}, cursor() {}, tip() {} }, tele: { has: () => true } };
+globalThis.ResizeObserver = class { observe() {} };
+const mkCtx = () => { const c = { clears: 0 }; for (const m of ['save', 'restore', 'beginPath', 'rect', 'clip', 'moveTo', 'quadraticCurveTo', 'lineTo', 'stroke',
+  'setLineDash', 'closePath', 'fill', 'arc', 'fillRect', 'setTransform']) c[m] = () => {};
+  c.clearRect = () => { c.clears++; }; c.createLinearGradient = () => ({ addColorStop() {} }); return c; };
+const mkCanvas = () => { const ctx = mkCtx(), ls = {}; return { ctx, ls, getContext: () => ctx, addEventListener: (t, f) => { ls[t] = f; },
+  getBoundingClientRect: () => ({ left: 0, width: 300, height: 120 }) }; };
+globalThis.devicePixelRatio = 1.5;
+const out = x => console.log(JSON.stringify(x));
+"""
+
+
+@unittest.skipUnless(shutil.which("node"), "needs Node.js")
+class MonitorChartsDrawOnlyWhatChanged(unittest.TestCase):
+    def run_chart(self, script):
+        core = read("js", "core.js")
+        mon = read("js", "modules", "monitor.js")
+        code = block(core, "class Spring {", "\n}\n") + block(mon, "class Chart {", "\n}\n")
+        return node(CHART_STAGE + code + "\n" + script)
+
+    def test_a_chart_standing_still_is_not_drawn_again(self):
+        got = self.run_chart(r"""
+          const cv = mkCanvas(), ch = new Chart(cv, { series: [{ key: 'cpu', col: 'accent', fill: true }] }); ch.size();
+          const n = () => cv.ctx.clears, r = {};
+          for (let i = 0; i < 300; i++) ch.draw(1, .03);              /* the reveal plays and settles */
+          r.settled = n(); for (let i = 0; i < 50; i++) ch.draw(1, .03); r.still = n() - r.settled;
+          let k = n(); for (let i = 1; i < 10; i++) ch.draw(i / 10, .03); r.glide = n() - k;    /* a glide: every step drawn */
+          k = n(); ch.draw(1, .03); ch.draw(1, .03); r.end = n() - k;
+          k = n(); lastPush++; ch.draw(0, .03); ch.draw(0, .03); r.sample = n() - k;            /* a new sample */
+          k = n(); ch.hx = 40; ch.draw(0, .03); ch.draw(0, .03); ch.hx = null; ch.draw(0, .03); r.hover = n() - k;
+          k = n(); drawGen++; ch.draw(0, .03); r.colors = n() - k;
+          k = n(); ch.size(); ch.draw(0, .03); r.resized = n() - k;
+          k = n(); paused = true; ch.draw(0, .03); ch.draw(0, .03); r.paused = n() - k;
+          k = n(); cv.ls.contextrestored(); ch.draw(0, .03); r.restored = n() - k;
+          k = n(); ch.replay(); ch.draw(0, .03); ch.draw(0, .03); r.replay = n() - k;
+          out(r);""")
+        self.assertGreater(got["settled"], 10)
+        self.assertEqual(got["still"], 0)
+        self.assertEqual(got["glide"], 9)
+        self.assertEqual(got["end"], 1)
+        self.assertEqual(got["sample"], 1)
+        self.assertEqual(got["hover"], 2)
+        self.assertEqual(got["colors"], 1)
+        self.assertEqual(got["resized"], 1)
+        self.assertEqual(got["paused"], 1)
+        self.assertEqual(got["restored"], 1)
+        self.assertEqual(got["replay"], 2)
+
+    def test_an_auto_scale_chart_stops_once_its_scale_rests(self):
+        got = self.run_chart(r"""
+          const cv = mkCanvas(), ch = new Chart(cv, { max: 'auto', min: 20, series: [{ key: 'down', col: 'accent2', fill: true }] }); ch.size();
+          for (let i = 0; i < 400; i++) ch.draw(1, .03);
+          const a = cv.ctx.clears; for (let i = 0; i < 50; i++) ch.draw(1, .03);
+          data.down.push(400); data.down.shift(); lastPush++;            /* a spike: the scale grows, then rests again */
+          const b = cv.ctx.clears; for (let i = 0; i < 400; i++) ch.draw(1, .03);
+          const c = cv.ctx.clears; for (let i = 0; i < 50; i++) ch.draw(1, .03);
+          out({ still: cv.ctx.clears - c, grew: c - b, before: b - a, mx: ch.mx.v, t: ch.mx.t });""")
+        self.assertEqual(got["still"], 0)
+        self.assertGreater(got["grew"], 5)
+        self.assertEqual(got["before"], 0)
+        self.assertEqual(got["mx"], got["t"])
+
+    def test_the_loop_quantizes_the_glide_with_lighter_effects_and_skips_bars_at_rest(self):
+        src = read("js", "modules", "monitor.js")
+        self.assertIn("frac = paused ? frozenFrac : minI ? 0 : state.lite ? Math.ceil(g * 12) / 12 : g;", src)
+        self.assertIn("if (s !== b.last) { b.el.style.transform = s; b.last = s; }", src)
+        self.assertIn("if (s !== b.last) { b.el.setAttribute('stroke-dasharray', s); b.last = s; }", src)
+        # the battery chart too
+        self.assertIn("if (key === drew) return; drew = key; ctx.clearRect(0, 0, w, h);", src)
+        # colors read again, the window shown again: every chart draws again
+        self.assertIn("function readColors() {\n  drawGen++;", src)
+        self.assertIn("document.addEventListener('visibilitychange', () => { if (!document.hidden) drawGen++; });", src)
+
+
+if __name__ == "__main__":
+    unittest.main()

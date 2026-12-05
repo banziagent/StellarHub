@@ -418,8 +418,9 @@ tickers.add((dt, now) => {
   if (state.view !== ID || curTab !== 'map' || !TM.ctx) return;
   const lb = TM.labelA.idle; TM.labelA.step(dt);
   if (TM.A || TM.dirty || !lb) { TM.dirty = false; draw(now); }
-  const tip = TM.tipEl; if (tip) {
-    TM.tipX.step(dt); TM.tipY.step(dt); TM.tipA.step(dt);
+  /* the tooltip at rest is not written again (each write restyled it at every tick the map was open) */
+  const tip = TM.tipEl; if (tip && !(TM.tipX.idle && TM.tipY.idle && TM.tipA.idle && tip._shRest)) {
+    TM.tipX.step(dt); TM.tipY.step(dt); TM.tipA.step(dt); tip._shRest = TM.tipX.idle && TM.tipY.idle && TM.tipA.idle;
     tip.style.opacity = TM.tipA.v.toFixed(3);
     tip.style.transform = `translate3d(${TM.tipX.v.toFixed(1)}px,${TM.tipY.v.toFixed(1)}px,0) scale(${(.94 + .06 * TM.tipA.v).toFixed(3)})`;
   }
