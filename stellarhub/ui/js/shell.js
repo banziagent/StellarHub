@@ -435,7 +435,7 @@ function setTab(mid, tabId, quiet) {
   if (!quiet) {
     const a = anim(from, [{ opacity: 1, transform: 'translate3d(0,0,0) scale(1)' }, { opacity: 0, transform: `translate3d(${-dir * 22}px,0,0) scale(.985)` }], { d: 180, e: EASE.out });
     a && a.finished.then(() => { if (ms.tab !== prev) from.classList.remove('on'); }).catch(() => {});
-    anim(to, [{ opacity: 0, transform: `translate3d(${dir * 34}px,0,0) scale(.985)` }, { opacity: 1, transform: 'translate3d(0,0,0) scale(1)' }], { d: 460, delay: 30, e: EASE.glide });
+    anim(to, [{ opacity: 0, transform: `translate3d(${dir * 34}px,0,0) scale(.985)` }, { opacity: 1, transform: 'translate3d(0,0,0) scale(1)' }], { d: 460, delay: 30, e: EASE.glide, settle: true });
     if (fresh) assemble(to, 80, 32);
   } else { from.classList.remove('on'); }
   if (def.enterTab) try { def.enterTab(tabId, to, ctxFor(modById(mid))); } catch (e) { console.error(e); }
@@ -496,7 +496,9 @@ function go(name, opts = {}) {
     if (want && want !== modState[name].tab) setTab(name, want, true);
     renderTab(name, modState[name].tab);
   }
-  /* the incoming view starts clean: no leftovers from a previous exit (blur, scale, opacity) */
+  /* the incoming view starts clean: no leftovers from a previous exit (blur, scale, opacity). Its entrance lets go once it
+     ends (settle): held, it kept the whole view an opacity layer for as long as it was open, and every frame composited the
+     view through a surface of its own (round 5). The view stays a stacking context (base.css, isolation) as it was then. */
   to.getAnimations().forEach(a => a.cancel()); to.style.transform = to.style.filter = to.style.opacity = '';
   to.classList.add('is-on'); wakeView(to);
   const cam = S().camera && SH.effInt() !== 'min' && !state.lite;
@@ -505,17 +507,17 @@ function go(name, opts = {}) {
     SH.homeAnimating = true;
     if (cam) { warp.t = 1; setTimeout(() => { warp.t = 0; }, 260 * motion()); }
     outA = anim(from, [{ opacity: 1, transform: 'scale(1)' }, { opacity: 0, transform: `scale(${cam ? 1.9 : 1.05})` }], { d: cam ? 480 : 240, e: EASE.io });
-    anim(to, [{ opacity: 1 }, { opacity: 1 }], { d: 1 }); assemble(to, cam ? 200 : 60);
+    anim(to, [{ opacity: 1 }, { opacity: 1 }], { d: 1, settle: 'drop' }); assemble(to, cam ? 200 : 60);
   } else if (name === 'home') {
     SH.homeAnimating = true;
     if (cam) { warp.t = -.8; setTimeout(() => { warp.t = 0; }, 240 * motion()); }
     outA = anim(from, [{ opacity: 1, transform: 'scale(1)' }, { opacity: 0, transform: 'scale(.9)' }], { d: 260, e: EASE.out });
-    anim(to, [{ opacity: 0, transform: `scale(${cam ? 1.9 : 1.04})` }, { opacity: 1, transform: 'scale(1)' }], { d: cam ? 560 : 300, delay: 40, e: EASE.glide });
+    anim(to, [{ opacity: 0, transform: `scale(${cam ? 1.9 : 1.04})` }, { opacity: 1, transform: 'scale(1)' }], { d: cam ? 560 : 300, delay: 40, e: EASE.glide, settle: true });
     SH.emit('home:return');
   } else {
     if (cam) { warp.t = .45; setTimeout(() => { warp.t = 0; }, 180 * motion()); }
     outA = anim(from, [{ opacity: 1, transform: 'scale(1)' }, { opacity: 0, transform: `scale(${cam ? 1.18 : 1.03})` }], { d: 320, e: EASE.io });
-    anim(to, [{ opacity: 1 }, { opacity: 1 }], { d: 1 }); assemble(to, 120);
+    anim(to, [{ opacity: 1 }, { opacity: 1 }], { d: 1, settle: 'drop' }); assemble(to, 120);
   }
   const def = registry.modules[name];
   if (def) { try { def.enter && def.enter(); def.enterTab && def.enterTab(modState[name].tab, $(`#v-${name} .tab[data-tab="${modState[name].tab}"]`), ctxFor(m)); } catch (e) { console.error(e); } }

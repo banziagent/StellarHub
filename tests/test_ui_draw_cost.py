@@ -142,6 +142,24 @@ class MosaicFlatWithLighterEffects(unittest.TestCase):
         self.assertNotIn("translate3d(0,-50%,0)", css)
 
 
+class ModuleEntrancesLetGo(unittest.TestCase):
+    """A module's entrance (its view, a tab, every [data-asm] header and panel) settles once it ends: held, it kept them
+    composited layers (and the whole view an opacity surface) for as long as the module was open."""
+
+    def test_assemble_settles(self):
+        core = read("js", "core.js")
+        self.assertIn("{ d: 520, delay: base + Math.min(i, 14) * step, e: EASE.spring, settle: true }", core)
+
+    def test_the_view_and_tab_entrances_settle_and_the_view_stays_a_stacking_context(self):
+        shell = read("js", "shell.js")
+        self.assertEqual(shell.count("anim(to, [{ opacity: 1 }, { opacity: 1 }], { d: 1, settle: 'drop' });"), 2)
+        self.assertNotIn("{ opacity: 1 }], { d: 1 })", shell)
+        self.assertIn("{ d: 460, delay: 30, e: EASE.glide, settle: true });", shell)
+        self.assertIn("{ d: cam ? 560 : 300, delay: 40, e: EASE.glide, settle: true });", shell)
+        base = read("css", "base.css")
+        self.assertIn(".view{position:absolute;inset:0;visibility:hidden;pointer-events:none;isolation:isolate}", base)
+
+
 class CalmHomeWithLighterEffects(unittest.TestCase):
     """Lighter effects and nobody using the app (8 s): the GPU fans park and the sky holds still, so a calm Home draws a
     frame only when its data changes."""

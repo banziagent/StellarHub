@@ -400,7 +400,7 @@ html[data-int=min] .sk::after{animation:none}
 
 /* ---------- views and modules ---------- */
 #views{position:fixed;inset:var(--top) 0 0 0}
-.view{position:absolute;inset:0;visibility:hidden;pointer-events:none}
+.view{position:absolute;inset:0;visibility:hidden;pointer-events:none;isolation:isolate}  /* a stacking context, as its held entrance made it (shell.js go) */
 .view.is-on{visibility:visible;pointer-events:auto}
 /* a module that is not on screen keeps its DOM and its layout but is not rendered: visibility alone still had every
    visited module's subtree styled, painted and animated each frame (Home idle went from 46 % to 86 % of a core in the

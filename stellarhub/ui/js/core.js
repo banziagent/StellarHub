@@ -469,12 +469,14 @@ function anim(el, kf, o = {}) {
   mine.push(a);
   return a;
 }
-/* staggered entrance of everything marked [data-asm] inside a container */
+/* staggered entrance of everything marked [data-asm] inside a container. Settled once it ends (written in 2D, see settle):
+   held, its 3D end kept every header, tab bar and panel of a module a composited layer for as long as the module was open
+   (round 5: 9 of Live Monitor's 63 layers; each frame of its live charts composited all of them) */
 function assemble(root, base = 0, step = 40, sel = '[data-asm]') {
   $$(sel, root).forEach((el, i) => anim(el, [
     { opacity: 0, transform: 'translate3d(0,14px,0) scale(.97)' },
     { opacity: 1, transform: 'translate3d(0,0,0) scale(1)' }
-  ], { d: 520, delay: base + Math.min(i, 14) * step, e: EASE.spring }));
+  ], { d: 520, delay: base + Math.min(i, 14) * step, e: EASE.spring, settle: true }));
 }
 
 /* single per-frame animation loop */
