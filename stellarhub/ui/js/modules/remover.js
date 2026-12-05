@@ -404,12 +404,18 @@ function playRing(svg, delay = 0) { if (!svg) return; anim($('.rg', svg), [{ str
 const confColor = c => c >= 80 ? 'var(--ok)' : c >= 50 ? 'var(--warn)' : 'var(--faint)';
 const refreshers = new Set(); const refresh = () => refreshers.forEach(fn => { try { fn(); } catch (e) { console.error(e); } });
 let ctxRef = null;
+/* one uninstall at a time (a program's own or a batch: the engine refuses a second, remover.Busy): the page says so
+   before a flow or a batch starts */
+let unRuns = 0;
+const unBusy = () => unRuns > 0;
+const unBusySay = () => SH.toast(T('Another uninstall is running. Wait for it to finish.'), { kind: 'warning' });
 const sectionEl = () => $('#v-remover .mod');
 
 /* ================= uninstall flow ================= */
 const STEPS = [T('Mode'), T('Prepare'), T('Uninstall'), T('Leftovers'), T('Review'), T('Done')];
 function openFlow(progs, opts = {}) {
   const mod = sectionEl(); if (!mod || $('.rv-flow', mod)) return;
+  if (!opts.startAt && REAL() && unBusy()) { unBusySay(); return; }
   const one = progs.length === 1 ? progs[0] : null;
   const prot = progs.some(p => p.prot); rememberIcons(progs);
   const f = document.createElement('div'); f.className = 'rv-flow';
@@ -542,12 +548,15 @@ function openFlow(progs, opts = {}) {
     function wireCancel() { const c = $('#rfCancel', f); if (c) c.onclick = () => { job.cancel(); c.disabled = true; c.textContent = T('Cancelling…'); }; }
     wireCancel();
     let res;
+    unRuns++;
     try { res = await job; } catch (e) {
+      unRuns--;
       act.end(e.cancelled ? { cancelled: true } : { ok: false, error: jobErr(e) });
       rpStop(); tickers.delete(t2); busy = false; if (closed) return;
       if (e.cancelled) { SH.toast(T('Cancelled. Nothing else was touched.')); close(); return; }
       swap(body, SH.emptyState({ art: 'error', small: true, title: T('Could not uninstall'), text: esc(jobErr(e)) })); setFoot(`<span class="t"></span><button class="btn pri" data-x>${T('Close')}</button>`); return;
     }
+    unRuns--;
     rpStop(); tickers.delete(t2); busy = false;
     if (closed) { act.end(res && res.cancelled ? { cancelled: true } : { ok: true, summary: T('{name} uninstalled', { name: one.name }) }); return; }
     if (res.cancelled) { act.end({ cancelled: true }); SH.toast(res.abandoned ? T('StellarHub stopped waiting. The uninstaller is still open; nothing else was touched.') : T('Cancelled. The program is still installed.')); close(); return; }
@@ -839,6 +848,7 @@ function renderBatch(el) {
   list.addEventListener('click', e => { if (running || finished) return; const r = e.target.closest('.pr'); if (!r) return; const id = r.dataset.p; sel.has(id) ? sel.delete(id) : sel.add(id); const c = $('.check', r); c.classList.toggle('on', sel.has(id)); anim(c, [{ transform: 'scale(.75)' }, { transform: 'none' }], { d: 320, e: EASE.spring }); drawQueue(); });
   $('#rbGo', el).addEventListener('click', async () => {
     const ps = [...sel].map(id => PROGRAMS.find(p => p.id === id)).filter(Boolean); if (!ps.length || running) return;
+    if (REAL() && unBusy()) { unBusySay(); return; }
     SH.sound('delete');  /* the batch uninstall is confirmed */
     running = true; el.classList.add('running'); drawQueue();
     let all = [];
@@ -863,6 +873,7 @@ function renderBatch(el) {
       const subOf = p => `${p.silent ? T('Silent') : TC('Normal')}, ${fmtMB(p.mb)}`;
       const tickCur = () => { if (!cur) return; const it = $(`.qi[data-p="${cur.p.id}"] .rt span`, queue); if (!it) return; it.textContent = `${subOf(cur.p)} · ${mmss((Date.now() - cur.t0) / 1000)}`; };
       const endCur = () => { if (cur) { const it = $(`.qi[data-p="${cur.p.id}"] .rt span`, queue); if (it) it.textContent = subOf(cur.p); } cur = null; clearInterval(curTimer); curTimer = 0; };
+      unRuns++;
       try {
         const r = await SH.job('remover', 'batch_uninstall', [ps.map(p => p.eid), { quiet: mode === 'silent', level: 'moderate', restore_point: true }], { sound: 'task', onProgress: m => {
           const d = m.data || {};
@@ -896,7 +907,7 @@ function renderBatch(el) {
         if (still) SH.toast(T('The program is still registered: maybe you cancelled the uninstaller. Review the leftovers carefully.'), { ms: 6000, kind: 'warning' });
         left.forEach(([name, procs]) => SH.toast(T('{name}: its uninstaller left {apps} open. StellarHub did not wait for it; close it when you like.', { name, apps: procs.slice(0, 3).join(', ') }), { ms: 8000 }));
         SH.logActivity(T('{n} programs uninstalled in a batch', { n: ps.length }), { ic: 'remover', go: 'remover', tab: 'history', x: { k: 'rm', n: ps.length } });
-      } catch (e) { SH.toast(jobErr(e), { kind: 'error' }); } finally { rpStop(); endCur(); stallSay(null); goSay('', 'remover'); }
+      } catch (e) { SH.toast(jobErr(e), { kind: 'error' }); } finally { unRuns--; rpStop(); endCur(); stallSay(null); goSay('', 'remover'); }
       running = false; el.classList.remove('running');
       const done = document.createElement('div'); done.className = 'rd-acts'; done.style.marginTop = '8px';
       done.innerHTML = `<button class="btn sec lg" id="rbReview">${ic('eye')}${PL(all.length, 'Review {n} leftover', 'Review {n} leftovers')}</button>`;

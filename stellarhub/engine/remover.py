@@ -37,6 +37,23 @@ _progs_lock = threading.Lock()
 _scans = {}              # key -> {"program": p, "items": [...]}
 _watches = {}            # program id -> uninstaller.Watch while its uninstaller runs (uninstall_wait)
 _migrated = False
+_one_uninstall = threading.Lock()   # held by the uninstall or batch that runs: one at a time (Busy)
+
+
+class Busy(RuntimeError):
+    """Another uninstall (a program's own or a batch) is running: a second uninstaller next to it ends in error
+    (two MSI at once: 1618), so the second is refused before it touches anything."""
+
+
+class _OneAtATime:
+    def __enter__(self):
+        if not _one_uninstall.acquire(blocking=False):
+            raise Busy(tr("Another uninstall is running. Wait for it to finish."))
+        return self
+
+    def __exit__(self, *exc):
+        _one_uninstall.release()
+        return False
 
 
 class _Cancel:
@@ -372,7 +389,13 @@ def uninstall_wait(pid, action):
 
 def uninstall(job, pid, opts=None):
     """Restore point -> close the program -> official uninstaller (waiting for all its processes)
-    -> leftover scan. Leftovers are NOT deleted here: the UI shows them and the user chooses."""
+    -> leftover scan. Leftovers are NOT deleted here: the UI shows them and the user chooses. Not while another
+    uninstall or a batch runs (Busy)."""
+    with _OneAtATime():
+        return _uninstall(job, pid, opts)
+
+
+def _uninstall(job, pid, opts=None):
     opts = opts or {}
     p = _get(pid)
     mode = opts.get("mode", "normal")  # normal | quiet | forced
@@ -433,6 +456,12 @@ def uninstall(job, pid, opts=None):
 
 
 def batch_uninstall(job, pids, opts=None):
+    """The programs one after another; not while another uninstall or batch runs (Busy)."""
+    with _OneAtATime():
+        return _batch_uninstall(job, pids, opts)
+
+
+def _batch_uninstall(job, pids, opts=None):
     opts = opts or {}
     level = opts.get("level", "safe")
     if opts.get("restore_point", True) and system.is_admin():

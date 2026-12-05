@@ -509,5 +509,6 @@
   "The uninstaller has no window to show.": "アンインストーラーに表示できるウィンドウはありません。",
   "The uninstaller opens again with its windows. Follow its steps.": "アンインストーラーがウィンドウ付きでもう一度開きます。画面の手順に従ってください。",
   "StellarHub stopped waiting. The uninstaller is still open; nothing else was touched.": "StellarHub は待機を中止しました。アンインストーラーは開いたままで、ほかには何も変更していません。",
-  "Event": "イベント"
+  "Event": "イベント",
+  "Another uninstall is running. Wait for it to finish.": "別のアンインストールを実行中です。完了するまでお待ちください。"
 }

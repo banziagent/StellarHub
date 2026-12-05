@@ -509,5 +509,6 @@
   "The uninstaller has no window to show.": "O desinstalador não tem nenhuma janela para mostrar.",
   "The uninstaller opens again with its windows. Follow its steps.": "O desinstalador abre de novo com as janelas. Siga as etapas.",
   "StellarHub stopped waiting. The uninstaller is still open; nothing else was touched.": "O StellarHub parou de aguardar. O desinstalador continua aberto; nada mais foi alterado.",
-  "Event": "Evento"
+  "Event": "Evento",
+  "Another uninstall is running. Wait for it to finish.": "Já há uma desinstalação em andamento. Aguarde até que termine."
 }

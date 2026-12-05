@@ -91,6 +91,9 @@ class Job:
     def progress(self, pct=None, text=None, force=False, **data):
         self.sent.append(data)
 
+    def check(self):
+        pass
+
 
 class Batch(unittest.TestCase):
     def run_batch(self, results):
@@ -154,6 +157,86 @@ class Batch(unittest.TestCase):
             self.assertNotIn("y", remover._watches)
         finally:
             remover._watches.pop("y", None)
+
+
+class OneAtATime(unittest.TestCase):
+    """One uninstall at a time (#28): a program's own uninstall while a batch runs (or a batch while one runs) started
+    a second uninstaller next to the first (two MSI at once end in error 1618, two restore points, two Watches). The
+    second is refused with a clear message, before it touches anything; once the first ends it can run."""
+
+    def setUp(self):
+        self.release, self.inside = threading.Event(), threading.Event()
+        self.ran = []
+        progs = {k: {"id": k, "name": k.title(), "source": "win32"} for k in ("a", "b", "z")}
+
+        def uninstall(p, **k):
+            self.ran.append(p["id"])
+            self.inside.set()
+            self.release.wait(10)
+            return {"ok": True}
+        for x in (mock.patch.object(remover, "_get", lambda pid: progs[pid]),
+                  mock.patch.object(remover.uninstaller, "close_processes", return_value=[]),
+                  mock.patch.object(remover.uninstaller, "uninstall", side_effect=uninstall),
+                  mock.patch.object(remover.uninstaller, "still_registered", return_value=False),
+                  mock.patch.object(remover.scanner, "scan", return_value={"items": []}),
+                  mock.patch.object(remover.settings, "log"), mock.patch.object(remover, "_all", return_value=[]),
+                  mock.patch.object(remover.settings, "load", return_value={"default_level": "safe"})):
+            x.start()
+            self.addCleanup(x.stop)
+        self.addCleanup(self.release.set)
+
+    def start(self, fn, *args):
+        out = {}
+
+        def run():
+            try:
+                out["r"] = fn(Job(), *args)
+            except Exception as e:  # noqa: BLE001
+                out["e"] = e
+        t = threading.Thread(target=run, daemon=True)
+        t.start()
+        self.assertTrue(self.inside.wait(10))
+        return t, out
+
+    def test_a_single_uninstall_waits_for_no_batch(self):
+        t, out = self.start(remover.batch_uninstall, ["a", "b"], {"restore_point": False})
+        with self.assertRaises(remover.Busy) as c:
+            remover.uninstall(Job(), "z", {"restore_point": False})
+        self.assertIn("Another uninstall is running", str(c.exception))
+        self.release.set()
+        t.join(10)
+        self.assertEqual(self.ran, ["a", "b"])                      # z's uninstaller never ran
+        self.assertNotIn("e", out)
+        self.assertTrue(remover.uninstall(Job(), "z", {"restore_point": False})["uninstall"]["ok"])   # now it can
+
+    def test_a_batch_waits_for_no_single_uninstall(self):
+        t, out = self.start(remover.uninstall, "z", {"restore_point": False})
+        with self.assertRaises(remover.Busy):
+            remover.batch_uninstall(Job(), ["a", "b"], {"restore_point": False})
+        with self.assertRaises(remover.Busy):                       # nor a second one of its own
+            remover.uninstall(Job(), "a", {"restore_point": False})
+        self.release.set()
+        t.join(10)
+        self.assertEqual(self.ran, ["z"])
+        self.assertNotIn("e", out)
+
+    def test_a_failed_run_lets_the_next_one_in(self):
+        with mock.patch.object(remover, "_get", side_effect=KeyError("gone")):
+            with self.assertRaises(KeyError):
+                remover.uninstall(Job(), "q")
+        self.release.set()
+        self.assertTrue(remover.uninstall(Job(), "z", {"restore_point": False})["uninstall"]["ok"])
+
+    def test_the_page_asks_before_it_starts(self):
+        """The flow and the batch don't start a second one: the page says so at once (the engine refuses anyway)."""
+        with open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "stellarhub", "ui", "js",
+                               "modules", "remover.js"), encoding="utf-8") as fh:
+            js = fh.read()
+        self.assertIn("Another uninstall is running. Wait for it to finish.", js)
+        flow = js[js.index("function openFlow("):]
+        self.assertIn("unBusy()", flow[:flow.index("\n  const one")])
+        go = js[js.index("$('#rbGo', el).addEventListener('click'"):]
+        self.assertIn("unBusy()", go[:go.index("SH.sound('delete')")])
 
 
 class Retry(unittest.TestCase):

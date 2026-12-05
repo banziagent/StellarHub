@@ -227,6 +227,7 @@ class RemoverBatch(Node):
         code = "\n".join([js_line(src, "const PL = "), js_line(src, "const wait = "), js_line(src, "const fmtMB = "),
                           js_line(src, "const CHK = "), js_line(src, "const ALLCHK = "), js_function(src, "setTri"),
                           js_line(src, "const triKeys = "), js_line(src, "const QUEUE_EMPTY = "), js_object(src, "const API = {"),
+                          js_line(src, "let unRuns = "), js_line(src, "const unBusy = "), js_line(src, "const unBusySay = "),
                           js_function(src, "renderBatch")])
         out = self.run_js(STUBS.replace("REAL = () => true", "REAL = () => false") + r"""
           const sessions = [], qDays = 14, rnd = () => .5, leftoversFor = () => [], openFlow = noop;
@@ -250,6 +251,7 @@ class RemoverBatch(Node):
                           js_line(src, "const mmss = "), js_line(src, "const CHK = "), js_line(src, "const ALLCHK = "),
                           js_function(src, "setTri"), js_line(src, "const triKeys = "), js_line(src, "const QUEUE_EMPTY = "),
                           src[src.index("const mapItem = "):src.index("});", src.index("const mapItem = ")) + 3],
+                          js_line(src, "let unRuns = "), js_line(src, "const unBusy = "), js_line(src, "const unBusySay = "),
                           js_function(src, "renderBatch")])
         out = self.run_js(STUBS + r"""
           const byEid = new Map(), openFlow = noop;
@@ -272,6 +274,38 @@ class RemoverBatch(Node):
         self.assertEqual(out["two"], ["With warnings", "chip warn"])
         self.assertEqual(out["toasts"], [["The program is still registered: maybe you cancelled the uninstaller. Review the leftovers carefully.", "warning"]])
 
+    def test_a_second_batch_waits_for_the_first(self):
+        """#28: one uninstall at a time. While a batch runs, a batch started from the tab drawn again is refused with
+        a message (the engine would refuse it too), and once the first ends one can start."""
+        src = read("js", "modules", "remover.js")
+        code = "\n".join([js_line(src, "const PL = "), js_line(src, "const wait = "), js_line(src, "const fmtMB = "),
+                          js_line(src, "const mmss = "), js_line(src, "const CHK = "), js_line(src, "const ALLCHK = "),
+                          js_function(src, "setTri"), js_line(src, "const triKeys = "), js_line(src, "const QUEUE_EMPTY = "),
+                          src[src.index("const mapItem = "):src.index("});", src.index("const mapItem = ")) + 3],
+                          js_line(src, "let unRuns = "), js_line(src, "const unBusy = "), js_line(src, "const unBusySay = "),
+                          js_function(src, "renderBatch")])
+        out = self.run_js(STUBS + r"""
+          const byEid = new Map(), openFlow = noop;
+          El.prototype.insertAdjacentHTML = function (pos, h) { const tmp = new El('div'); tmp.innerHTML = h; for (const k of tmp.children.slice()) this.appendChild(k); };
+          El.prototype.replaceWith = function (n) { const p = this.parentElement; const i = p.children.indexOf(this); n.parentElement = p; p.children[i] = n; this.parentElement = null; };
+          PROGRAMS.push({ id: 'r1', eid: 'E1', name: 'One', pub: 'A', mb: 10, silent: true }, { id: 'r2', eid: 'E2', name: 'Two', pub: 'B', mb: 20, silent: true });
+          PROGRAMS.forEach(p => byEid.set(p.eid, p));
+          let calls = 0, finish = null;
+          SH.job = () => { calls++; return new Promise(r => { finish = () => r({ results: [] }); }); };
+          """ + code + r"""
+          const a = document.body.appendChild(new El('section')), b = document.body.appendChild(new El('section'));
+          renderBatch(a); renderBatch(b); await tick(5);
+          $('.pr[data-p="r1"]', a).click(); $('#rbGo', a).click(); await tick(5);
+          const r = { first: calls };
+          $('.pr[data-p="r2"]', b).click(); $('#rbGo', b).click(); await tick(5);
+          r.second = calls; r.said = toasts.slice();
+          finish(); await tick(20);
+          $('#rbGo', b).click(); await tick(5); r.after = calls;
+          out(r);
+        """)
+        self.assertEqual((out["first"], out["second"], out["after"]), (1, 1, 2))
+        self.assertTrue(any("Another uninstall is running" in str(t) for t in out["said"]), out["said"])
+
     def test_a_batch_says_each_step_and_asks_when_an_uninstaller_stalls(self):
         """3.1: the queue says Looking for leftovers once the uninstaller is done (Foxit's long search read as stuck),
         an uninstaller with no activity gets Show window / Retry with windows / Stop waiting, the long restore point
@@ -283,6 +317,7 @@ class RemoverBatch(Node):
                           js_line(src, "const ALLCHK = "), js_function(src, "setTri"), js_line(src, "const triKeys = "),
                           js_line(src, "const QUEUE_EMPTY = "),
                           src[src.index("const mapItem = "):src.index("});", src.index("const mapItem = ")) + 3],
+                          js_line(src, "let unRuns = "), js_line(src, "const unBusy = "), js_line(src, "const unBusySay = "),
                           js_function(src, "renderBatch")])
         out = self.run_js(STUBS + r"""
           const byEid = new Map(), openFlow = noop, calls = [];

@@ -509,5 +509,6 @@
   "Retry with windows": "Повторити з вікнами",
   "The uninstaller has no window to show.": "Програма видалення не має вікна, яке можна показати.",
   "The uninstaller opens again with its windows. Follow its steps.": "Програма видалення відкриється знову, з вікнами. Виконайте її кроки.",
-  "StellarHub stopped waiting. The uninstaller is still open; nothing else was touched.": "StellarHub більше не чекає. Програма видалення досі відкрита, більше нічого не змінено."
+  "StellarHub stopped waiting. The uninstaller is still open; nothing else was touched.": "StellarHub більше не чекає. Програма видалення досі відкрита, більше нічого не змінено.",
+  "Another uninstall is running. Wait for it to finish.": "Уже триває інше видалення. Дочекайтеся його завершення."
 }
