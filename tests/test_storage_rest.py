@@ -196,10 +196,10 @@ class ScanRests(unittest.TestCase):
     def test_the_timer_lets_it_go_by_itself(self):
         with mock.patch.object(storage, "SCAN_KEEP", 0.2):
             self.scan()
-            deadline = time.monotonic() + 5
+            deadline = time.monotonic() + 30   # (a loaded 2-core PC running the whole suite: the write can be slow)
             while storage._cur["scan"] is not None and time.monotonic() < deadline:
                 time.sleep(0.05)
-            self.assertIsNone(storage._cur["scan"])
+            self.assertIsNone(storage._cur["scan"], {k: storage._spill[k] for k in ("busy", "used", "timer", "writing", "mut")})
             self.assertTrue(storage._spill["file"])
             storage.info()
             self.assertIsNotNone(storage._cur["scan"])

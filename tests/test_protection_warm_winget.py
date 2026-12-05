@@ -90,11 +90,15 @@ class WingetSource(unittest.TestCase):
         self.assertEqual(len(calls), 1)
 
     def test_show_and_pins_use_it(self):
-        with mock.patch.object(U, "_winget_one", return_value="") as one:
+        # pin() reads winget's exit code (it says "stays on" only when winget pinned it), so it goes through
+        # _winget_one_ex; show and unpin through _winget_one. Both ask the winget source first.
+        with mock.patch.object(U, "_winget_ex", return_value=(0, "")) as ex:
             U.notes("A.B")
             U.pin("A.B")
             U.unpin("A.B")
-        self.assertEqual([c[0][0][:2] for c in one.call_args_list], [["show", "--id"], ["pin", "add"], ["pin", "remove"]])
+        self.assertEqual([(c[0][0][:2], c[0][0][-2:]) for c in ex.call_args_list],
+                         [(["show", "--id"], ["--source", "winget"]), (["pin", "add"], ["--source", "winget"]),
+                          (["pin", "remove"], ["--source", "winget"])])
 
     def upgrade_cmd(self, it):
         class Job:
