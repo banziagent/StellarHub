@@ -30,9 +30,13 @@ const COMMON = ['click', 'hover', 'hover_soft', 'tab_switch', 'navigate', 'toggl
   'palette_open', 'toast', 'success', 'error', 'warning', 'unavailable', 'app_exit', 'focus_move'];
 const idle = fn => (window.requestIdleCallback ? requestIdleCallback(fn, { timeout: 4000 }) : setTimeout(fn, 1200));
 const soundsOn = () => state.settings.sounds !== false && +state.settings.soundVolume > 0;
-/* the start sound is needed at once; the rest waits for the first paint and an idle moment */
+/* the start sound is needed first, right after the frame that shows the window (in the task after it: ui_ready has
+   gone to Python by then); the rest waits for an idle moment. Not in the boot itself: the first AudioContext of the
+   page starts Chromium's audio service, ~160-200 ms of the main thread on a slow 2-core PC (round 6), and that held the
+   first frame, and so the window, back by as much. The sound still comes when the window does: Python shows it
+   meanwhile, and its answer ('shown') plays it. */
 SH.on('boot', () => {
-  if (soundsOn()) sound.preload(['app_start']);
+  requestAnimationFrame(() => setTimeout(() => { if (soundsOn()) sound.preload(['app_start']); }, 0));
   requestAnimationFrame(() => idle(() => { if (soundsOn()) sound.preload(COMMON); }));
 });
 SH.on('setting', ({ key, val }) => { if (key === 'sounds' && val) idle(() => sound.preload(COMMON)); });
