@@ -17,13 +17,15 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 PROBE = r"""
 import json, os
-from stellarhub.engine import system, debloat, privacy, storage
+from stellarhub.engine import system, debloat, privacy, storage, secstatus
 from stellarhub.engine.removal import paths as rpaths
 print(json.dumps({
     "pcinfo": system._CACHE,
     "debloat_sizes": debloat._size_cache_path(),
     "privacy_cache": privacy._cache_file(),
     "privacy_hashes": privacy._dpath("hashes.json"),
+    "privacy_updates": privacy._dpath(f"updates-{privacy._user_tag()}.json"),
+    "warm_updates": secstatus.updates_cache_path(),
     "storage": storage.DATA,
     "remover_sizes": rpaths.data_path("cache", "sizes.json", make=False),
     "privacy_changes": os.path.join(privacy.DATA, "changes"),
@@ -50,6 +52,8 @@ class IsolatedCopyCaches(unittest.TestCase):
         got = _probe(env)
         for k in ("pcinfo", "debloat_sizes", "privacy_cache", "privacy_hashes", "storage", "remover_sizes"):
             self.assertTrue(_inside(got[k], data), f"{k}: {got[k]} is outside {data}")
+        # the warm-up a minute after the start refreshes the file Protection reads, the copy's own
+        self.assertEqual(os.path.normcase(got["warm_updates"]), os.path.normcase(got["privacy_updates"]))
         # what undoes a change is not a cache: it stays where the user's StellarHub looks for it
         self.assertFalse(_inside(got["privacy_changes"], data))
         self.assertFalse(_inside(got["remover_quarantine"], data))

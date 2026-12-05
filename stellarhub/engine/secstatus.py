@@ -364,9 +364,11 @@ def updates(cache=None, now=None):
 def updates_cache_path():
     """The file Privacy > Protection keeps the list in (privacy.py: DATA/updates-<user>.json), without importing
     privacy.py (~5 MB) for it."""
+    from .. import paths as app_paths
     local = os.environ.get("LOCALAPPDATA") or os.path.join(os.path.expanduser("~"), "AppData", "Local")
     tag = re.sub(r"[^\w.-]", "_", os.environ.get("USERNAME") or "user")[:40] or "user"
-    return os.path.join(local, "StellarHub", "privacy", f"updates-{tag}.json")
+    base = app_paths.isolated_cache("privacy") or os.path.join(local, "StellarHub", "privacy")  # a test copy: its own
+    return os.path.join(base, f"updates-{tag}.json")
 
 
 def warm_updates():
