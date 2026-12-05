@@ -232,7 +232,13 @@ def _icon_dir():
 
 
 def _icon_file(wid):
-    return os.path.join(_icon_dir(), re.sub(r"[^A-Za-z0-9._+\-]", "_", wid))
+    """The icon's path without extension: the id itself when it is a plain file name (every usual winget and Store
+    id, so the icons already cached keep their names), else the id with its odd characters made "_" plus a short hash
+    of the real id: "Foo Bar" and "Foo_Bar" were one file and showed each other's icon (round 6, #31)."""
+    safe = re.sub(r"[^A-Za-z0-9._+\-]", "_", wid)
+    if safe != wid:
+        safe += "~" + hashlib.sha1(wid.encode("utf-8", "surrogatepass")).hexdigest()[:10]
+    return os.path.join(_icon_dir(), safe)
 
 
 def _cached_icon(wid):
