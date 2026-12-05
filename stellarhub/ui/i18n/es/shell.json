@@ -403,6 +403,8 @@
   "Done": "Hecho",
   "Lighter effects": "Efectos más ligeros",
   "Simpler effects and a calmer starfield, so it stays smooth and uses less of the graphics chip. On battery, live data is also slower. Automatic turns it on when the PC runs on battery or has only integrated graphics.": "Efectos más simples y un fondo de estrellas más tranquilo, para ir fluido y usar menos el chip gráfico. Con batería, los datos en vivo también son más lentos. Automático lo activa cuando el PC va con batería o solo tiene gráficos integrados.",
+  "Always": "Siempre",
+  "Never": "Nunca",
   "A task is still running: {name}.": "Hay una tarea en curso: {name}.",
   "{name} finished.": "{name} terminó.",
   "{name} did not finish.": "{name} no terminó.",

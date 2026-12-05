@@ -157,7 +157,7 @@
   "Nothing pending.": "没有待安装的更新。",
   "{date}, failed with error {code}": "{date}，失败，错误 {code}",
   "Windows has no update history.": "Windows 没有更新历史记录。",
-  "Restart pending": "待重启",
+  "Restart pending": "等待重启",
   "Paused until {date}": "已暂停至 {date}",
   "Antivirus signatures and critical patches still install.": "防病毒特征库和关键补丁仍会安装。",
   "Resume now": "立即继续",

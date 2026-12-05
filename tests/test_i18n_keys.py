@@ -13,6 +13,10 @@ UI = os.path.join(ROOT, "stellarhub", "ui")
 LANGS = ["es", "pt", "it", "fr", "zh", "ja", "ru", "uk"]
 STR = r"""('(?:[^'\\\n]|\\.)*'|"(?:[^"\\\n]|\\.)*"|`(?:[^`\\$]|\\.|\$(?!\{))*`)"""
 ESC = {"n": "\n", "'": "'", '"': '"', "`": "`", "\\": "\\", "t": "\t"}
+# An alias of SH.t, also as the second name of one declaration (const T = SH.tele, t = SH.t;), and a one-context
+# wrapper of SH.tc, with one or two parameters (const TC = s => SH.tc('remover', s);).
+ALIAS_T = r"(?:\b(?:const|let)\s+|,\s*)(\w+)\s*=\s*SH\.t\s*[;,]"
+ALIAS_TC = r"(?:\b(?:const|let)\s+|,\s*)(\w+)\s*=\s*(?:\(\s*\w+(?:\s*,\s*\w+)?\s*\)|\w+)\s*=>\s*SH\.tc\(\s*'(\w+)'"
 
 
 def unquote(s):
@@ -43,9 +47,9 @@ def uses():
         with open(f, encoding="utf-8") as fh:
             src = strip_comments(fh.read())
         names = {"SH.t": None}
-        for m in re.finditer(r"\b(?:const|let)\s+(\w+)\s*=\s*SH\.t\s*[;,]", src):
+        for m in re.finditer(ALIAS_T, src):
             names[m.group(1)] = None
-        for m in re.finditer(r"(?:const\s+)?(\w+)\s*=\s*\(\w+,\s*\w+\)\s*=>\s*SH\.tc\('(\w+)'", src):
+        for m in re.finditer(ALIAS_TC, src):
             names[m.group(1)] = m.group(2)
         for n, ctx in names.items():
             for m in re.finditer(r"(?<![\w.$])" + re.escape(n) + r"\(\s*" + STR, src):
@@ -100,6 +104,23 @@ class Keys(unittest.TestCase):
     def test_the_scan_finds_the_keys(self):
         self.assertGreater(len(self.uses), 3000)
 
+    def test_every_alias_form_is_seen(self):
+        """The forms the files use (home.js, shell.js, pcfit.js, remover.js), and SH.tele is not SH.t."""
+        t = lambda s: [m.group(1) for m in re.finditer(ALIAS_T, s)]
+        tc = lambda s: [m.groups() for m in re.finditer(ALIAS_TC, s)]
+        self.assertEqual(t("const t = SH.t;"), ["t"])
+        self.assertEqual(t("const T = SH.tele, t = SH.t;"), ["t"])
+        self.assertEqual(t("  const st = S(), t = SH.t;"), ["t"])
+        self.assertEqual(t("const t = SH.t, tc = (s, v) => SH.tc('pcfit', s, v);"), ["t"])
+        self.assertEqual(tc("const t = SH.t, tc = (s, v) => SH.tc('pcfit', s, v);"), [("tc", "pcfit")])
+        self.assertEqual(tc("const TC = s => SH.tc('remover', s);"), [("TC", "remover")])
+        self.assertEqual(tc("const _tc = (s, vars) => SH.tc('monitor', s, vars);"), [("_tc", "monitor")])
+        for f, ln, ctx, k in self.uses:          # the keys behind those aliases are read
+            if f.endswith(os.path.join("js", "home.js")) and ctx is None:
+                break
+        else:
+            self.fail("home.js's t('…') keys are not read")
+
     def test_every_literal_key_is_translated(self):
         for lang, d in self.dicts.items():
             missing = sorted({f"{os.path.relpath(f, UI)}:{ln} {k!r}" for f, ln, ctx, k in self.uses
@@ -113,6 +134,30 @@ class Keys(unittest.TestCase):
             missing = sorted({f"{os.path.relpath(f, ROOT)}:{ln} {k!r}" for f, ln, ctx, k in found   # ('{error}' alone has no words)
                               if re.search(r"[A-Za-z]", re.sub(r"\{\w+\}", "", k)) and not ((ctx and d.get(ctx + "|" + k)) or d.get(k))})
             self.assertEqual(missing, [], lang)
+
+    def test_one_translation_per_key(self):
+        """The page merges every area into one dictionary (in i18n.js's AREAS order) and the engine in file-name order,
+        so a key two areas translate differently gets whichever comes last, everywhere: optimizer.json's "Open" (the
+        state, "Abierto") turned every Open button of the app (Settings, the palette, Privacy) into "Abierto". A word
+        that needs two meanings takes a context key (optimizer|Open, read with SH.tc)."""
+        for lang in LANGS:
+            seen, bad = {}, []
+            for f in sorted(glob.glob(os.path.join(UI, "i18n", lang, "*.json"))):
+                with open(f, encoding="utf-8") as fh:
+                    for k, v in json.load(fh).items():
+                        area = os.path.basename(f)[:-5]
+                        if k in seen and seen[k][1] != v:
+                            bad.append(f"{k!r}: {seen[k][0]} {seen[k][1]!r} / {area} {v!r}")
+                        seen.setdefault(k, (area, v))
+            self.assertEqual(bad, [], lang)
+
+    def test_shell_has_its_own_always_never(self):
+        """Settings' Lighter effects (Always / Never) is translated in shell.json in every language, not borrowed from
+        another area's file."""
+        for lang in LANGS:
+            with open(os.path.join(UI, "i18n", lang, "shell.json"), encoding="utf-8") as fh:
+                d = json.load(fh)
+            self.assertTrue(d.get("Always") and d.get("Never"), lang)
 
     def test_translations_keep_placeholders_and_tags(self):
         for lang, d in self.dicts.items():

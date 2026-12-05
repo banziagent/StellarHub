@@ -196,7 +196,7 @@
  "Stable: no errors and no throttling.": "稳定：没有错误，也没有降频。",
  "Duration": "时长",
  "Processor temperature": "处理器温度",
- "not reported": "未报告",
+ "not reported": "未提供",
  "Graphics card temperature": "显卡温度",
  "Processor clock, start to end": "处理器频率（开始→结束）",
  "Graphics clock, start to end": "显卡频率（开始→结束）",

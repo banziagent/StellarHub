@@ -403,6 +403,8 @@
   "Done": "完了",
   "Lighter effects": "軽量エフェクト",
   "Simpler effects and a calmer starfield, so it stays smooth and uses less of the graphics chip. On battery, live data is also slower. Automatic turns it on when the PC runs on battery or has only integrated graphics.": "エフェクトを簡素にし、星空を穏やかにして、動作を滑らかに保ちつつグラフィックス チップの負荷を減らします。バッテリー駆動時はライブ データの更新も遅くなります。「自動」では、PC がバッテリーで動作しているときや内蔵グラフィックスのみのときにオンになります。",
+  "Always": "常に",
+  "Never": "しない",
   "A task is still running: {name}.": "実行中のタスクがあります: {name}。",
   "{name} finished.": "{name} が完了しました。",
   "{name} did not finish.": "{name} は完了しませんでした。",
