@@ -247,7 +247,7 @@ dock.addEventListener('pointermove', e => dockMouse = e.clientX);
 const MON_PROC_TABS = new Set(['overview', 'cpu', 'gpu', 'memory', 'network', 'processes']);
 let monPrepAt = -1e9, homePrepT = 0, ctrlNav = false;
 function monPrep() {
-  if (state.view === 'monitor' || performance.now() - monPrepAt < 30000 || !SH.tele || SH.tele.simulated) return;
+  if (state.view === 'monitor' || performance.now() - monPrepAt < 30000 || !SH.tele || SH.tele.simulated || S().preload === false) return;
   monPrepAt = performance.now(); SH.engine('monitor', 'prepare').catch(() => {});
 }
 SH.monitorPrep = monPrep;
@@ -700,10 +700,10 @@ function langPicker() {
   const tiles = [['auto', SH.t('Automatic'), SH.t('Same as Windows: {lang}', { lang: sys[1] })], ...L.LANGS.map(([c, own, eng]) => [c, own, SH.t(eng)])];
   return `<div class="langs">${tiles.map(([c, a, b]) => `<button class="lang${c === cur ? ' on' : ''}" data-lang="${c}">${flag(c)}<span><b>${a}</b><small>${b}</small></span>${ic('check')}</button>`).join('')}</div>`;
 }
-const SECTIONS = [['look', SH.t('Appearance'), 'palette'], ['language', SH.t('Language'), 'globe'], ['background', SH.t('Background'), 'sparkle'], ['motion', SH.t('Animation'), 'play'], ['sound', SH.t('Sound'), 'speaker'], ['home', SH.t('Home'), 'home'], ['profiles', SH.t('Profiles'), 'gamepad'], ['widget', SH.t('Widget'), 'monitor'], ['general', SH.t('General'), 'sliders'], ['tools', SH.t('Tools'), 'wrench'], ['data', SH.t('Data'), 'folder'], ['backups', SH.t('Backups and restore'), 'restore'], ['privacy', SH.t('Privacy & Security'), 'privacy'], ['keys', SH.t('Shortcuts'), 'keyboard'], ['admin', SH.t('Administrator'), 'shield'], ['updates', SH.t('Updates'), 'download'], ['about', SH.t('About'), 'info']];
+const SECTIONS = [['look', SH.t('Appearance'), 'palette'], ['language', SH.t('Language'), 'globe'], ['background', SH.t('Background'), 'sparkle'], ['motion', SH.t('Animation'), 'play'], ['sound', SH.t('Sound'), 'speaker'], ['perf', SH.t('Performance'), 'benchmark'], ['home', SH.t('Home'), 'home'], ['profiles', SH.t('Profiles'), 'gamepad'], ['widget', SH.t('Widget'), 'monitor'], ['general', SH.t('General'), 'sliders'], ['tools', SH.t('Tools'), 'wrench'], ['data', SH.t('Data'), 'folder'], ['backups', SH.t('Backups and restore'), 'restore'], ['privacy', SH.t('Privacy & Security'), 'privacy'], ['keys', SH.t('Shortcuts'), 'keyboard'], ['admin', SH.t('Administrator'), 'shield'], ['updates', SH.t('Updates'), 'download'], ['about', SH.t('About'), 'info']];
 /* sections drawn by a file of their own (SH.settingsSections, below) that are only listed once that file registers them:
-   Profiles (3.0.0, js/profiles.js). Without it Settings looks as in 2.x. */
-const OWN_FILE = new Set(['profiles']);
+   Profiles (3.0.0, js/profiles.js) and Performance (3.3, js/pcfit.js). Without them Settings looks as in 2.x. */
+const OWN_FILE = new Set(['profiles', 'perf']);
 const seg = (key, opts) => `<div class="seg" data-key="${key}"><span class="ind"></span>${opts.map(([v, l]) => `<button data-v="${v}"${String(S()[key]) === v ? ' class="on"' : ''}>${l}</button>`).join('')}</div>`;
 const tog = (key, label, sub) => `<div class="set inline"><div class="lbl"><div>${label}${sub ? `<span>${sub}</span>` : ''}</div></div><button class="toggle${S()[key] ? ' on' : ''}" data-key="${key}" aria-label="${label}"><i></i></button></div>`;
 /* slider: live value, saved on release */
@@ -775,7 +775,8 @@ function sectionHTML(id) {
     case 'home': return `<h3>${t('Home')}</h3><p>${t('What you see when you open StellarHub.')}</p>
       <div class="set"><div class="lbl">${t('PC view')}</div><div class="vcards" id="vcards">${variantCards()}</div></div>
       <div class="set"><div class="lbl"><div>${t('When the app opens')}<span>${t('Where you start each time.')}</span></div></div>${seg('startView', [['home', t('Home')], ['monitor', t('Live Monitor')], ['last', t('Where I left off')]])}</div>
-      ${tog('quickActions', t('Quick actions'), t('The buttons in the Home header.'))}`;
+      ${tog('quickActions', t('Quick actions'), t('The buttons in the Home header.'))}
+      <div class="set"><div class="lbl"><div>${t('3D view quality')}<span>${t('Low draws the 3D model at a lower resolution, without smoothing, so it costs the graphics chip less.')}</span></div></div>${seg('quality3d', [['high', SH.tc('pcfit', 'High')], ['low', SH.tc('pcfit', 'Low')]])}</div>`;
     case 'widget': {
       const W = [['cpu', t('CPU usage')], ['cpuTemp', t('CPU temperature')], ['gpu', t('GPU usage')], ['gpuTemp', t('GPU temperature')], ['gpuPower', t('GPU power draw')], ['ram', t('Memory')], ['vram', t('Video memory')], ['down', t('Download')], ['up', t('Upload')], ['ping', t('Latency')], ['disk', t('Disk activity')]];
       const on = st.widgetStats;
@@ -797,6 +798,7 @@ function sectionHTML(id) {
       ${tog('registryCleaner', t('Registry cleaner'), t("Microsoft doesn't usually recommend registry cleaners: Windows doesn't need one to stay fast. You can turn it on if you'd like to use it; everything it changes is backed up and can be undone."))}
       ${tog('confirmDanger', t('Confirm anything that cannot be undone'), t('Everything else always has an undo button.'))}
       <div class="set"><div class="lbl"><div>${t('Live data refresh rate')}<span>${t('Faster is smoother; slower uses less power.')}</span></div></div>${seg('teleRate', [['500', t('Fast')], ['1000', t('Normal')], ['2000', t('Saver')]])}</div>
+      ${tog('preload', t('Get ready ahead of time'), t('When the pointer heads for Live Monitor, its process list starts loading, so it opens sooner. Off: nothing is loaded until you open it.'))}
       ${tog('measurePing', t('Measure the connection latency'), t('Every 2 seconds while StellarHub is open, it opens a connection to 1.1.1.1 (Cloudflare) and times it. Nothing is sent. Turn it off and latency shows as —.'))}
       ${extRows('general') /* WP4: the Weekly report switch (weeklyReport) */}`;
     case 'tools': return `<h3>${t('Windows tools')}</h3><p>${t('The system tools that are usually hidden away, one click away.')}</p>
@@ -868,13 +870,13 @@ function showSection(id, first) {
 tickers.add(dt => { if (!state.setOpen) return; secInd.step(dt); $('#secInd').style.transform = `translateY(${secInd.v.toFixed(2)}px)`; });
 sheet.addEventListener('click', e => {
   const sec = e.target.closest('[data-sec]'); if (sec) { if (sec.dataset.sec !== secOn) { showSection(sec.dataset.sec); SH.sound('tab_switch'); } return; }
-  const sb = e.target.closest('.seg button'); if (sb) { const s = sb.parentElement; if (sb.classList.contains('on')) return; $$('button', s).forEach(x => x.classList.toggle('on', x === sb)); placeSeg(s); applySetting(s.dataset.key, sb.dataset.v); return; }
+  const sb = e.target.closest('.seg button'); if (sb) { const s = sb.parentElement; if (sb.classList.contains('on')) return; $$('button', s).forEach(x => x.classList.toggle('on', x === sb)); placeSeg(s); userSet(s.dataset.key); applySetting(s.dataset.key, sb.dataset.v); return; }
   const ws = e.target.closest('.toggle[data-wstat]'); if (ws) {
     ws.classList.toggle('on'); const list = $$('.toggle[data-wstat]', sheet).filter(x => x.classList.contains('on')).map(x => x.dataset.wstat);
     if (!list.length) { ws.classList.add('on'); toast(SH.t('The widget needs at least one stat.')); return; }
     SH.setSetting('widgetStats', list); return;
   }
-  const t = e.target.closest('.toggle[data-key]'); if (t) { t.classList.toggle('on'); applySetting(t.dataset.key, t.classList.contains('on')); return; }
+  const t = e.target.closest('.toggle[data-key]'); if (t) { t.classList.toggle('on'); userSet(t.dataset.key); applySetting(t.dataset.key, t.classList.contains('on')); return; }
   const swc = e.target.closest('#swCustom'); if (swc) {
     $$('.swatch', sheet).forEach(x => x.classList.toggle('on', x === swc)); const row = $('#cpickRow');
     if (row.hidden) { row.hidden = false; anim(row, [{ opacity: 0, transform: 'translate3d(0,-6px,0)' }, { opacity: 1, transform: 'none' }], { d: 320, e: EASE.spring }); }
@@ -923,7 +925,9 @@ async function runAct(a) {
     /* the weekly report's switch is gone from the file now: the engine reads it as at first (off for someone who had turned off
        Scheduled Tasks' weekly notification, kept with autopilotNotify), so the interface does the same (core.js loadSettings) */
     if (kept.autopilotNotify && typeof kept.autopilotNotify === 'object' && kept.autopilotNotify.weekly === false) state.settings.weeklyReport = false;
-    SH.call('settings_set', { registryCleaner: !!state.settings.registryCleaner }); applyAll(); showSection(secOn);
+    SH.call('settings_set', { registryCleaner: !!state.settings.registryCleaner });
+    if (SH.pcfit) SH.pcfit.afterReset();   /* as a new install: the settings recommended for this PC, Adjust automatically on */
+    applyAll(); showSection(secOn);
     toast(SH.t('Settings reset. Your routines, history and kits were kept.'), { action: { label: SH.t('Undo'), sound: 'undo', run: async () => {
       await SH.call('settings_set', old); Object.assign(state.settings, old); applyAll(); showSection(secOn);
       if (old.startWithWindows) SH.call('set_autostart', true).then(r => { if (r === false) toast(SH.t('Windows did not allow changing automatic startup.')); });
@@ -937,7 +941,7 @@ sheet.addEventListener('input', e => {
   const c = e.target.closest('input[data-color]'); if (c) { state.settings[c.dataset.color] = c.value; applyLook(); }
 });
 sheet.addEventListener('change', e => {
-  const r = e.target.closest('.rng'); if (r) { state.settings[r.dataset.key] = undefined; SH.setSetting(r.dataset.key, +r.value); if (r.dataset.key === 'soundVolume') SH.sound('click', { preview: true }); return; }
+  const r = e.target.closest('.rng'); if (r) { userSet(r.dataset.key); state.settings[r.dataset.key] = undefined; SH.setSetting(r.dataset.key, +r.value); if (r.dataset.key === 'soundVolume') SH.sound('click', { preview: true }); return; }
   const c = e.target.closest('input[data-color]'); if (c) { state.settings[c.dataset.color] = undefined; SH.setSetting(c.dataset.color, c.value); $$('.swatch', sheet).forEach(x => x.classList.remove('on')); }
 });
 /* a segmented control that changes size (the window made smaller, a card reflowing, a label wrapping) moves its
@@ -961,6 +965,10 @@ function placeSeg(s, snap) {
   ind.dataset.x = x;
 }
 SH.placeSeg = placeSeg;
+/* js/pcfit.js applies the settings it recommends as Settings itself does (what lives outside the page follows), then
+   repaints what shows them */
+SH.settingsApply = (key, val) => applySetting(key, val);
+SH.settingsRefresh = () => { applyAll(); if (state.setOpen) showSection(secOn); };
 /* a new language: save it, then reload the interface in it with a soft fade (the widget and the tray follow) */
 async function setLanguage(code, btn) {
   const L = SH.i18n; if ((S().language || 'auto') === code) return;
@@ -976,6 +984,9 @@ function setColorMode(v) {
   applySetting('colorMode', v);
   const s = $('.seg[data-key="colorMode"]', sheet); if (s) { $$('button', s).forEach(x => x.classList.toggle('on', x.dataset.v === v)); placeSeg(s); }
 }
+/* a setting the user changed here, by hand (a click, a key, the controller, a slider let go): js/pcfit.js remembers it and
+   never changes it for them. Not for what the code sets (Reset this section, Undo, the recommended settings). */
+function userSet(key) { SH.emit('setting:user', { key }); }
 function applySetting(key, val) {
   if (key === 'zoom' || key === 'theme' || key === 'density' || key === 'language' || key === 'intensity') { SH.setSetting(key, val); }
   else SH.setSetting(key, val);
@@ -1007,17 +1018,21 @@ const SEC_KEYS = {
   background: ['stars', 'starCount', 'starSpeed', 'starBright', 'twinkle', 'shooting', 'nebula'],
   motion: ['intensity', 'animSpeed', 'camera', 'parallax', 'countUp', 'liquidGlass', 'lightMode'],
   sound: ['sounds', 'soundVolume', 'soundUi', 'soundAlerts', 'soundTasks', 'soundSystem'],
-  home: ['homeVariant', 'startView', 'quickActions'],
+  home: ['homeVariant', 'startView', 'quickActions', 'quality3d'],
   widget: ['widgetMode', 'widgetLayout', 'widgetStats'],
-  general: ['startWithWindows', 'trayOnClose', 'gamepadNav', 'autoAnalyze', 'registryCleaner', 'confirmDanger', 'teleRate', 'measurePing', 'weeklyReport'],
+  general: ['startWithWindows', 'trayOnClose', 'gamepadNav', 'autoAnalyze', 'registryCleaner', 'confirmDanger', 'teleRate', 'preload', 'measurePing', 'weeklyReport'],
   admin: ['alwaysAdmin', 'adminHints'],
   updates: ['autoUpdate', 'autoUpdateFeatures'],
 };
 const SEC_DEFAULT = { gamepadNav: true };
-/* the weekly report came off for someone who had turned off Scheduled Tasks' weekly notification (core.js loadSettings,
-   settings.weekly_report_on, Reset settings): that is the way it came for them, so resetting General keeps it off */
-const secDefault = k => k === 'weeklyReport' ? !(S().autopilotNotify && typeof S().autopilotNotify === 'object' && S().autopilotNotify.weekly === false)
-  : k in SEC_DEFAULT ? SEC_DEFAULT[k] : SH.DEFAULTS[k];
+/* the way a setting came: with Adjust automatically on (js/pcfit.js), the one recommended for this PC, as a new install
+   of StellarHub on it starts with. The weekly report came off for someone who had turned off Scheduled Tasks' weekly
+   notification (core.js loadSettings, settings.weekly_report_on, Reset settings): that is the way it came for them, so
+   resetting General keeps it off */
+const secDefault = k => {
+  if (k === 'weeklyReport') return !(S().autopilotNotify && typeof S().autopilotNotify === 'object' && S().autopilotNotify.weekly === false);
+  const f = SH.pcfit && SH.pcfit.factory(k); return f !== undefined ? f : k in SEC_DEFAULT ? SEC_DEFAULT[k] : SH.DEFAULTS[k];
+};
 const secNow = k => S()[k] === undefined ? secDefault(k) : S()[k];
 /* the keys of a section that are not the way they came */
 const secChanged = id => (SEC_KEYS[id] || []).filter(k => JSON.stringify(secNow(k)) !== JSON.stringify(secDefault(k)));
@@ -1047,9 +1062,10 @@ function secReset(a) {
   const keys = secChanged(id); if (!keys.length) { row.outerHTML = secResetHTML(id); return; }
   const old = {}; keys.forEach(k => { old[k] = S()[k]; });
   keys.forEach(k => { const d = secDefault(k); applySetting(k, Array.isArray(d) ? d.slice() : d); });
+  const touchedBack = SH.pcfit ? SH.pcfit.untouch(keys) : null;   /* back the way they came: no longer the user's own */
   applyAll(); showSection(id); SH.sound('refresh');
   toast(SH.t('{section} settings reset.', { section: name }), { action: { label: SH.t('Undo'), sound: 'undo', run: () => {
-    Object.entries(old).forEach(([k, v]) => applySetting(k, v)); applyAll(); if (state.setOpen && secOn === id) showSection(id);
+    Object.entries(old).forEach(([k, v]) => applySetting(k, v)); if (touchedBack) touchedBack(); applyAll(); if (state.setOpen && secOn === id) showSection(id);
   } }, ms: 7000 });
 }
 /* Interface size: the rules are in js/zoom.js (SH.zoomRule, tested in tests/test_zoom.py). Automatic never leaves the

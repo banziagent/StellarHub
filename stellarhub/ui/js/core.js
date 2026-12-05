@@ -36,6 +36,12 @@ const DEFAULTS = {
   /* Liquid glass (3.0.0, an experiment, js/glassfx.js): presses that give, a long press on the dock or a Home tile, Home
      tiles that stretch when pulled. Settings > Animation. */
   liquidGlass: true,
+  /* 3.3. Settings that suit this PC (js/pcfit.js, Settings > Performance): autoTune keeps the settings in step with the
+     PC's tier (at the first start, and when its parts change), never touching one the user changed by hand (tuneTouched);
+     tuneHints suggests lighter settings when the interface stutters for a while. quality3d: the 3D Home view's resolution
+     (low: one pixel per CSS pixel, no antialiasing). preload: get ready ahead of time (Live Monitor's process counters
+     open when the pointer heads for it). */
+  autoTune: true, tuneHints: true, quality3d: 'high', preload: true,
 };
 /* fxPaused: the Gaming profile's "Calm StellarHub" (effInt() is 'min': nothing loops); profileLite: the Quiet profile's
    Lighter effects (telemetry.js); profile: 'normal' | 'gaming' | 'quiet'. The engine is the truth: SH.emit('profile',
@@ -170,10 +176,11 @@ function job(mod, fn, args = [], o = {}) {
    modules keep) must have the shape below. Anything else falls back to the default, or is dropped, key by key. */
 const RANGE = { starCount: [0, 3000], starSpeed: [0, 5], starBright: [0, 3], nebula: [0, 3], animSpeed: [.25, 3], panelAlpha: [0, 3], soundVolume: [0, 1] };
 const ENUM = { intensity: ['max', 'normal', 'min'], lightMode: ['auto', 'always', 'never'], widgetLayout: ['grid', 'list', 'row'],
-  colorMode: ['system', 'light', 'dark'] };
+  colorMode: ['system', 'light', 'dark'], quality3d: ['high', 'low'] };
 const SHAPE = { activity: 'a', hangarKits: 'a', cleanExclusions: 'a', autopilotRoutines: 'a', autopilotLog: 'a',
   pending: 'o', updIgnored: 'o', updSchedule: 'o', testerKbMissing: 'o', autopilotNotify: 'o', cpsBest: 'n', autopilotSchema: 'n', adminAsked: 'n',
-  profiles: 'o', listSort: 'o' /* 3.1: SH.sortable, each list's column and direction */ };
+  profiles: 'o', listSort: 'o' /* 3.1: SH.sortable, each list's column and direction */,
+  tuneTouched: 'o', pcFit: 'o' /* 3.3: js/pcfit.js, the settings the user changed by hand and this PC's last tier */ };
 const isObj = v => !!v && typeof v === 'object' && !Array.isArray(v);
 function sanitizeSettings(saved) {
   const out = {};
@@ -202,6 +209,9 @@ async function loadSettings() {
   Object.assign(state.settings, sanitizeSettings(saved));
   /* before the three-way "Lighter effects" choice there was a yes/no (batterySaver): no becomes Never, yes is Automatic */
   if (saved && typeof saved === 'object' && saved.lightMode === undefined && saved.batterySaver === false) state.settings.lightMode = 'never';
+  /* settings that suit this PC (3.3): a new install is tuned at its first start, an update keeps everything as it is
+     (js/pcfit.js; it reads the file as it came, before the lines below save anything) */
+  if (window.SH && SH.pcfit) { try { SH.pcfit.migrate(saved, inApp); } catch (e) { console.error(e); } }
   /* the weekly report (3.0.0) replaces Scheduled Tasks' weekly notification: someone who had turned that one off starts
      with the report off too (nothing is saved: settings.py weekly_report_on reads it the same way, until a choice is made) */
   settingsRead = true;

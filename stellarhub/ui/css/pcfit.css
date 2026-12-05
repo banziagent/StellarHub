@@ -1,0 +1,32 @@
+/* StellarHub · Settings > Performance (3.3, js/pcfit.js): this PC's tier, why, and what it recommends. Tokens only (no
+   colour literals), so it reads in light and dark mode; it wraps down to a narrow sheet (a 1280 x 720 window and less). */
+.fit-card{display:flex;flex-direction:column;gap:8px}
+.fit-top{display:flex;align-items:center;gap:12px;min-width:0}
+.fit-ic{flex:none;width:40px;height:40px;border-radius:var(--r-s);display:grid;place-items:center;color:var(--accent);
+  background:color-mix(in oklab,var(--accent) 12%,transparent);border:1px solid color-mix(in oklab,var(--accent) 28%,transparent)}
+.fit-ic svg{width:var(--ic-l);height:var(--ic-l)}
+.fit-txt{display:flex;flex-direction:column;gap:2px;min-width:0;flex:1}
+.fit-txt small{font-size:var(--fs-cap);color:var(--faint);text-transform:uppercase;letter-spacing:.06em}
+.fit-txt b{font-size:var(--fs-lg);font-weight:600;color:var(--ink)}
+/* three steps, lit up to the tier: Light one, Balanced two, Full three */
+.fit-meter{flex:none;display:flex;gap:4px;align-items:flex-end}
+.fit-meter i{width:7px;border-radius:2px;background:var(--line2)}
+.fit-meter i:nth-child(1){height:10px}.fit-meter i:nth-child(2){height:15px}.fit-meter i:nth-child(3){height:20px}
+.fit-meter i.on{background:var(--accent)}
+.fit-why{margin:0;display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;font-size:var(--fs-sm);color:var(--mute);line-height:1.5}
+.fit-why i{font-style:normal;color:var(--faint)}
+.fit-f.weak{color:var(--warn);font-weight:500}
+.fit-f.mid{color:var(--ink)}
+.fit-say{margin:0;font-size:var(--fs-sm);color:var(--faint);line-height:1.45}
+.fit-card[aria-busy="true"] .fit-txt b{color:var(--mute)}
+/* what it recommends: two columns while there is room, one in a narrow sheet */
+.fit-list{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:6px}
+.fit-row{display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:10px;align-items:baseline;padding:7px 10px;border-radius:var(--r-s);
+  background:var(--raise);border:1px solid var(--line);font-size:var(--fs-sm);min-width:0}
+.fit-row span{color:var(--mute);overflow:hidden;text-overflow:ellipsis}
+.fit-row b{font-weight:600;color:var(--ink);white-space:nowrap}
+.fit-row small{grid-column:1 / -1;font-size:var(--fs-cap);color:var(--faint)}
+.fit-row.diff{border-color:color-mix(in oklab,var(--accent) 35%,transparent)}
+.fit-row.diff b{color:var(--accent)}
+.fit-row.mine small{color:var(--accent2)}
+.fit-btns{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
