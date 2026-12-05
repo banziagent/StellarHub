@@ -165,4 +165,7 @@ html[data-layout=scroll] .hv-model3d .m3-canvas{touch-action:pan-y}
   html[data-layout=scroll] .home-grid>.h-col:last-child{grid-column:1 / -1;flex-direction:row}
   html[data-layout=scroll] .home-grid>.h-col:last-child>.pan{flex:1 1 0;min-width:0}
 }
-@container (max-height:110px){.nx-empty button{display:none}.nx-empty{padding:4px 10px}}
+/* "No routines yet." and its "Create one" side by side when "Coming up" is short (1280 x 720: ~97 px); the button
+   used to be hidden there, so the only way to the routines from Home was gone. Hidden only when even one row can't fit */
+@container (max-height:110px){.nx-empty{flex-direction:row;flex-wrap:wrap;align-items:center;gap:6px 12px;padding:4px 10px}}
+@container (max-height:40px){.nx-empty button{display:none}}
