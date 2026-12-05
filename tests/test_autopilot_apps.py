@@ -1,6 +1,7 @@
 """Scheduled Tasks' "Update apps" step installs only what Program Updater's own Update all would: never a version the
 user chose to ignore, never an optional row (winget can't read the installed version: it would reinstall every time).
 Nothing is installed: the engine calls are mocked."""
+import sys
 import unittest
 from unittest import mock
 
@@ -73,6 +74,16 @@ class AppsStep(unittest.TestCase):
         out, installed = self.run_step(p={"scope": "list", "list": ["old tool"]})
         self.assertEqual(installed, [])
         self.assertEqual(out[0], "ok")
+
+    def test_listed_apps_are_whole_words_not_pieces_of_a_name(self):
+        # "git" used to update Logitech G HUB too (a plain substring), "Notepad" Notepad++
+        extra = [{"id": "Logitech.GHUB", "name": "Logitech G HUB", "to": "2025.1", "source": "winget"},
+                 {"id": "Notepad++.Notepad++", "name": "Notepad++", "to": "8.8", "source": "winget"}]
+        with mock.patch.object(sys.modules[__name__], "ITEMS", ITEMS + extra):
+            _out, installed = self.run_step(p={"scope": "list", "list": ["git", "Notepad"]})
+            self.assertEqual(installed, ["Git.Git"])
+            _out, installed = self.run_step(p={"scope": "list", "list": ["Firefox", "notepad++", "Logitech.GHUB"]})
+            self.assertEqual(installed, ["Mozilla.Firefox", "Logitech.GHUB", "Notepad++.Notepad++"])
 
     def test_a_damaged_ignore_list_changes_nothing(self):
         _out, installed = self.run_step(ignored=["Mozilla.Firefox"])

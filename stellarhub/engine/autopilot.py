@@ -32,6 +32,7 @@ import ctypes
 import hashlib
 import json
 import os
+import re
 import stat
 import subprocess
 import threading
@@ -1049,6 +1050,18 @@ def _no_admin_needed(k, p):
     return (k == "winUpd" and p.get("mode", "search") in ("search", "download")) or (k == "drvInstall" and p.get("mode", "ask") == "ask")
 
 
+def app_named(want, item):
+    """An app the user listed by name, as WHOLE words of the update's name (or its exact winget id): "Git" is Git,
+    not "Logitech G HUB"; "Notepad" is not Notepad++. A plain substring used to pick both."""
+    w = re.sub(r"\s+", " ", want.strip().lower())
+    if not w:
+        return False
+    if w == str(item.get("id") or "").lower():
+        return True
+    name = re.sub(r"\s+", " ", str(item.get("name") or "").lower())
+    return re.search(r"(?<![\w+#])" + re.escape(w) + r"(?![\w+#])", name) is not None
+
+
 def _act(job, a, r):
     """Runs one action. Returns (kind, text as a message, gb_freed, updated). kind: ok | skip | decide | bad."""
     k, p = a.get("k"), a.get("p") or {}
@@ -1185,8 +1198,8 @@ def _act(job, a, r):
         if k == "store":
             items = [i for i in items if (i.get("source") or "").lower() == "msstore"]
         elif p.get("scope") == "list":
-            want = [w.lower() for w in (p.get("list") or [])]
-            items = [i for i in items if any(w in (i.get("name") or "").lower() for w in want)]
+            want = [w for w in (p.get("list") or []) if isinstance(w, str) and w.strip()]
+            items = [i for i in items if any(app_named(w, i) for w in want)]
         elif p.get("scope") == "sec":
             return _act(job, {"k": "winUpd", "p": {"mode": "install", "only": "security"}}, r)
         if not items:
