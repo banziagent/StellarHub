@@ -302,12 +302,16 @@ class RemoverBatch(Node):
           snap.rp = [go(), $('#rbSay', el).textContent, $('#rbSay', el).hidden];
           send({ step: 'restore', status: 'done', pid: 'E1', stage: 'uninstall', status: 'running', stalled: 0 });
           snap.un = [chip(), go(), $('#rbSay', el).hidden, $('#rbStall', el).hidden !== false];
-          send({ pid: 'E1', stage: 'uninstall', status: 'running', stalled: 160 });
+          send({ pid: 'E1', stage: 'uninstall', status: 'running', stalled: 160, retry: true });
           snap.stall = [$('#rbStall', el).hidden, $$('#rbStall [data-w]', el).map(b => b.dataset.w), $('#rbStall p span', el).textContent];
           $('#rbStall [data-w="show"]', el).click(); await tick(5);
           snap.shown = [toasts.slice(-1)[0][0], $('#rbStall', el).hidden];
           $('#rbStall [data-w="stop"]', el).click(); await tick(5);
           snap.stopped = [$('#rbStall', el).hidden];
+          /* a run that already shows its windows (or was retried): no Retry with windows (the engine says data.retry) */
+          send({ pid: 'E1', stage: 'uninstall', status: 'running', stalled: 200, retry: false });
+          snap.noretry = $$('#rbStall [data-w]', el).map(b => b.dataset.w);
+          send({ pid: 'E1', stage: 'uninstall', status: 'running', stalled: 0 });
           send({ pid: 'E1', stage: 'scan', status: 'running', stalled: 0 });
           snap.scan = [chip(), go()];
           send({ pid: 'E1', stage: 'end', status: 'done', stalled: 0 });
@@ -323,6 +327,7 @@ class RemoverBatch(Node):
         self.assertIn("Foxit PDF Editor has shown no activity for 2 min 40 s.", s["stall"][2])
         self.assertEqual(s["shown"], ["The uninstaller has no window to show.", False])
         self.assertEqual(s["stopped"], [True])
+        self.assertEqual(s["noretry"], ["show", "stop"])
         self.assertEqual(s["scan"], ["Looking for leftovers", "Looking for leftovers: Foxit PDF Editor"])
         self.assertEqual(out["calls"], [["uninstall_wait", "E1", "show"], ["uninstall_wait", "E1", "stop"]])
         self.assertEqual(out["chip"], "0 leftovers")
