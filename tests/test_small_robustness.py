@@ -36,18 +36,73 @@ class StuckTaskScheduler(unittest.TestCase):
         self.assertIn(chr(92), user)
 
 
+class _FakeDll:
+    """A setupapi/newdev stand-in: records each call; every function succeeds unless named in fail."""
+    def __init__(self, log, fail=(), ret=None):
+        self._log, self._fail, self._ret = log, set(fail), ret or {}
+
+    def __getattr__(self, name):
+        if name.startswith("_"):
+            raise AttributeError(name)
+
+        def fn(*args):
+            self._log.append((name, args))
+            if name in self._fail:
+                return 0
+            return self._ret.get(name, 1)
+        fn.argtypes, fn.restype = None, None
+        setattr(self, name, fn)
+        return fn
+
+
 class RollbackError(unittest.TestCase):
-    def test_the_error_is_the_one_windows_gave_for_the_call(self):
-        fn = mock.Mock(return_value=0)
-        dll = types.SimpleNamespace(UpdateDriverForPlugAndPlayDevicesW=fn)
+    def _run(self, fail=(), instance="PCI\\VEN_1&DEV_2\\3&ABC&0&08", err=0xE000020B):
+        log = []
+        dlls = {"setupapi": _FakeDll(log, fail, {"SetupDiCreateDeviceInfoList": 1234}), "newdev": _FakeDll(log, fail)}
         with mock.patch.object(D, "_need_admin", return_value=None), mock.patch.object(D.os.path, "isfile", return_value=True), \
                 mock.patch.object(D, "_restore_point", return_value={"ok": True}), \
-                mock.patch.object(D.ctypes, "WinDLL", return_value=dll) as windll, \
-                mock.patch.object(D.ctypes, "get_last_error", return_value=0xE000020B):
-            r = D.rollback(types.SimpleNamespace(progress=lambda *a, **k: None), "PCI\\X", "oem12.inf", "PCI\\VEN_1")
+                mock.patch.object(D.ctypes, "WinDLL", side_effect=lambda name, **kw: dlls[name]) as windll, \
+                mock.patch.object(D.ctypes, "get_last_error", return_value=err):
+            r = D.rollback(types.SimpleNamespace(progress=lambda *a, **k: None), instance, "oem12.inf", "PCI\\VEN_1&DEV_2")
+        return r, log, windll
+
+    def test_the_error_is_the_one_windows_gave_for_the_call(self):
+        r, log, windll = self._run(fail={"DiInstallDevice"})
         self.assertFalse(r["ok"])
         self.assertIn("0xE000020B", r["msg"])
-        self.assertEqual(windll.call_args, mock.call("newdev", use_last_error=True))
+        self.assertIn(mock.call("newdev", use_last_error=True), windll.call_args_list)
+        self.assertIn(mock.call("setupapi", use_last_error=True), windll.call_args_list)
+
+    def test_only_the_chosen_device_is_switched_not_every_identical_one(self):
+        # UpdateDriverForPlugAndPlayDevices takes a hardware ID and installs on ALL devices that match it (Microsoft
+        # docs): two identical devices would both be rolled back. Now: open that one instance, list the drivers of
+        # that one INF, install on that one device.
+        r, log, _ = self._run()
+        self.assertTrue(r["ok"])
+        names = [n for n, _a in log]
+        self.assertNotIn("UpdateDriverForPlugAndPlayDevicesW", names)
+        opened = [a for n, a in log if n == "SetupDiOpenDeviceInfoW"]
+        self.assertEqual(opened[0][1], "PCI\\VEN_1&DEV_2\\3&ABC&0&08")
+        params = [a for n, a in log if n == "SetupDiSetDeviceInstallParamsW"][0][2]._obj
+        self.assertTrue(params.Flags & D._DI_ENUMSINGLEINF)
+        self.assertEqual(params.DriverPath, os.path.join(D.INF_DIR, "oem12.inf"))
+        self.assertLess(names.index("SetupDiBuildDriverInfoList"), names.index("DiInstallDevice"))
+        self.assertEqual(names[-1], "SetupDiDestroyDeviceInfoList")  # the list is always freed
+
+    def test_a_device_that_is_not_there_changes_nothing(self):
+        r, log, _ = self._run(fail={"SetupDiOpenDeviceInfoW"}, err=0xE000020B)
+        self.assertFalse(r["ok"])
+        self.assertNotIn("DiInstallDevice", [n for n, _a in log])
+        r, log, _ = self._run(instance="")
+        self.assertFalse(r["ok"])
+        self.assertEqual(log, [])
+
+    def test_the_setupapi_structures_have_the_windows_sizes(self):
+        import ctypes
+        if ctypes.sizeof(ctypes.c_void_p) == 8:  # sizes from the x64 SDK headers
+            self.assertEqual(ctypes.sizeof(D._SP_DEVINSTALL_PARAMS_W), 0x248)
+            self.assertEqual(ctypes.sizeof(D._SP_DRVINFO_DATA_V2_W), 0x620)
+            self.assertEqual(ctypes.sizeof(D._SP_DEVINFO_DATA_P), 32)
 
 
 class WingetProgressNumbers(unittest.TestCase):

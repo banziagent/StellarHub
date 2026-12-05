@@ -379,5 +379,6 @@
   "A different provider: {to} instead of {from}. The driver this device uses now ({now}) would be replaced with {to}’s. Install it only if you know you need it.": "提供商不同：{to}，而不是 {from}。此设备当前使用的驱动程序 ({now}) 会被 {to} 的驱动程序替换。仅在确定需要时才安装。",
   "This controller now uses a storage controller driver ({now}), such as Intel Rapid Storage Technology. This one is the standard AHCI driver for {kind}: the disks would be run by it instead, even at the same version. Install it only if you know you need it.": "此控制器当前使用存储控制器驱动程序 ({now})，例如 Intel Rapid Storage Technology。这个是 {kind} 的标准 AHCI 驱动程序：磁盘将改由它来驱动，即使版本相同也是如此。仅在确定需要时才安装。",
   "Windows Update files this driver under a different kind from the one in use ({now}) and doesn’t say which file or service it installs. Install it only if you know you need it.": "Windows Update 将此驱动程序归为与当前使用的驱动程序 ({now}) 不同的类型，且未说明它会安装哪个文件或服务。仅在确定需要时才安装。",
-  "The device now uses a driver of the kind {from} ({now}); this one installs as {to}. Install it only if you know you need it.": "此设备当前使用 {from} 类型的驱动程序 ({now})；这个会作为 {to} 安装。仅在确定需要时才安装。"
+  "The device now uses a driver of the kind {from} ({now}); this one installs as {to}. Install it only if you know you need it.": "此设备当前使用 {from} 类型的驱动程序 ({now})；这个会作为 {to} 安装。仅在确定需要时才安装。",
+  "This device could not be identified. Nothing was changed.": "无法识别此设备。未做任何更改。"
 }

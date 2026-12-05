@@ -5,7 +5,7 @@
 - problems: devices with errors (ConfigManagerErrorCode), disabled and disconnected ("ghost") devices
 - backup: pnputil /export-driver and /add-driver
 - history: Windows Update history filtered to drivers
-- stored versions and rollback: pnputil /enum-devices /drivers + UpdateDriverForPlugAndPlayDevices
+- stored versions and rollback: pnputil /enum-devices /drivers + DiInstallDevice on that one device instance
 - DriverStore cleanup: old, unused copies of updated drivers (pnputil /enum-drivers /devices; /delete-driver without /force)
 Anything that changes the system needs administrator rights: checked here, returning {"needAdmin": True}.
 """
@@ -892,27 +892,106 @@ def driver_versions(instance_id):
     return res
 
 
-def rollback(job, instance_id, inf, hwid):
-    """Goes back to an older version already in the driver store (forces that INF for the device)."""
+# SetupAPI structures for installing one driver on ONE device (x64 headers pack them to 8 = natural; x86 to 1)
+_SA_PACK = 8 if ctypes.sizeof(ctypes.c_void_p) == 8 else 1
+
+
+class _SP_DEVINSTALL_PARAMS_W(ctypes.Structure):
+    _pack_ = _SA_PACK
+    _fields_ = [("cbSize", ctypes.c_uint32), ("Flags", ctypes.c_uint32), ("FlagsEx", ctypes.c_uint32),
+                ("hwndParent", ctypes.c_void_p), ("InstallMsgHandler", ctypes.c_void_p),
+                ("InstallMsgHandlerContext", ctypes.c_void_p), ("FileQueue", ctypes.c_void_p),
+                ("ClassInstallReserved", ctypes.c_size_t), ("Reserved", ctypes.c_uint32),
+                ("DriverPath", ctypes.c_wchar * 260)]
+
+
+class _SP_DRVINFO_DATA_V2_W(ctypes.Structure):
+    _pack_ = _SA_PACK
+    _fields_ = [("cbSize", ctypes.c_uint32), ("DriverType", ctypes.c_uint32), ("Reserved", ctypes.c_size_t),
+                ("Description", ctypes.c_wchar * 256), ("MfgName", ctypes.c_wchar * 256),
+                ("ProviderName", ctypes.c_wchar * 256), ("DriverDate", ctypes.c_uint64), ("DriverVersion", ctypes.c_uint64)]
+
+
+class _SP_DEVINFO_DATA_P(ctypes.Structure):
+    _pack_ = _SA_PACK
+    _fields_ = [("cbSize", ctypes.c_uint32), ("ClassGuid", _GUID), ("DevInst", ctypes.c_uint32), ("Reserved", ctypes.c_size_t)]
+
+
+_DI_ENUMSINGLEINF = 0x00010000
+_SPDIT_COMPATDRIVER = 2
+
+
+def _install_on_device(instance_id, inf_path):
+    """Installs the best driver of THIS INF on THIS device instance only: SetupDiOpenDeviceInfo + a driver list built
+    from that single INF (DI_ENUMSINGLEINF) + DiInstallDevice. UpdateDriverForPlugAndPlayDevices, used before, takes a
+    hardware ID and installs on every device that matches it (two identical mice, GPUs or USB ports would all be
+    switched). Returns (ok, reboot, error code)."""
+    from ctypes import wintypes
+    sa = ctypes.WinDLL("setupapi", use_last_error=True)
+    nd = ctypes.WinDLL("newdev", use_last_error=True)
+    PDEV, PDRV = ctypes.POINTER(_SP_DEVINFO_DATA_P), ctypes.POINTER(_SP_DRVINFO_DATA_V2_W)
+    sa.SetupDiCreateDeviceInfoList.restype = ctypes.c_void_p
+    sa.SetupDiCreateDeviceInfoList.argtypes = [ctypes.c_void_p, ctypes.c_void_p]
+    sa.SetupDiOpenDeviceInfoW.argtypes = [ctypes.c_void_p, ctypes.c_wchar_p, ctypes.c_void_p, wintypes.DWORD, PDEV]
+    sa.SetupDiGetDeviceInstallParamsW.argtypes = [ctypes.c_void_p, PDEV, ctypes.POINTER(_SP_DEVINSTALL_PARAMS_W)]
+    sa.SetupDiSetDeviceInstallParamsW.argtypes = [ctypes.c_void_p, PDEV, ctypes.POINTER(_SP_DEVINSTALL_PARAMS_W)]
+    sa.SetupDiBuildDriverInfoList.argtypes = [ctypes.c_void_p, PDEV, wintypes.DWORD]
+    sa.SetupDiSelectBestCompatDrv.argtypes = [ctypes.c_void_p, PDEV]
+    sa.SetupDiGetSelectedDriverW.argtypes = [ctypes.c_void_p, PDEV, PDRV]
+    sa.SetupDiDestroyDriverInfoList.argtypes = [ctypes.c_void_p, PDEV, wintypes.DWORD]
+    sa.SetupDiDestroyDeviceInfoList.argtypes = [ctypes.c_void_p]
+    nd.DiInstallDevice.argtypes = [ctypes.c_void_p, ctypes.c_void_p, PDEV, PDRV, wintypes.DWORD, ctypes.POINTER(wintypes.BOOL)]
+    h = sa.SetupDiCreateDeviceInfoList(None, None)
+    if not h or h == ctypes.c_void_p(-1).value:
+        return False, False, ctypes.get_last_error() & 0xFFFFFFFF
+    dev = _SP_DEVINFO_DATA_P(cbSize=ctypes.sizeof(_SP_DEVINFO_DATA_P))
+    built = False
+    try:
+        if not sa.SetupDiOpenDeviceInfoW(h, str(instance_id), None, 0, ctypes.byref(dev)):
+            return False, False, ctypes.get_last_error() & 0xFFFFFFFF
+        params = _SP_DEVINSTALL_PARAMS_W(cbSize=ctypes.sizeof(_SP_DEVINSTALL_PARAMS_W))
+        if not sa.SetupDiGetDeviceInstallParamsW(h, ctypes.byref(dev), ctypes.byref(params)):
+            return False, False, ctypes.get_last_error() & 0xFFFFFFFF
+        params.Flags |= _DI_ENUMSINGLEINF
+        params.DriverPath = inf_path
+        if not sa.SetupDiSetDeviceInstallParamsW(h, ctypes.byref(dev), ctypes.byref(params)):
+            return False, False, ctypes.get_last_error() & 0xFFFFFFFF
+        if not sa.SetupDiBuildDriverInfoList(h, ctypes.byref(dev), _SPDIT_COMPATDRIVER):
+            return False, False, ctypes.get_last_error() & 0xFFFFFFFF
+        built = True
+        drv = _SP_DRVINFO_DATA_V2_W(cbSize=ctypes.sizeof(_SP_DRVINFO_DATA_V2_W))
+        if not sa.SetupDiSelectBestCompatDrv(h, ctypes.byref(dev)) or \
+                not sa.SetupDiGetSelectedDriverW(h, ctypes.byref(dev), ctypes.byref(drv)):
+            return False, False, ctypes.get_last_error() & 0xFFFFFFFF
+        reboot = wintypes.BOOL(0)
+        ok = nd.DiInstallDevice(None, h, ctypes.byref(dev), ctypes.byref(drv), 0, ctypes.byref(reboot))
+        err = ctypes.get_last_error() & 0xFFFFFFFF
+        return bool(ok), bool(reboot.value), (0 if ok else err)
+    finally:
+        if built:
+            sa.SetupDiDestroyDriverInfoList(h, ctypes.byref(dev), _SPDIT_COMPATDRIVER)
+        sa.SetupDiDestroyDeviceInfoList(h)
+
+
+def rollback(job, instance_id, inf, hwid=None):
+    """Goes back to an older version already in the driver store, on THIS device only (its instance ID). hwid is
+    kept for old callers and not used: a hardware ID is shared by identical devices."""
     need = _need_admin()
     if need:
         return need
     if not re.fullmatch(r"oem\d+\.inf", str(inf), re.I):
         return {"ok": False, "msg": tr("You can only go back to manufacturer drivers stored on this PC.")}
+    if not str(instance_id or "").strip():
+        return {"ok": False, "msg": tr("This device could not be identified. Nothing was changed.")}
     path = os.path.join(INF_DIR, inf)
     if not os.path.isfile(path):
         return {"ok": False, "msg": tr("That driver is no longer on this PC.")}
     job.progress(.1, tr("Creating a restore point"), force=True)
     rp = _restore_point(tr("StellarHub: before rolling back a driver"))
     job.progress(.4, tr("Installing the previous version"), force=True)
-    reboot = ctypes.c_int(0)
-    # use_last_error: Windows' error code is kept right after the call (GetLastError() read later can be another one)
-    newdev = ctypes.WinDLL("newdev", use_last_error=True)
-    newdev.UpdateDriverForPlugAndPlayDevicesW.argtypes = [ctypes.c_void_p, ctypes.c_wchar_p, ctypes.c_wchar_p, ctypes.c_uint, ctypes.POINTER(ctypes.c_int)]
-    ok = newdev.UpdateDriverForPlugAndPlayDevicesW(None, str(hwid), path, 1, ctypes.byref(reboot))  # INSTALLFLAG_FORCE
-    err = ctypes.get_last_error() & 0xFFFFFFFF
+    ok, reboot, err = _install_on_device(str(instance_id), path)
     _cache["at"] = 0
-    return {"ok": bool(ok), "reboot": bool(reboot.value), "restorePoint": rp, "msg": None if ok else tr("Windows returned error {code}.", code=f"0x{err:08X}")}
+    return {"ok": bool(ok), "reboot": bool(reboot), "restorePoint": rp, "msg": None if ok else tr("Windows returned error {code}.", code=f"0x{err:08X}")}
 
 
 # ================= DriverStore: old copies of the same driver =================
