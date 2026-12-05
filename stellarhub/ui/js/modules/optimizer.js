@@ -279,7 +279,9 @@ const skipNow = new Set();
 const rowKey = r => r.kind === 'files' ? 'loose:' + r.path : r.path;
 const cleanOpts = () => ({ days: tempDays(), exclude: [...permEx(), ...skipNow] });
 /* a temp category's size is the sum of the rows that will really be emptied */
-function applySkips(c) { if (!c.rows) return; const go = c.rows.filter(r => r.status === 'clean' && !skipNow.has(rowKey(r))); c.size = go.reduce((a, r) => a + r.size, 0); c.files = go.reduce((a, r) => a + r.files, 0); }
+/* a category's size is what its cleanable rows add up to, less the ones skipped; past the rows the engine sends (its
+   largest 300) it adds what the rest come to (c.rest), all of which the cleanup deletes */
+function applySkips(c) { if (!c.rows) return; const go = c.rows.filter(r => r.status === 'clean' && !skipNow.has(rowKey(r))), rest = c.rest || {}; c.size = go.reduce((a, r) => a + r.size, 0) + (rest.size || 0); c.files = go.reduce((a, r) => a + r.files, 0) + (rest.files || 0); }
 DB.clean.forEach(applySkips);
 function publishJunk() { const gbv = DB.clean.filter(c => c.def).reduce((a, c) => a + c.size, 0) / 1e9; SH.setPending('junk', Math.round(gbv * 10) / 10); }
 

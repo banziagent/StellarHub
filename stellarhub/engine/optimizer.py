@@ -153,6 +153,8 @@ def clean_scan(job, opts=None):
         if "rows" in it:
             row["rows"] = [{**r, "short": _short(r["path"], 70)} for r in it["rows"]]
             row["keptSize"], row["keptCount"] = it.get("keptSize", 0), it.get("keptCount", 0)
+            if it.get("rest"):  # the cleanable rows past those sent (cleaner._rows_rest): still in the category's size
+                row["rest"] = it["rest"]
         with lock:
             out.append(row)
             if it["id"] in st["walk"]:

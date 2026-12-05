@@ -705,12 +705,25 @@ def temp_entries(root, days=TEMP_GRACE_DAYS, exclude=(), in_use=None, cancel=Non
     return rows
 
 
-def _public_rows(rows, limit=300):
+ROWS_SENT = 300
+
+
+def _public_rows(rows, limit=ROWS_SENT):
     """Rows without the internal file lists, ready to send to the interface."""
     out = []
     for r in rows[:limit]:
         out.append({k: v for k, v in r.items() if k != "items"})
     return out
+
+
+def _rows_rest(rows, limit=ROWS_SENT):
+    """What the cleanable rows past the first `limit` add up to ({size, files, count}), or None. The interface adds up
+    the rows it got (less those the user skips) as the category's size: a temp folder with thousands of first-level
+    entries showed only its largest 300 in "Selected", while the cleanup deletes all of them."""
+    more = [r for r in rows[limit:] if r["status"] == "clean"]
+    if not more:
+        return None
+    return {"size": sum(r["size"] for r in more), "files": sum(r.get("files") or 0 for r in more), "count": len(more)}
 
 
 # ---------------------------------------------------------------- measuring
@@ -799,6 +812,9 @@ def scan(progress=None, on_item=None, days=TEMP_GRACE_DAYS, exclude=(), on_inuse
                 item["desc"] = c["refused"]    # already translated; the UI shows desc under the row
             if rows is not None:
                 item["rows"] = _public_rows(rows)
+                rest = _rows_rest(rows)
+                if rest:
+                    item["rest"] = rest
                 kept = [r for r in rows if r["status"] != "clean"]
                 item["keptSize"] = sum(r["size"] for r in kept) + sum(r.get("keptSize", 0) for r in rows)
                 item["keptCount"] = len(kept)
