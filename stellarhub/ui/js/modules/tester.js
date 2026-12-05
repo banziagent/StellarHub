@@ -755,7 +755,7 @@ const PD_BTN = [[0, 'A'], [1, 'B'], [2, 'X'], [3, 'Y'], [4, 'LB'], [5, 'RB'], [6
   [12, t('D-pad up')], [13, t('D-pad down')], [14, t('D-pad left')], [15, t('D-pad right')]];
 const PD_DIRS = [['ls', 'up', t('Left stick up')], ['ls', 'down', t('Left stick down')], ['ls', 'left', t('Left stick left')], ['ls', 'right', t('Left stick right')],
   ['rs', 'up', t('Right stick up')], ['rs', 'down', t('Right stick down')], ['rs', 'left', t('Right stick left')], ['rs', 'right', t('Right stick right')]];
-const pd = { el: null, sel: -1, tested: new Set(), hist: [[], []], rest: [{ win: [] }, { win: [] }], sig: '', cnt: 0, t0: 0, ts: -1, frames: 0, hz: 0, hzMax: 0, lastMove: 0, lastAx: [0, 0, 0, 0], noStd: false,
+const pd = { el: null, sel: -1, cur: '', per: {}, tested: new Set(), hist: [[], []], rest: [{ win: [] }, { win: [] }], sig: '', cnt: 0, t0: 0, ts: -1, frames: 0, hz: 0, hzMax: 0, lastMove: 0, lastAx: [0, 0, 0, 0], noStd: false,
   dz: +(state.settings.testerPadDz ?? 10), weak: 50, strong: 60, shown: {}, free: false, chordP: 0, refs: null, mode: null, statT: 0 };
 const pdPads = () => [...(navigator.getGamepads ? navigator.getGamepads() : [])].filter(g => g && g.connected);
 const pdName = id => String(id || t('Controller')).replace(/\s*\(.*$/, '').replace(/\s+/g, ' ').trim() || t('Controller');
@@ -823,6 +823,16 @@ function renderController(el) {
   pdChecklist(); pdDz(); pdNavUI();
 }
 const pdPad = () => { const l = pdPads(); return l.find(g => g.index === pd.sel) || l[0] || null; };
+/* Each controller keeps its own checklist, resting positions (drift), trails and best rate: switching to another one
+   showed the first one's buttons as tested and its drift as the new one's. True when the controller shown changed. */
+function pdSwitch(gp) {
+  const key = gp.index + '|' + gp.id; if (pd.cur === key) return false;
+  if (pd.cur) pd.per[pd.cur].hzMax = pd.hzMax;
+  const s = pd.per[key] || (pd.per[key] = { tested: new Set(), hist: [[], []], rest: [{ win: [] }, { win: [] }], hzMax: 0 });
+  pd.cur = key; pd.tested = s.tested; pd.hist = s.hist; pd.rest = s.rest; pd.hzMax = s.hzMax;
+  pd.hz = 0; pd.cnt = 0; pd.ts = -1; pd.lastAx = [0, 0, 0, 0]; pd.shown = {};
+  return true;
+}
 const pdKeys = gp => (gp && gp.mapping !== 'standard' ? gp.buttons.map((_, i) => [i, t('Button {n}', { n: i })]) : PD_BTN).map(([i, l]) => ['b' + i, l]).concat(PD_DIRS.map(([s, d, l]) => [s + ':' + d, l]));
 function pdChecklist() {
   const R = pd.refs; if (!R) return; const keys = pdKeys(pdPad());
@@ -873,6 +883,7 @@ function pdList(pads, sel) {
 }
 function pdUpdate(force) {
   const R = pd.refs; if (!R) return; const pads = pdPads(); const gp = pdPad(); if (gp && pd.sel < 0) pd.sel = gp.index;
+  if (gp && pdSwitch(gp)) { force = true; pd.sig = ''; pdChecklist(); }
   const has = !!gp, was = R.root.classList.contains('empty');
   if (has === was) {
     R.root.classList.toggle('empty', !has); R.live.hidden = !has; R.empty.hidden = has; pdNavUI();
