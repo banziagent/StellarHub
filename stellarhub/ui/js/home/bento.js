@@ -280,12 +280,14 @@ function mount(el, ctx) {
     thStep(now ?? performance.now());
     if (!fansOn()) { fansRun(false); if (!root || (SH.state.view !== 'home' && !SH.homeAnimating)) return; }
     else {
-      /* turns per second, from the fan telemetry (or the GPU load) plus the hover boost. The compositor does the rotating; this
-         only nudges the playback rate while the speed is changing. Lighter effects: slower, still smooth, and parked after 45 s idle. */
+      /* turns per second, from the fan telemetry (or the GPU load) plus the hover boost; the loop turns them (fansTurn).
+         Lighter effects: slower, still smooth, and parked as soon as nobody is using the app (SH.isIdle, 8 s; it was 45 s).
+         Each step of theirs was a whole frame of the page (the loop's ~20 a second on a Home left alone): parked, a calm
+         Home draws a frame only when its data changes (round 5: on an Intel HD 515 that was most of Home's idle GPU time). */
       const still = SH.effInt() === 'min', lite = SH.state.lite;
       const fv = SH.tele.v.fanGpu, gu = SH.tele.v.gpu; gfan.sp.t = still ? 0 : !nil(fv) ? fv / 100 * 1.1 : .15 + (gu || 0) / 100 * .9; gfan.sp.step(dt); gfan.boost.step(dt);
       const rps = (gfan.sp.v + gfan.boost.v * 1.6) * (lite ? .5 : 1);
-      fansRun(!still && rps > .01 && !(lite && SH.idleFor() >= 45000), rps); fansTurn(dt);
+      fansRun(!still && rps > .01 && !(lite && SH.isIdle()), rps); fansTurn(dt);
     }
     for (const k in bars) { const b = bars[k]; if (b.idle && b.drawn) continue; b.step(dt); if (Math.abs(b.v - b.t) < .002 && Math.abs(b.vel) < .06) b.set(b.t); const e = barEl[k] || (barEl[k] = $(`[data-b="${k}"]`, root)); if (e) e.style.transform = `scaleX(${Math.max(0, b.v).toFixed(4)})`; b.drawn = true; }
     for (const t of tiles) {

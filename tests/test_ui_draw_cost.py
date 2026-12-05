@@ -133,5 +133,27 @@ class MosaicFlatWithLighterEffects(unittest.TestCase):
         self.assertNotIn("translate3d(0,-50%,0)", css)
 
 
+class CalmHomeWithLighterEffects(unittest.TestCase):
+    """Lighter effects and nobody using the app (8 s): the GPU fans park and the sky holds still, so a calm Home draws a
+    frame only when its data changes."""
+
+    def test_the_fans_park_when_idle(self):
+        js = read("js", "home", "bento.js")
+        self.assertIn("fansRun(!still && rps > .01 && !(lite && SH.isIdle()), rps);", js)
+        self.assertNotIn("45000", js)
+
+    def test_the_sky_holds_still_when_idle(self):
+        js = read("js", "shell.js")
+        self.assertIn("moving = inten !== 'min' && !(lite && SH.isIdle());", js)
+        # still stars and nothing quick going on: nothing is drawn
+        self.assertIn("if (!starDirty && !moving && !fast && starAlpha.idle) return;", js)
+
+    def test_no_blur_is_left_without_a_plain_twin(self):
+        base = read("css", "base.css")
+        pad = read("css", "gamepad.css")
+        self.assertIn('html[data-lite="1"] #padHints{-webkit-backdrop-filter:none;backdrop-filter:none;', pad)
+        self.assertIn('html[data-lite="1"] .bug-pop{backdrop-filter:none', base)
+
+
 if __name__ == "__main__":
     unittest.main()

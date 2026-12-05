@@ -49,7 +49,9 @@ function drawStars(dt, t) {
   /* The stars drift less than 10 px per second and twinkle slowly: redrawing the whole canvas every frame buys
      nothing. They are redrawn at 25 fps (10 fps on battery) unless something quick happens (camera flight, mouse
      depth, a shooting star), and a still canvas costs the compositor nothing. */
-  const st = S(), lite = state.lite, inten = SH.effInt(), moving = inten !== 'min';
+  /* lighter effects and nobody using the app (8 s): the sky holds still, as at intensity Minimum, and costs no frame at all;
+     it drifts on from where it was at the first move (round 5: 4 full-window redraws a second on a calm Home before) */
+  const st = S(), lite = state.lite, inten = SH.effInt(), moving = inten !== 'min' && !(lite && SH.isIdle());
   const par = st.parallax && moving && !lite ? 1 : 0;
   const fast = Math.abs(warp.v) > .02 || (par && (!mouse.x.idle || !mouse.y.idle)) || shooters.length > 0 || starAlpha.v < .99;
   starAcc += dt; t > nextShot && st.shooting && moving && (starDirty = true);

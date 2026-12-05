@@ -34,6 +34,8 @@ html.pad-hints{--dockspace:138px}
   background:color-mix(in oklab,var(--deep) 86%,transparent);border:1px solid var(--line2);backdrop-filter:blur(12px);
   box-shadow:0 14px 40px -16px color-mix(in srgb,var(--shade) 70%,transparent)}
 html.pad-mode #padHints.on{display:flex}
+/* lighter effects (round 5): the only blur left without its plain twin; a denser fill instead, as the other overlays (base.css) */
+html[data-lite="1"] #padHints{-webkit-backdrop-filter:none;backdrop-filter:none;background:color-mix(in oklab,var(--deep) 95%,transparent)}
 #padHints .ph{display:flex;align-items:center;gap:5px;font-size:var(--fs-sm);color:var(--mute)}
 #padHints .ph b{font-weight:500}
 #padHints .ph .pg+.pg{margin-left:-1px}
