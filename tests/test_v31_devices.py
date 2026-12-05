@@ -157,6 +157,40 @@ class Modules(unittest.TestCase):
 
 
 @unittest.skipUnless(shutil.which("node"), "needs Node.js")
+class StorageDrivePicker(unittest.TestCase):
+    run_js = ui.Dialogs.run_js
+
+    def test_a_drive_plugged_in_during_a_scan_shows_after_it(self):
+        """The picker is left alone while a scan runs. The drives read then were compared with the last read, not with
+        the picker on screen: after the scan nothing differed any more, so a USB drive plugged in (or pulled out)
+        during a scan never showed until the module was opened again."""
+        src = read("js", "modules", "storage.js")
+        pieces = "\n".join([js_function(src, "paintActions"), js_function(src, "refreshDrives"),
+                            js_line(src, "const drvSig = "), js_line(src, "let painted = "), js_function(src, "drivesChanged")])
+        out = self.run_js(r"""
+          const C = { root: 'C:', letter: 'C:', total: 500 }, E = { root: 'E:', letter: 'E:', total: 64 };
+          let disks = [C]; const ST = { real: true, drives: null }, TM = { scanning: false };
+          const SH = { engine: async () => disks.slice(), placeSeg: noop };
+          const requestAnimationFrame = noop, $ = () => null;
+          const actEl = {}; let paints = 0; const drivesHTML = () => { paints++; return ST.drives.map(d => d.letter).join(' '); };
+          """ + pieces + r"""
+          await drivesChanged(); const first = [paints, actEl.innerHTML];
+          TM.scanning = true; disks = [C, E]; await drivesChanged();   /* plugged in during the scan */
+          const during = [paints, actEl.innerHTML];
+          TM.scanning = false; await drivesChanged();                  /* the scan ends */
+          const after = [paints, actEl.innerHTML];
+          await drivesChanged();                                       /* nothing new: not drawn again */
+          out({ first, during, after, again: paints });
+        """)
+        self.assertEqual(out["first"], [1, "C:"])
+        self.assertEqual(out["during"], [1, "C:"])
+        self.assertEqual(out["after"], [2, "C: E:"])
+        self.assertEqual(out["again"], 2)
+        src = read("js", "modules", "storage.js")
+        self.assertEqual(src.count("drivesChanged();  /* "), 2)   # the scan's end, done or failed, looks again
+
+
+@unittest.skipUnless(shutil.which("node"), "needs Node.js")
 class SectionReset(unittest.TestCase):
     run_js = ui.Dialogs.run_js
 

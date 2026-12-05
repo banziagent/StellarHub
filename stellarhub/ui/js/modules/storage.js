@@ -785,6 +785,7 @@ async function runScan(user) {
     });
   } catch (e) {
     TM.scanning = false; if (sc) sc.classList.remove('busy');
+    drivesChanged();  /* a drive plugged in or out during the scan (its picker waited) */
     const told = act ? act.end(e && e.cancelled ? { cancelled: true } : { ok: false, error: (e && e.message) || '' }) : false;
     if (e && e.cancelled) {
       if (wasReady && TM.root) { TM.ready = true; relayout(); if (sc) anim(sc, [{ opacity: 1 }, { opacity: 0 }], { d: 260 }).finished.then(() => sc.classList.add('done')).catch(() => {}); }
@@ -825,7 +826,7 @@ async function runScan(user) {
     setTimeout(finish, 1400); /* in case the window is hidden and the animations don't advance */
   }
   setTimeout(() => { if (!lay) { TM.A = null; TM.labelA.t = 1; TM.dirty = true; } /* the side panels in their own frames, so none of them makes the reveal skip */ renderCrumbs(true); requestAnimationFrame(() => { renderInfo(); requestAnimationFrame(() => { renderLegend(); prefetch(TM.cur); }); }); }, 340 * SH.motion());
-  if (ST.real) refreshDrives();
+  drivesChanged();  /* the drives read again: one plugged in or out during the scan is drawn now (its picker waited) */
 }
 
 /* ---------------- Folders ---------------- */
@@ -1288,14 +1289,17 @@ function drivesHTML() {
     <button data-drv="pick"${custom ? ' class="on"' : ''} title="${custom ? esc(ST.target) : T('Choose a folder')}">${ic('folder')}${custom ? esc(ST.target.split('\\').filter(Boolean).pop()) : T('Other folder')}</button></div>
     <button class="btn pri" data-scan>${ic('search')}${T('Scan')}</button>`;
 }
-function paintActions() { if (!actEl) return; actEl.innerHTML = drivesHTML(); requestAnimationFrame(() => SH.placeSeg($('.st-drv', actEl), true)); }
+function paintActions() { if (!actEl) return; painted = drvSig(); actEl.innerHTML = drivesHTML(); requestAnimationFrame(() => SH.placeSeg($('.st-drv', actEl), true)); }
 async function refreshDrives() { try { ST.drives = await SH.engine('storage', 'drives') || ST.drives; } catch (e) { console.error(e); } }
 /* the drive picker follows Windows (3.1): a USB drive plugged in or out (devwatch's 'devices' event) and each visit
    read the drives again (cheap: GetLogicalDrives and free space); the picker is drawn again only if they changed */
 const drvSig = () => JSON.stringify((ST.drives || []).map(d => [d.root, d.label, d.total]));
+/* compared with the drives the picker on screen shows (not with the last read): a change read during a scan, when the
+   picker is left alone, is drawn once the scan ends */
+let painted = null;
 async function drivesChanged() {
-  if (!ST.real) return; const before = drvSig(); await refreshDrives();
-  if (drvSig() !== before && !TM.scanning) paintActions();
+  if (!ST.real) return; await refreshDrives();
+  if (drvSig() !== painted && !TM.scanning) paintActions();
 }
 SH.on('devices', drivesChanged);
 /* after a new scan, the other tabs already open are rebuilt with its data */
