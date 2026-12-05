@@ -1007,6 +1007,12 @@ async function toTrash(path, permanent) {
   const c = await SH.engine('storage', 'can_delete', path); if (!c.ok) return { ok: false, error: c.why };
   return SH.engine('storage', 'trash', path, permanent === true);
 }
+/* Duplicates: one copy goes only after the engine checked again that the copy kept is still there with the same
+   content (keepGone: it is not, and nothing more of that group is deleted) */
+async function toTrashCopy(path, keep, permanent) {
+  if (!ST.real) return { ok: true, size: 0 };
+  return SH.engine('storage', 'trash_copy', path, keep, permanent === true);
+}
 async function fromTrash(path) { if (!ST.real) return { ok: true }; return SH.engine('storage', 'restore', path); }
 async function renderBig(el) {
   if (needScan()) return scanFirst(el, T("Your largest files show up here, so you can decide what you don't need."));
@@ -1145,6 +1151,8 @@ function bindDups(el) {
       /* a copy already sent to the Recycle Bin (the group was cleaned in part) cannot become the one kept: the next
          clean would then send the last copy on disk away too */
       if (j !== d.keep && d.gone && d.gone.has(copyPath(d, d.copies[j]))) { SH.sound('unavailable'); return; }
+      /* nor while its copies are being sent away: the copy picked a moment ago could be one already on its way */
+      if (j !== d.keep && d.busy) { SH.sound('unavailable'); return; }
       d.keep = j;
       $$(`[data-dk^="${gid}:"]`, el).forEach(b => { const on = b.dataset.dk === `${gid}:${j}`; b.classList.toggle('keep', on); $('.st-dkl', b).textContent = on ? T('Keep') : T('Delete'); });
       anim($('.st-radio', k), [{ transform: 'scale(.6)' }, { transform: 'scale(1)' }], { d: 320, e: EASE.spring }); return; }
@@ -1179,11 +1187,19 @@ async function cleanGroups(groups, el) {
   if (!groups.length) return;
   let freed = 0; const moved = []; const failed = []; const nobin = [];
   for (const d of groups) {
-    d.gone = d.gone || new Set();
-    const paths = dupPaths(d).filter(p => !d.gone.has(p));  /* a retry skips the copies already in the Recycle Bin */
-    let ok = 0;
-    for (const p of paths) { const r = await toTrash(p); if (r && r.ok) { ok++; moved.push(p); d.gone.add(p); freed += d.size; } else if (r && r.noBin) nobin.push({ d, p }); else failed.push(r && r.error); }
-    if (dupPaths(d).every(p => d.gone.has(p))) finishGroup(d, el);
+    if (d.busy) continue;          /* already being cleaned (its own button, then "Delete all copies") */
+    d.busy = true;
+    try {
+      d.gone = d.gone || new Set();
+      /* the copy kept and the copies to send away are fixed now: a click on another copy meanwhile changes neither */
+      const keep = copyPath(d, d.copies[d.keep]);
+      const paths = dupPaths(d).filter(p => !d.gone.has(p));  /* a retry skips the copies already in the Recycle Bin */
+      for (const p of paths) {
+        const r = await toTrashCopy(p, keep);
+        if (r && r.ok) { moved.push(p); d.gone.add(p); freed += d.size; } else if (r && r.noBin) nobin.push({ d, p }); else { failed.push(r && r.error); if (r && r.keepGone) break; }
+      }
+      if (dupPaths(d).every(p => d.gone.has(p))) finishGroup(d, el);
+    } finally { d.busy = false; }
   }
   updDups(el, 500);
   if (nobin.length) {          // nothing was deleted from those: ask before deleting for good
@@ -1212,7 +1228,9 @@ function finishGroup(d, el) {
 async function deleteForGood(items, el) {
   let freed = 0, n = 0; const hit = new Set(); const failed = [];
   for (const { d, p } of items) {
-    const r = await toTrash(p, true);
+    const keep = copyPath(d, d.copies[d.keep]);   /* the copy kept now: if the user picked this one meanwhile, it stays */
+    if (p === keep || d.busy || (d.gone && d.gone.has(p))) continue;
+    const r = await toTrashCopy(p, keep, true);
     if (r && r.ok) { n++; freed += d.size; d.gone = d.gone || new Set(); d.gone.add(p); hit.add(d); } else failed.push(r && r.error);
   }
   hit.forEach(d => { if (dupPaths(d).every(p => d.gone.has(p))) finishGroup(d, el); });

@@ -217,5 +217,9 @@
   "to read the system folders Windows keeps from normal mode.": "per leggere le cartelle di sistema che Windows nasconde alla modalità normale.",
   "Fast mode unavailable on this drive: reading folder by folder": "Modalità rapida non disponibile su questa unità: lettura cartella per cartella",
   "Copies": "Copie",
-  "To free up": "Da liberare"
+  "To free up": "Da liberare",
+  "The copy you keep is no longer there, so the other copies were not deleted.": "La copia che tieni non c'è più, quindi le altre copie non sono state eliminate.",
+  "The copy you keep could not be checked, so the other copies were not deleted.": "Non è stato possibile verificare la copia che tieni, quindi le altre copie non sono state eliminate.",
+  "That copy is the same file as the one you keep, so it was not deleted.": "Quella copia è lo stesso file di quella che tieni, quindi non è stata eliminata.",
+  "It changed since the search: it is no longer the same as the copy you keep.": "È cambiato dopo la ricerca: non è più uguale alla copia che tieni."
 }

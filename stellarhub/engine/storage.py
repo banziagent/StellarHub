@@ -24,7 +24,7 @@ from .. import paths as _app_paths
 from ..i18n import tr
 
 EXPORTS = {"drives", "pick_folder", "view", "info", "published", "last_scan", "types", "largest", "compare", "reveal", "trash",
-           "restore", "can_delete"}
+           "trash_copy", "restore", "can_delete"}
 JOBS = {"scan", "duplicates"}
 
 FILE_MIN = 1024 * 1024         # smaller files are grouped per folder (saves memory with millions of them)
@@ -1648,6 +1648,63 @@ def trash(path, permanent=False):
     if s is not None:
         _forget(s, path)
     return {"ok": True, "size": size, "permanent": permanent}
+
+
+def _whole_hash(p):
+    """The whole file's hash, the one the duplicate search keeps as "whole" (same algorithm, so it is shared)."""
+    h = hashlib.blake2b(digest_size=20)
+    with open(p, "rb") as fh:
+        while True:
+            b = fh.read(4 * 1024 * 1024)
+            if not b:
+                break
+            h.update(b)
+    return h.hexdigest()
+
+
+def _keep_problem(keep, path):
+    """None when `keep` (the copy the user keeps) is still there, a different file from `path`, with the same content;
+    otherwise ("keep" | "copy", why). Checked again right before each copy goes: the search may be minutes old, the kept
+    copy may have been moved, deleted or edited since (or be the very file `path` reaches through another name)."""
+    try:
+        if os.path.islink(keep) or not os.path.isfile(keep):
+            return "keep", tr("The copy you keep is no longer there, so the other copies were not deleted.")
+        if os.path.islink(path) or not os.path.isfile(path):
+            return "copy", tr("It no longer exists.")
+        a, b = _identity(keep), _identity(path)
+        if a is None or b is None:
+            return "keep", tr("The copy you keep could not be checked, so the other copies were not deleted.")
+        if a[:3] == b[:3]:              # same volume and file id: one file under two names (a link), not a copy
+            return "keep", tr("That copy is the same file as the one you keep, so it was not deleted.")
+        if a[3:5] != b[3:5]:            # sizes differ
+            return "copy", tr("It changed since the search: it is no longer the same as the copy you keep.")
+        _hashes_hold()
+        try:
+            same = _remembered(keep, "whole", lambda: _whole_hash(keep)) == \
+                _remembered(path, "whole", lambda: _whole_hash(path))
+        finally:
+            _hashes_release()
+        if not same:
+            return "copy", tr("It changed since the search: it is no longer the same as the copy you keep.")
+    except OSError:
+        return "keep", tr("The copy you keep could not be checked, so the other copies were not deleted.")
+    return None
+
+
+def trash_copy(path, keep, permanent=False):
+    """Duplicates: sends one copy away (as trash()), but only after checking again that `keep`, the copy the user
+    keeps, is still there and has the same content. keepGone=True: the kept copy is gone, changed or the same file,
+    so nothing of that group may be deleted; changed=True: this copy is no longer a duplicate (it stays)."""
+    path, keep = os.path.abspath(path), os.path.abspath(keep)
+    if os.path.normcase(path) == os.path.normcase(keep):
+        return {"ok": False, "keepGone": True, "error": tr("That copy is the same file as the one you keep, so it was not deleted.")}
+    why = _protected(path)
+    if why:
+        return {"ok": False, "error": why}
+    bad = _keep_problem(keep, path)
+    if bad:
+        return {"ok": False, "keepGone": bad[0] == "keep", "changed": bad[0] == "copy", "error": bad[1]}
+    return trash(path, permanent)
 
 
 def _forget(s, path):

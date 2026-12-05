@@ -217,5 +217,9 @@
   "to read the system folders Windows keeps from normal mode.": "Windows が通常モードでは読ませないシステム フォルダーを読み取るために必要です。",
   "Fast mode unavailable on this drive: reading folder by folder": "このドライブでは高速モードを使用できません。フォルダーを 1 つずつ読み取っています",
   "Copies": "コピー数",
-  "To free up": "解放できる容量"
+  "To free up": "解放できる容量",
+  "The copy you keep is no longer there, so the other copies were not deleted.": "残すコピーが見つからないため、ほかのコピーは削除しませんでした。",
+  "The copy you keep could not be checked, so the other copies were not deleted.": "残すコピーを確認できなかったため、ほかのコピーは削除しませんでした。",
+  "That copy is the same file as the one you keep, so it was not deleted.": "このコピーは残すファイルと同じファイルのため、削除しませんでした。",
+  "It changed since the search: it is no longer the same as the copy you keep.": "検索後に変更されたため、残すコピーと同じではなくなりました。"
 }

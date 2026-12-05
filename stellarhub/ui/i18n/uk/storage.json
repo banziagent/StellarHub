@@ -217,5 +217,9 @@
   "to read the system folders Windows keeps from normal mode.": "щоб читати системні папки, недоступні в звичайному режимі.",
   "Fast mode unavailable on this drive: reading folder by folder": "Швидкий режим недоступний на цьому диску: читання папка за папкою",
   "Copies": "Копій",
-  "To free up": "Можна звільнити"
+  "To free up": "Можна звільнити",
+  "The copy you keep is no longer there, so the other copies were not deleted.": "Копії, яку ви залишаєте, більше немає, тому інші копії не видалено.",
+  "The copy you keep could not be checked, so the other copies were not deleted.": "Не вдалося перевірити копію, яку ви залишаєте, тому інші копії не видалено.",
+  "That copy is the same file as the one you keep, so it was not deleted.": "Ця копія — той самий файл, що й залишений, тому її не видалено.",
+  "It changed since the search: it is no longer the same as the copy you keep.": "Файл змінився після пошуку: він більше не збігається з копією, яку ви залишаєте."
 }
