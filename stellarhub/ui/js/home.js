@@ -87,13 +87,26 @@ addEventListener('resize', () => { if (!fitRaf) fitRaf = requestAnimationFrame((
 
 /* ---------- live status ---------- */
 const fmtUp = SH.fmtUptime;
+/* the number and its unit ("12" <small>"%"</small>) written in place: rewriting the HTML added a new <small> at every
+   sample, and an element added anywhere has core.js look through the whole view again for areas that scroll (their
+   fade), every 1.2 s for as long as Home was open (round 6) */
+function setVv(el, a, b) {
+  if (a === dash) { if (el.firstElementChild || el.textContent !== dash) el.textContent = dash; return; }
+  let n = el.firstChild, s = el.lastElementChild;
+  if (el.childNodes.length !== 2 || n.nodeType !== 3 || !s || s.tagName !== 'SMALL') {
+    n = document.createTextNode(''); s = document.createElement('small'); s.append(''); el.replaceChildren(n, s);
+  }
+  a = String(a); b = String(b);
+  if (n.data !== a) n.data = a;
+  const u = s.firstChild; if (u && u.nodeType === 3 && s.childNodes.length === 1) { if (u.data !== b) u.data = b; } else s.textContent = b;
+}
 function readVitals() {
   if (!built) return; const v = T.v;
   /* a move under 1 % of the bar is invisible but would keep its spring, and a repaint every frame, running for a second;
      the number is only rewritten when it changed */
   rows.forEach(r => {
     const f = Math.max(0, Math.min(1, r.x.frac(v) || 0)); if (Math.abs(f - r.s.t) > .01) r.s.t = f;
-    const [a, b] = r.x.val(v), h = a === dash ? dash : `${a}<small>${b}</small>`; if (h !== r.h) { r.h = h; r.vv.innerHTML = h; }
+    const [a, b] = r.x.val(v), h = a === dash ? dash : `${a}\n${b}`; if (h !== r.h) { r.h = h; setVv(r.vv, a, b); }
     r.el.classList.toggle('hot', !!r.x.hot(v));
   });
   if (T.has('uptime')) $('#hUp').textContent = fmtUp(v.uptime);
