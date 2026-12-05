@@ -23,8 +23,11 @@ function webglOK() {
 const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim() || '#ffffff';
 /* the drawing buffer's pixels per CSS pixel: the screen's own (Windows scaling x the interface zoom), up to 2, so the model is
    crisp at 125-200 %. Battery and integrated graphics do not lower it: there the scene only renders when something changes
-   (no idle floating), so a still model costs nothing. adapt() still steps it down if the GPU cannot keep up while animating. */
-const pixelRatio = () => softGL ? 1 : Math.min(2, Math.max(1, devicePixelRatio || 1));
+   (no idle floating), so a still model costs nothing. adapt() still steps it down if the GPU cannot keep up while animating.
+   Settings > Home > 3D view quality Light (quality3d 'low', recommended for a Light PC by js/pcfit.js): one pixel per CSS
+   pixel and no antialiasing (that one at the next mount: the renderer is made with it). */
+const lowQ = () => state.settings.quality3d === 'low';
+const pixelRatio = () => softGL || lowQ() ? 1 : Math.min(2, Math.max(1, devicePixelRatio || 1));
 const fin = (x, d = null) => (typeof x === 'number' && Number.isFinite(x)) ? x : d; // telemetry can be null: never NaN
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
 const TAU = Math.PI * 2;
@@ -405,7 +408,7 @@ function setEnv(R0) {
 /* ---------- scene construction ---------- */
 function build(canvas) {
   R0tex = [];
-  const renderer = new THREE.WebGLRenderer({ canvas, antialias: !softGL, alpha: true, powerPreference: state.lite ? 'low-power' : 'high-performance' });
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: !softGL && !lowQ(), alpha: true, powerPreference: state.lite ? 'low-power' : 'high-performance' });
   const dpr = pixelRatio();
   renderer.setPixelRatio(dpr); renderer.setClearColor(0x000000, 0);
   renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.1;
@@ -741,11 +744,13 @@ function adapt(dt) {
 
 /* lighter effects (battery, integrated graphics): at most 30 fps (see frame) and no idle floating, so the scene only renders when it
    changes; the resolution stays the screen's (pixelRatio) so the model stays sharp */
-SH.on('power', () => {
+const requality = () => {
   if (!R) return; const d = R.dpr0 = pixelRatio();
   if (d !== R.dpr) { R.dpr = d; R.renderer.setPixelRatio(d); if (R.w) R.renderer.setSize(R.w, R.h, false); }
   R.lowFps = false; R.fa = R.fn = 0; dirty = true;
-});
+};
+SH.on('power', requality);
+SH.on('setting', ({ key }) => { if (key === 'quality3d') requality(); });
 function frame(dt, t) {
   if (!mounted || !R || (state.view !== 'home' && !SH.homeAnimating)) return;
   const lite = state.lite, moving = SH.effInt() !== 'min' && !lite;
@@ -836,7 +841,7 @@ function fanBlades(nB = 9, r0 = .13, r1 = .56, sweep = .9) {
 }
 function buildTower(canvas) {
   R0tex = [];
-  const renderer = new THREE.WebGLRenderer({ canvas, antialias: !softGL, alpha: true, powerPreference: state.lite ? 'low-power' : 'high-performance' });
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: !softGL && !lowQ(), alpha: true, powerPreference: state.lite ? 'low-power' : 'high-performance' });
   const dpr = pixelRatio();
   renderer.setPixelRatio(dpr); renderer.setClearColor(0x000000, 0);
   renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.1;
@@ -969,7 +974,7 @@ function buildTower(canvas) {
    R.spots (camera). */
 function sceneBase(canvas, extra = {}) {
   R0tex = [];
-  const renderer = new THREE.WebGLRenderer({ canvas, antialias: !softGL, alpha: true, powerPreference: state.lite ? 'low-power' : 'high-performance' });
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: !softGL && !lowQ(), alpha: true, powerPreference: state.lite ? 'low-power' : 'high-performance' });
   const dpr = pixelRatio();
   renderer.setPixelRatio(dpr); renderer.setClearColor(0x000000, 0);
   renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.1;

@@ -88,7 +88,7 @@ function gpuIsDiscrete(name) {
    loading screen (most of the time the 3.0.0 start spent after the page had its data). So the start goes by the answer the
    last probe saved (localStorage RENDER_KEY: '1', '0' or '?' for "would not say"), and the probe runs in an idle moment
    once the window is up (probeRenderer, scheduled at 'boot'); an answer that differs is applied then. */
-const RENDER_KEY = 'sh.renderIgpu';
+const RENDER_KEY = 'sh.renderIgpu', SOFT_KEY = 'sh.renderSoft';
 let renderIgpu;   /* this page's probe: undefined until it ran, null when the browser would not say */
 function rendererName() {
   let name = '';
@@ -103,7 +103,10 @@ function rendererName() {
 function probeRenderer() {
   const name = rendererName();
   let r = null;
-  if (/swiftshader|software|llvmpipe|basic render/i.test(name)) r = true;
+  /* drawn in software (no graphics chip at all): js/pcfit.js counts it as a PC that needs the lightest settings */
+  const soft = /swiftshader|software|llvmpipe|basic render/i.test(name);
+  try { localStorage.setItem(SOFT_KEY, soft ? '1' : '0'); } catch {}
+  if (soft) r = true;
   else if (name) { const d = gpuIsDiscrete(name); r = d === null ? null : !d; }
   renderIgpu = r;
   try { localStorage.setItem(RENDER_KEY, r === null ? '?' : r ? '1' : '0'); } catch {}
