@@ -258,6 +258,20 @@ def _candidates(p):
             yield f, 0
 
 
+AUMID_MISS_TTL = 6 * 3600   # a Store app's "no icon" is asked again after this long
+
+
+def _stale_miss(cache):
+    """A Store app's icon comes from the Start menu (shell:AppsFolder), which can fail for a moment (Explorer just
+    started, the app being updated): that "no icon" was kept until the app's version changed (round 6, #31). Its
+    file names no file date or size that would change, so the miss is only trusted for AUMID_MISS_TTL."""
+    import time
+    try:
+        return time.time() - os.path.getmtime(cache) > AUMID_MISS_TTL
+    except OSError:
+        return True
+
+
 def _safe_size(f):
     try:
         return os.path.getsize(f)
@@ -298,7 +312,7 @@ def get_icon(p, extract=True):
             data = None
         if data:
             return _uri(data)
-        if data is not None:
+        if data is not None and not (idx == "aumid" and _stale_miss(cache)):
             continue  # negative cache: this candidate has no icon
         if not extract:
             return None
