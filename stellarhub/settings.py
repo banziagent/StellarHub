@@ -175,9 +175,10 @@ def valid_import(data):
 # exe whose hash its author knows would have that exe trusted without a word), and what belongs to this PC or mirrors
 # Windows' own state, which only its own switch changes: the interface's port (the page's storage belongs to it), the
 # widget's place on this PC's screens, "open with Windows" (the next start wrote the Run entry from it) and "always
-# open as administrator" (the next start asked Windows for administrator rights) and whether that was offered yet.
+# open as administrator" (the next start asked Windows for administrator rights) and whether that was offered yet; and
+# this PC's tier as Settings > Performance last saw it (pcFit: the other file's describes the PC it came from).
 # The user's current values for these stay as they are.
-IMPORT_SKIP = ("trustedAutostart", "uiPort", "widgetPos", "startWithWindows", "alwaysAdmin", "adminAsked")
+IMPORT_SKIP = ("trustedAutostart", "uiPort", "widgetPos", "startWithWindows", "alwaysAdmin", "adminAsked", "pcFit")
 
 
 def import_filter(data):
