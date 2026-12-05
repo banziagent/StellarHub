@@ -143,12 +143,12 @@ class ImportSettings(unittest.TestCase):
 const DEFAULTS = { theme: 'deep', intensity: 'max', soundVolume: .4, sounds: true, language: 'auto', widgetStats: ['cpu'] };
 """ + consts + "\n" + js_function(core, "sanitizeSettings") + r"""
 const state = { settings: { ...DEFAULTS, language: '""" + pref + r"""' } };
-const log = { toasts: [], reload: 0, remember: [], reopen: null, applied: 0 };
+const log = { toasts: [], reload: 0, remember: [], reopen: null, applied: 0, emitted: [] };
 const toast = m => log.toasts.push(m); const applyAll = () => log.applied++; const showSection = () => {}; const secOn = 'data';
 const sessionStorage = { setItem: (k, v) => { log.reopen = v; } };
 const location = { reload: () => log.reload++ };
 const setTimeout = f => f();
-const SH = { t: s => s, sanitizeSettings, call: async n => n === 'import_settings' ? """ + json.dumps(answer) + r""" : undefined,
+const SH = { t: s => s, sanitizeSettings, emit: (n, d) => log.emitted.push([n, d]), call: async n => n === 'import_settings' ? """ + json.dumps(answer) + r""" : undefined,
   i18n: { pref: '""" + pref + r"""', lang: '""" + pref + r"""', resolve: c => c === 'auto' ? 'en' : c, remember: c => log.remember.push(c) } };
 const a = 'import';
 if (a === 'x') {}
@@ -168,6 +168,17 @@ console.log(JSON.stringify({ settings: state.settings, log }));
         self.assertEqual(r["log"]["toasts"], ["Settings imported."])
         self.assertEqual(r["log"]["reload"], 0)
         self.assertEqual(r["log"]["remember"], [])
+
+    def test_what_the_import_changed_is_told(self):
+        """Round 6 (#38): the keys whose value the import changed go out with settings:imported (Adjust automatically
+        then leaves them be, Scheduled Tasks reads its routines again); a file that could not be saved says so instead
+        of "Settings imported." over values that were never saved."""
+        r = self.run_import({"theme": "dusk", "intensity": "max", "sounds": False})
+        self.assertEqual(r["log"]["emitted"], [["settings:imported", {"keys": ["theme", "sounds"]}]])
+        r = self.run_import("notSaved")
+        self.assertEqual(r["log"]["toasts"], ["The settings file can't be read right now, so nothing was imported. Try again in a moment."])
+        self.assertEqual((r["log"]["applied"], r["log"]["emitted"]), (0, []))
+        self.assertEqual(r["settings"]["theme"], "deep")
 
     def test_a_new_language_reloads_the_interface_in_it(self):
         r = self.run_import({"theme": "dusk", "language": "es"})

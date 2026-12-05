@@ -108,7 +108,8 @@ class SettingsApi:
         if not settings.valid_import(data):
             return False
         data = settings.import_filter(data)  # never the trusted auto-starts, nor what belongs to this PC
-        self.settings_set(data)
+        if not self.settings_set(data):
+            return "notSaved"  # the settings file can't be read right now: nothing was imported (the page says so)
         return data
 
     def reset_settings(self):

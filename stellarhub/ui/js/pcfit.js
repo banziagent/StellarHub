@@ -151,6 +151,11 @@ SH.on('setting:user', ({ key }) => {
   if (key === 'autoTune') setTimeout(() => { if (S().autoTune && tierNow()) applyRec({ toast: true, focus: '.toggle[data-key="autoTune"]' }); }, 0);
   if (key === 'tuneHints') setTimeout(watchJank, 0);
 });
+/* Settings > Import: what it changed was the user's own choice (made on another PC): Adjust automatically leaves it be */
+SH.on('settings:imported', d => {
+  const ks = ((d && d.keys) || []).filter(k => KEYS.includes(k) && !touched()[k]);
+  if (ks.length) SH.setSetting('tuneTouched', { ...touched(), ...Object.fromEntries(ks.map(k => [k, 1])) });
+});
 /* Reset this section (shell.js): its settings are the way they came again, no longer the user's own. Returns the undo. */
 function untouch(keys) {
   const before = { ...touched() }, now = { ...before };

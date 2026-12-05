@@ -470,5 +470,6 @@
   "Only the settings in {section} go back the way they came. You can undo it.": "Só as configurações de {section} voltam ao padrão. Você pode desfazer.",
   "These settings are already the way they came.": "Estas configurações já estão no padrão.",
   "Reset {section}?": "Redefinir {section}?",
-  "{section} settings reset.": "Configurações de {section} redefinidas."
+  "{section} settings reset.": "Configurações de {section} redefinidas.",
+  "The settings file can't be read right now, so nothing was imported. Try again in a moment.": "O arquivo de configurações não pode ser lido agora, então nada foi importado. Tente novamente em instantes."
 }

@@ -470,5 +470,6 @@
   "Only the settings in {section} go back the way they came. You can undo it.": "仅将“{section}”中的设置恢复为默认值。可以撤销。",
   "These settings are already the way they came.": "这些设置已是默认值。",
   "Reset {section}?": "重置“{section}”？",
-  "{section} settings reset.": "“{section}”设置已重置。"
+  "{section} settings reset.": "“{section}”设置已重置。",
+  "The settings file can't be read right now, so nothing was imported. Try again in a moment.": "设置文件暂时无法读取，因此没有导入任何内容。请稍后再试。"
 }

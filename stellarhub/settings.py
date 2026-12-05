@@ -177,13 +177,21 @@ def valid_import(data):
 # widget's place on this PC's screens, "open with Windows" (the next start wrote the Run entry from it) and "always
 # open as administrator" (the next start asked Windows for administrator rights) and whether that was offered yet; and
 # this PC's tier as Settings > Performance last saw it (pcFit: the other file's describes the PC it came from).
+# Also what this PC's own use left in the file, not a preference: "Adjust automatically" and the settings changed by
+# hand on the other PC (autoTune, tuneTouched: the import marks what it changes as the user's own instead, see shell.js),
+# Home's pending items and the activity list, Scheduled Tasks' run log, Device Tester's keys this keyboard lacks, its
+# pick of this keyboard's layout and the best click speed, whether the widget was open and its size on these screens
+# (widgetSize_<mode>), and whether a controller was ever seen here.
 # The user's current values for these stay as they are.
-IMPORT_SKIP = ("trustedAutostart", "uiPort", "widgetPos", "startWithWindows", "alwaysAdmin", "adminAsked", "pcFit")
+IMPORT_SKIP = ("trustedAutostart", "uiPort", "widgetPos", "startWithWindows", "alwaysAdmin", "adminAsked", "pcFit",
+               "autoTune", "tuneTouched", "pending", "activity", "autopilotLog", "testerKbMissing", "testerKbPick",
+               "cpsBest", "widgetWasOpen", "gamepadSeen")
+IMPORT_SKIP_PREFIX = ("widgetSize_",)
 
 
 def import_filter(data):
-    """The part of an imported settings object that is applied: everything but IMPORT_SKIP."""
-    return {k: v for k, v in data.items() if k not in IMPORT_SKIP}
+    """The part of an imported settings object that is applied: everything but IMPORT_SKIP (and IMPORT_SKIP_PREFIX)."""
+    return {k: v for k, v in data.items() if k not in IMPORT_SKIP and not str(k).startswith(IMPORT_SKIP_PREFIX)}
 
 
 # ---------------------------------------------------------------- "Mark as safe" (Privacy & Security > Auto-starts)

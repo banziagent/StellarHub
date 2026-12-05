@@ -470,5 +470,6 @@
   "Only the settings in {section} go back the way they came. You can undo it.": "「{section}」の設定だけを最初の状態に戻します。元に戻すこともできます。",
   "These settings are already the way they came.": "これらの設定はすでに最初の状態です。",
   "Reset {section}?": "「{section}」をリセットしますか?",
-  "{section} settings reset.": "「{section}」の設定をリセットしました。"
+  "{section} settings reset.": "「{section}」の設定をリセットしました。",
+  "The settings file can't be read right now, so nothing was imported. Try again in a moment.": "設定ファイルを今は読み込めないため、何もインポートしませんでした。しばらくしてからもう一度お試しください。"
 }

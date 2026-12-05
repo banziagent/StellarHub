@@ -470,5 +470,6 @@
   "Only the settings in {section} go back the way they came. You can undo it.": "Лише налаштування розділу «{section}» повернуться до початкових. Це можна скасувати.",
   "These settings are already the way they came.": "Ці налаштування вже початкові.",
   "Reset {section}?": "Скинути «{section}»?",
-  "{section} settings reset.": "Розділ «{section}» скинуто."
+  "{section} settings reset.": "Розділ «{section}» скинуто.",
+  "The settings file can't be read right now, so nothing was imported. Try again in a moment.": "Файл налаштувань зараз не читається, тому нічого не імпортовано. Спробуйте ще раз трохи згодом."
 }

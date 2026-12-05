@@ -470,5 +470,6 @@
   "Only the settings in {section} go back the way they came. You can undo it.": "Только параметры раздела «{section}» вернутся к исходным. Это можно отменить.",
   "These settings are already the way they came.": "Эти параметры уже исходные.",
   "Reset {section}?": "Сбросить «{section}»?",
-  "{section} settings reset.": "Раздел «{section}» сброшен."
+  "{section} settings reset.": "Раздел «{section}» сброшен.",
+  "The settings file can't be read right now, so nothing was imported. Try again in a moment.": "Файл настроек сейчас не читается, поэтому ничего не импортировано. Повторите попытку чуть позже."
 }

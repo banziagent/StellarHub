@@ -914,10 +914,14 @@ async function runAct(a) {
   else if (a === 'export') { const p = await SH.call('export_settings'); if (p) toast(SH.t('Settings exported.')); }
   else if (a === 'import') {
     const d = await SH.call('import_settings'); if (d === false) toast(SH.t('That file has no valid settings.'));
+    else if (d === 'notSaved') toast(SH.t("The settings file can't be read right now, so nothing was imported. Try again in a moment."), { kind: 'error' });
     else if (d) {
       /* checked like a saved file (an edited one could hold anything: the engine keeps it as it is until the next
-         start), and a language it brings reloads the interface in it, as the Language section does */
-      const s = SH.sanitizeSettings(d); Object.assign(state.settings, s); applyAll(); showSection(secOn); toast(SH.t('Settings imported.'));
+         start), and a language it brings reloads the interface in it, as the Language section does. What it changed
+         is told (settings:imported): those are the user's own choices now (pcfit.js), and Scheduled Tasks reads the
+         routines again (its copy would be saved over them) */
+      const s = SH.sanitizeSettings(d); const keys = Object.keys(s).filter(k => JSON.stringify(state.settings[k]) !== JSON.stringify(s[k]));
+      Object.assign(state.settings, s); applyAll(); showSection(secOn); toast(SH.t('Settings imported.')); SH.emit('settings:imported', { keys });
       const L = SH.i18n; if (L && s.language && s.language !== L.pref) { L.remember(s.language);
         if (L.resolve(s.language) !== L.lang) { try { sessionStorage.setItem('sh.reopenSettings', 'data'); } catch {} setTimeout(() => location.reload(), 1200); } }
     }
