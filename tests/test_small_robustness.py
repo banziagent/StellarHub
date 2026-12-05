@@ -132,6 +132,35 @@ class WingetProgressNumbers(unittest.TestCase):
         self.assertEqual((st, extra["mb"]), ("done", 4.0))
 
 
+class WingetExitCodeDecides(unittest.TestCase):
+    """winget prints "Successfully installed" for each dependency before the package itself; a package that then
+    fails (non-zero exit code) is not installed."""
+    LINES = ["Installing dependencies:", "Microsoft.VCRedist.2015+.x64", "Successfully installed",
+             "Starting package install...", "Installer failed with exit code: 1603"]
+
+    def _stream(self, code):
+        def stream(cmd, on_text=None, job=None, timeout=None, **kw):
+            for ln in self.LINES:
+                on_text(ln)
+            return code, "\n".join(self.LINES)
+        return stream
+
+    def test_a_failed_package_after_a_dependency_is_a_failure(self):
+        job = types.SimpleNamespace(cancelled=False, log=lambda s: None)
+        with mock.patch.object(U, "_stream", side_effect=self._stream(0x8A150101)), mock.patch.object(U, "_exe", return_value="winget"):
+            r = U._winget_upgrade(job, {"wid": "A.B", "name": "A"}, lambda *a, **k: None)
+        self.assertEqual(r[0], "fail")
+        with mock.patch.object(H, "_runner", return_value=self._stream(0x8A150101)), mock.patch.object(H.U, "_exe", return_value="winget"):
+            st, _msg, _extra = H._install_one(job, {"id": "A.B"}, {}, lambda *a, **k: None)
+        self.assertEqual(st, "fail")
+
+    def test_the_text_only_counts_without_a_code(self):
+        self.assertTrue(U.succeeded(0, ""))
+        self.assertFalse(U.succeeded(1, "Successfully installed"))
+        self.assertTrue(U.succeeded(None, "Successfully installed"))
+        self.assertFalse(U.succeeded(None, "Installer failed"))
+
+
 class SettingsThatAreNotAnObject(unittest.TestCase):
     def test_the_language_still_resolves(self):
         d = tempfile.mkdtemp()

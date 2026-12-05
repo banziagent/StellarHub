@@ -587,8 +587,8 @@ def _install_one(job, it, opts, report):
         return "cancel", tr("Cancelled"), {}
     hexc = _hexc(code)
     extra = {"mb": state["mb"]}
-    # success text in English and Spanish (as the Program Updater reads it)
-    if code == 0 or re.search(r"Successfully installed|Instalado correctamente|se instaló correctamente", out or "", re.I):
+    # winget's exit code decides; its text only without one (as the Program Updater reads it)
+    if U.succeeded(code, out):
         return "done", note, extra
     if hexc in U.WINGET_REBOOT_OK:
         extra["reboot"] = True

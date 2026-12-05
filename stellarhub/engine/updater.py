@@ -126,6 +126,15 @@ def _stream(cmd, on_text=None, job=None, timeout=None, env=None, on_tick=None):
     return p.returncode, "\n".join(out)
 
 
+def succeeded(code, out):
+    """winget's exit code decides. Its text only counts when there is no code: winget also prints "Successfully
+    installed" for each DEPENDENCY it installs before the package itself, which can still fail with a non-zero code
+    (that failure used to be reported as installed). Success text in English and Spanish."""
+    if isinstance(code, int):
+        return code == 0
+    return bool(re.search(r"Successfully installed|Instalado correctamente|se instaló correctamente", out or "", re.I))
+
+
 def consent_prompt_open():
     """True while Windows shows (or waits to show) an administrator permission prompt (consent.exe)."""
     try:
@@ -856,8 +865,7 @@ def _winget_upgrade(job, it, report):
             if job.cancelled:
                 return "cancel", tr("Cancelled")
             time.sleep(.5)
-    # success text in English and Spanish
-    if code == 0 or re.search(r"Successfully installed|Instalado correctamente|se instaló correctamente", out, re.I):
+    if succeeded(code, out):
         return "done", None
     if hexcode(code) in WINGET_REBOOT_OK:
         return "done", tr("Installed. Restart the PC to finish."), True
