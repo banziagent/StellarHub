@@ -11,7 +11,7 @@ import unittest
 from unittest import mock
 
 from stellarhub.engine import storage
-from tests.test_storage_autopilot import FakeJob, write
+from tests.test_storage_autopilot import FakeJob
 
 MB = 1024 * 1024
 GB = 1024 * MB
@@ -73,6 +73,7 @@ class CompareNearTheFloor(unittest.TestCase):
         with mock.patch.object(storage, "CHANGE_MIN", MB):
             ch = {os.path.basename(c[0]): c[1:] for c in storage.compare()["changes"]}
         self.assertEqual(ch["a"], [-30 * MB, 0])
+
 
 if __name__ == "__main__":
     unittest.main()

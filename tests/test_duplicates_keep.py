@@ -7,7 +7,6 @@
 - An Undo that brings a file back from the Recycle Bin puts it back in the scan (sizes, Largest, a new search).
 - Taking a file out of the scan finds it by its path (it compared the path of every file of the scan each time).
 Temp folders only; the Recycle Bin is a fake one (nothing is sent to the real one)."""
-import json
 import os
 import shutil
 import struct
