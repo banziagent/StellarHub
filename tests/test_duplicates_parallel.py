@@ -194,6 +194,37 @@ class RememberedHashes(unittest.TestCase):
             self.assertLessEqual(len(storage._HASHES), 2)
 
 
+class StableOrder(unittest.TestCase):
+    """The walk with threads lists the files in a different order each scan (pendientes #23): a group's name, the
+    order of its copies and the order of the groups must not depend on it."""
+
+    setUp = ParallelDuplicates.setUp
+    put = ParallelDuplicates.put
+
+    def test_the_walk_order_changes_nothing(self):
+        stamp = time.time() - 3600
+        for i in range(4):
+            blob = os.urandom(5000 + i)
+            for name in (f"z\\zeta{i}.bin", f"a\\alpha{i}.bin", f"m\\mu{i}.bin"):
+                self.put(name, blob)
+                os.utime(os.path.join(self.d, name), (stamp, stamp))   # the same date: only the path can decide
+        for i in range(3):                  # equal waste (size x (copies - 1)) in different groups
+            blob = os.urandom(8000)
+            self.put(f"q\\{i}\\b.dat", blob)
+            self.put(f"q\\{i}\\a.dat", blob)
+        scan = storage.scan_private(Job(), self.d)
+        storage._HASHES.clear()
+        with mock.patch.object(storage, "_dup_workers", return_value=2):
+            one = storage._duplicates(Job(), 0.001, scan)
+            scan.fidx = dict(reversed(list(scan.fidx.items())))   # another walk: the other order
+            other = storage._duplicates(Job(), 0.001, scan)
+        self.assertEqual(other, one)
+        names = {g["name"] for g in one["groups"] if g["size"] < 6000}
+        self.assertEqual(names, {f"alpha{i}.bin" for i in range(4)})   # the first copy by path names the group
+        for g in one["groups"]:
+            self.assertEqual(g["name"], os.path.basename(g["copies"][0]["path"]))
+
+
 class Readers(unittest.TestCase):
     def test_one_reader_on_a_spinning_disk(self):
         with mock.patch.object(storage, "_seek_penalty", side_effect=lambda d: d == "D:"):

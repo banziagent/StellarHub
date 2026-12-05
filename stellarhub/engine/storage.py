@@ -865,8 +865,9 @@ def _duplicates(job, min_mb, s):
             else:
                 group.append((p, ent))
         if len(group) > 1:
+            group.sort(key=lambda x: os.path.normcase(x[0]))   # by path: the walk's order changes from scan to scan
             paths.append((sz, group))
-    paths.sort(key=lambda x: x[0] * (len(x[1]) - 1), reverse=True)
+    paths.sort(key=lambda x: (x[0] * (len(x[1]) - 1), x[0]), reverse=True)
     total = sum(sz * len(g) for sz, g in paths) or 1
     done_b = 0
     groups = []
@@ -944,15 +945,18 @@ def _duplicates(job, min_mb, s):
                         done_b += sz
                     for lst2 in fulls.values():
                         if len(lst2) > 1:
-                            groups.append({"name": lst2[0][1][1], "size": sz, "ext": lst2[0][1][4], "type": ftype(lst2[0][1][1], lst2[0][1][4]),
-                                           "copies": [{"path": p, "dir": os.path.dirname(p), "mtime": int(e[3] * 1000)} for p, e in sorted(lst2, key=lambda x: x[1][3])]})
+                            # oldest copy first, then by path; that copy names the group (the same name every scan)
+                            lst2 = sorted(lst2, key=lambda x: (x[1][3], os.path.normcase(x[0])))
+                            e0 = lst2[0][1]
+                            groups.append({"name": e0[1], "size": sz, "ext": e0[4], "type": ftype(e0[1], e0[4]),
+                                           "copies": [{"path": p, "dir": os.path.dirname(p), "mtime": int(e[3] * 1000)} for p, e in lst2]})
                 if len(groups) >= 300:
                     break
         finally:
             halt.set()
             for f in list(first.values()) + [f for v in second.values() for _, fs in v for f in fs]:
                 f.cancel()
-    groups.sort(key=lambda g: g["size"] * (len(g["copies"]) - 1), reverse=True)
+    groups.sort(key=lambda g: (-g["size"] * (len(g["copies"]) - 1), os.path.normcase(g["copies"][0]["path"])))
     return {"groups": groups[:200], "wasted": sum(g["size"] * (len(g["copies"]) - 1) for g in groups),
             "skippedPrograms": skipped}
 
