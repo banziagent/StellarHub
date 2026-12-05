@@ -678,6 +678,12 @@ def restore(reopen=True):
     try:
         _cur = _read() or {}
         if not _record():
+            # an active.json that can't be read (cut short by a power loss, or a profile this version doesn't know)
+            # has nothing to put back: it goes, or every start said "returned to Normal" again
+            try:
+                _remove(_file())
+            except OSError as e:
+                print("[profiles] unreadable record:", e)
             _settle_stale()
             return {"ok": True, "active": "normal", "steps": []}
         out = _restore_locked(reopen=reopen)
@@ -787,7 +793,7 @@ def restore_left_over(headless=False):
         _settle_stale()
         return None
     out = restore(reopen=False)
-    if not headless:
+    if not headless and (out or {}).get("steps"):   # (an unreadable record undid nothing: nothing to say)
         _note[0] = True
     return out
 

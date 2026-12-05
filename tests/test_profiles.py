@@ -455,6 +455,22 @@ class CrashSafety(unittest.TestCase):
         profiles.restore_left_over()
         self.assertEqual(pc.snapshot(), {"overlay": {"ac": BAL, "dc": BAL}, "toast": 1, "gm": 0, "runonce": None})
 
+    def test_an_unreadable_record_is_dropped_and_not_announced(self):
+        # active.json cut short by a power loss, or a profile name this version doesn't know (a downgrade): there is
+        # nothing to put back; it said "returned to the Normal profile" at every start because the file stayed
+        pc = FakePC(self)
+        before = pc.snapshot()
+        for junk in ("{", '{"name": "turbo", "set": {}, "prev": {}}'):
+            os.makedirs(os.path.dirname(profiles._file()), exist_ok=True)
+            with open(profiles._file(), "w", encoding="utf-8") as fh:
+                fh.write(junk)
+            for _ in range(2):
+                profiles._cur = None                                   # a new process
+                profiles.restore_left_over()
+                self.assertFalse(os.path.exists(profiles._file()))
+                self.assertNotIn("leftover", profiles.state(note=True))
+        self.assertEqual(pc.snapshot(), before)
+
     def test_a_hold_left_without_its_profile_file_is_released(self):
         pc = FakePC(self)
         profiles.apply(None, "gaming")
