@@ -1048,17 +1048,26 @@ def finish_update(dst, pid):
     except Exception as e:
         for target in created:  # what the old version didn't have
             _rm_any(target)
-        for target, old in reversed(moved):  # put the old version back
+        # put the old version back, with the same patience as the way in: the new file just put in place may still
+        # be read by an antivirus (a delete that fails quietly then left the new StellarHub.exe beside the old
+        # StellarHub.pkg, and that pair was started)
+        restored = True
+        for target, old in reversed(moved):
+            failed = target + ".failed"
             try:
-                _rm_any(target)
-                os.replace(old, target)
+                if os.path.lexists(target):
+                    _rm_any(failed)
+                    _replace(target, failed)
+                _replace(old, target)
             except OSError:
-                pass
+                restored = False
+            _rm_any(failed)
         for _name, tmp in staged:
             _rm_any(tmp)
-        report(st="failed", why="apply", error=str(e)[:200])
+        report(st="failed", why="apply" if restored else "rollback", error=str(e)[:200])
         _alert(tr("The update could not be installed. StellarHub will open again as it was."))
-        subprocess.Popen([exe], cwd=dst, close_fds=True)
+        if restored:  # (never a new exe with the old StellarHub.pkg, or the reverse)
+            subprocess.Popen([exe], cwd=dst, close_fds=True)
         return 5
     for _target, old in moved:
         _rm_any(old)

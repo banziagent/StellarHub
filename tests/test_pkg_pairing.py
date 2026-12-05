@@ -153,6 +153,55 @@ class PortableSwap(unittest.TestCase):
         self.assertEqual(self.program(), self.before)
         self.assertFalse([n for n in os.listdir(self.dst) if n.endswith((".old", ".new"))])
 
+    def test_the_old_program_comes_back_while_an_antivirus_reads_the_new_exe(self):
+        """_internal can't be swapped, and the new StellarHub.exe just put in place is still read by an antivirus for
+        a moment: it is moved away with the same patience as on the way in. Before, its delete failed quietly, the old
+        exe could not take its place, and the new exe was started beside the old StellarHub.pkg."""
+        real_replace, os_replace, os_remove = su._replace, os.replace, os.remove
+        armed, busy = [False], [0]
+
+        def is_new_exe(p):
+            try:
+                with open(p) as fh:
+                    return fh.read() == "new exe" and os.path.basename(p) == "StellarHub.exe"
+            except OSError:
+                return False
+
+        def replace(a, b, seconds=10):
+            if os.path.basename(a) == "_internal":
+                armed[0] = True
+                raise PermissionError(5, "in use")
+            return real_replace(a, b, seconds)
+
+        def scanned(fn):
+            def f(a, *rest):
+                if armed[0] and busy[0] < 3 and (is_new_exe(a) or (rest and is_new_exe(rest[0]))):
+                    busy[0] += 1
+                    raise PermissionError(5, "being scanned")
+                return fn(a, *rest)
+            return f
+        with mock.patch.object(su.os, "replace", scanned(os_replace)), mock.patch.object(su.os, "remove", scanned(os_remove)), \
+                mock.patch.object(su.time, "sleep"), mock.patch.object(su.subprocess, "Popen") as popen, \
+                mock.patch.object(su, "install_dir", lambda: self.src), mock.patch.object(su, "_replace", replace):
+            self.assertEqual(su.finish_update(self.dst, "999999"), 5)
+        self.assertEqual(self.program(), self.before)
+        self.assertFalse([n for n in os.listdir(self.dst) if n.endswith((".old", ".new", ".failed"))])
+        popen.assert_called_once()
+
+    def test_a_rollback_that_cannot_finish_starts_nothing(self):
+        real_replace = su._replace
+
+        def replace(a, b, seconds=10):
+            if os.path.basename(a) == "_internal" or os.path.basename(a) == "StellarHub.exe.old":
+                raise PermissionError(5, "in use")
+            return real_replace(a, b, 0)
+        with mock.patch.object(su, "install_dir", lambda: self.src), \
+                mock.patch.object(su.subprocess, "Popen") as popen, mock.patch.object(su, "_replace", replace):
+            self.assertEqual(su.finish_update(self.dst, "999999"), 5)
+        popen.assert_not_called()          # no new exe started beside the old StellarHub.pkg (or none at all)
+        with open(os.path.join(self.dst, "update", "state.json")) as fh:
+            self.assertEqual(json.load(fh)["why"], "rollback")
+
     def test_what_an_update_stopped_by_force_left_is_replaced(self):
         tree(self.dst, {"StellarHub.pkg.new": "half", "_internal.new/x.dll": "half"})
         self.assertEqual(self.finish(), 0)
