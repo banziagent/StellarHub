@@ -177,6 +177,45 @@ class SamplerSleepsWhileHidden(unittest.TestCase):
             t.join(3)
             self.assertFalse(t.is_alive(), "stop() did not end a sleeping loop")
 
+class RememberedHashesAreLetGo(unittest.TestCase):
+    """Storage's duplicate search remembers file hashes (about 1 KB each, up to 200,000) so a search run again is quick;
+    HASHES_KEEP after the last search they are let go instead of staying for as long as the app runs."""
+
+    def setUp(self):
+        from stellarhub.engine import storage
+        self.st = storage
+        storage._HASHES.clear()
+        self.addCleanup(storage._HASHES.clear)
+        p = mock.patch.object(storage, "HASHES_KEEP", 0.15)
+        p.start()
+        self.addCleanup(p.stop)
+
+    def search(self, during=None):
+        def fake(job, min_mb, s):
+            self.st._HASHES["c:\a.bin"] = ((1,), {"full": "x"})
+            if during:
+                during()
+            return {"groups": []}
+        with mock.patch.object(self.st, "_duplicates", side_effect=fake), mock.patch.object(self.st, "_get", return_value=None):
+            self.st.duplicates(None)
+
+    def test_kept_for_a_while_then_let_go(self):
+        self.search()
+        self.assertTrue(self.st._HASHES)               # a search again right away finds them
+        time.sleep(0.5)
+        self.assertFalse(self.st._HASHES)
+
+    def test_never_while_a_search_runs_and_a_new_search_starts_the_wait_again(self):
+        self.search(during=lambda: time.sleep(0.4))   # longer than HASHES_KEEP: nothing is let go meanwhile
+        self.assertTrue(self.st._HASHES)
+        time.sleep(0.08)
+        self.search()                                  # the wait starts over
+        time.sleep(0.1)
+        self.assertTrue(self.st._HASHES)
+        time.sleep(0.4)
+        self.assertFalse(self.st._HASHES)
+
+
 
 if __name__ == "__main__":
     unittest.main()

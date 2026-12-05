@@ -778,17 +778,56 @@ def _dup_workers(paths_):
 
 def duplicates(job, min_mb=1):
     """Groups by size, then by a partial hash (start + end) and finally by a full hash."""
-    return _duplicates(job, min_mb, _get())
+    _hashes_hold()
+    try:
+        return _duplicates(job, min_mb, _get())
+    finally:
+        _hashes_release()
 
 
 # The hashes of the last searches, so a search run again (after deleting some copies, or with another minimum size)
 # reads only the files that changed. A hash is used again only while the file is provably the same one, unchanged:
 # same volume and file id, size, creation and last-write times AND change time. NTFS moves the change time on every
 # write, also when a program puts the last-write time back afterwards (tag editors that "keep the file date" do), so
-# an edited file is always read again. In memory only, for as long as the app runs.
+# an edited file is always read again. In memory only, and only while they can help: HASHES_KEEP after the last search
+# ended they are let go (about 1 KB each, up to _HASHES_MAX: a hundred MB or more held for days by an app in the tray).
 _HASHES = {}
 _HASHES_MAX = 200_000
+HASHES_KEEP = 15 * 60
 _hash_lock = threading.Lock()
+_hash_keep = {"busy": 0, "timer": None}
+
+
+def _hashes_hold():
+    """A search starts: the remembered hashes stay while it runs."""
+    with _hash_lock:
+        _hash_keep["busy"] += 1
+        t, _hash_keep["timer"] = _hash_keep["timer"], None
+    if t is not None:
+        t.cancel()
+
+
+def _hashes_release():
+    """A search ended: once none runs, the hashes are let go HASHES_KEEP later unless another search begins."""
+    with _hash_lock:
+        _hash_keep["busy"] = max(0, _hash_keep["busy"] - 1)
+        if _hash_keep["busy"] or not _HASHES:
+            return
+        t = threading.Timer(HASHES_KEEP, _forget_hashes)
+        t.args = (t,)
+        t.daemon = True
+        _hash_keep["timer"] = t
+    t.start()
+
+
+def _forget_hashes(timer=None):
+    """The timer's end: only the latest timer, and never while a search runs."""
+    with _hash_lock:
+        if not _hash_keep["busy"] and _hash_keep["timer"] is timer:
+            _HASHES.clear()
+            _hash_keep["timer"] = None
+
+
 _ident_api = []
 
 
