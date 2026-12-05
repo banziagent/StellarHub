@@ -1137,11 +1137,14 @@ const chartKit = (() => {
   return {
     FONT, xpad: 17,
     grid(x, L, R, T, B, n = 4) { x.strokeStyle = col().line; x.lineWidth = 1; for (let i = 1; i < n; i++) { const y = Math.round(T + (B - T) * i / n) + .5; x.beginPath(); x.moveTo(L, y); x.lineTo(R, y); x.stroke(); } },
-    /* y labels from hi (top) to lo (bottom), one per gridline plus the top one */
+    /* y labels from hi (top) to lo (bottom), one per gridline plus the top one. The top one sits 12 px under the top
+       edge and the first gridline's 4 px over its line: on a short plot (Live Monitor's Network chart at 1280 x 720,
+       ~100 px) they were 8 px apart and overlapped, so there the top one is left out (under 14 px between baselines) */
     ticks(x, L, T, B, n, hi, lo, fmt) {
       if (B - T < 96) return; x.save(); x.font = FONT; x.fillStyle = col().faint; x.textAlign = 'left'; x.textBaseline = 'alphabetic';
       x.lineJoin = 'round'; x.lineWidth = 3; x.strokeStyle = col().deep;
-      for (let i = 0; i < n; i++) { const tx = fmt(hi - (hi - lo) * i / n), ty = i ? Math.round(T + (B - T) * i / n) - 4 : T + 12; x.globalAlpha = .85; x.strokeText(tx, L + 3, ty); x.globalAlpha = 1; x.fillText(tx, L + 3, ty); }
+      const skipTop = n > 1 && Math.round(T + (B - T) / n) - 4 - (T + 12) < 14;
+      for (let i = skipTop ? 1 : 0; i < n; i++) { const tx = fmt(hi - (hi - lo) * i / n), ty = i ? Math.round(T + (B - T) * i / n) - 4 : T + 12; x.globalAlpha = .85; x.strokeText(tx, L + 3, ty); x.globalAlpha = 1; x.fillText(tx, L + 3, ty); }
       x.restore();
     },
     xlabels(x, L, R, h, a, b) { x.save(); x.font = FONT; x.fillStyle = col().faint; x.textBaseline = 'alphabetic'; x.textAlign = 'left'; if (a) x.fillText(a, L + 3, h - 4); x.textAlign = 'right'; if (b) x.fillText(b, R - 3, h - 4); x.restore(); },
