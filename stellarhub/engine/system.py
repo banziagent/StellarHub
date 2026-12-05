@@ -16,6 +16,7 @@ from ctypes import wintypes
 
 import psutil
 
+from .. import paths as _app_paths
 from ..i18n import tc, tr
 from . import wmi
 from . import fakepc
@@ -85,7 +86,9 @@ $av = @(Get-CimInstance -Namespace root\SecurityCenter2 AntiVirusProduct -ErrorA
     return r
 
 CACHE_VERSION = 8  # bump when labels or fields change, so an old cache is not shown (7: monitors[].inst; 8: gpus paired by PCI place)
-_CACHE = os.path.join(os.environ.get("ProgramData", r"C:\ProgramData"), "StellarHub", "pcinfo.json")
+# A test copy (STELLARHUB_ISOLATED=1) keeps its own, inside its data folder (paths.isolated_cache).
+_CACHE = (_app_paths.isolated_cache("pcinfo.json")
+          or os.path.join(os.environ.get("ProgramData", r"C:\ProgramData"), "StellarHub", "pcinfo.json"))
 _lock = threading.Lock()
 _mem = None
 

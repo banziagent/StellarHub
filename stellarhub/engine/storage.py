@@ -20,6 +20,7 @@ from ctypes import wintypes
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
+from .. import paths as _app_paths
 from ..i18n import tr
 
 EXPORTS = {"drives", "pick_folder", "view", "info", "published", "last_scan", "types", "largest", "compare", "reveal", "trash",
@@ -33,8 +34,10 @@ REPARSE = 0x400
 # The snapshots of the last scans (Compare, "Last scan" on the Map). Per user, in the profile: in ProgramData a scan
 # run as administrator (or by an elevated routine) left a file the same user's normal runs could no longer replace,
 # so "Last scan" and Compare stopped moving. The old folder is still read once per target (_snap_file).
-DATA = os.path.join(os.environ.get("LOCALAPPDATA") or os.path.join(os.path.expanduser("~"), "AppData", "Local"),
-                    "StellarHub", "storage")
+# A test copy (STELLARHUB_ISOLATED=1) keeps its own snapshots, so its scans never move the user's "Last scan".
+DATA = (_app_paths.isolated_cache("storage")
+        or os.path.join(os.environ.get("LOCALAPPDATA") or os.path.join(os.path.expanduser("~"), "AppData", "Local"),
+                        "StellarHub", "storage"))
 _LEGACY = os.path.join(os.environ.get("ProgramData", r"C:\ProgramData"), "StellarHub", "storage")
 
 # ---------------- types (same keys as the UI) ----------------

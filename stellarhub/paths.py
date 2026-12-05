@@ -114,6 +114,17 @@ def _isolated_data_dir(real):
     return d
 
 
+def isolated_cache(*parts):
+    """For a test copy (STELLARHUB_ISOLATED=1): where a cache that a real copy keeps in a shared place (ProgramData,
+    %LOCALAPPDATA%\\StellarHub: the PC's facts, the measured sizes, Privacy's last results) goes instead, inside the
+    copy's own data folder, so the copy neither writes the user's caches nor shows what the user's StellarHub found.
+    None in a real copy. Only caches move: what StellarHub saves to undo a change (backups, quarantine, records of what
+    it changed) stays where the user's StellarHub can find it."""
+    if os.environ.get("STELLARHUB_ISOLATED") != "1":
+        return None
+    return os.path.join(data_dir(), "IsolatedCache", *parts)
+
+
 def local_dir():
     """Machine-local cache (the interface's browser profile): %LOCALAPPDATA%\\StellarHub, or <program>\\Data\\Local."""
     if PORTABLE:

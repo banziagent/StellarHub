@@ -16,6 +16,9 @@ DATA_DIR = (os.environ.get("STELLARHUB_DATA") or os.environ.get("MINIREVO_DATA")
 
 def data_path(*parts, make=True):
     p = os.path.join(DATA_DIR, *parts)
+    if parts and parts[0] == "cache":   # a test copy (STELLARHUB_ISOLATED=1) keeps its own caches (sizes, icons, Store)
+        from ... import paths as app_paths
+        p = os.path.join(app_paths.isolated_cache("remover") or DATA_DIR, *parts)
     if make:
         os.makedirs(p if not os.path.splitext(parts[-1])[1] else os.path.dirname(p), exist_ok=True)
     return p

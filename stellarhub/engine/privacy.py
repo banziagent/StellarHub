@@ -25,6 +25,7 @@ import winreg
 from concurrent.futures import ThreadPoolExecutor
 from ctypes import wintypes
 
+from .. import paths as _app_paths
 from .. import settings as _settings
 from ..i18n import language, tr
 from .optimizer import USER_DATA, _admin, _need_admin, user_needs_admin
@@ -77,7 +78,17 @@ def _migrate_legacy():
         pass
 
 
+# A test copy (STELLARHUB_ISOLATED=1) keeps the caches _dpath gives (last results, app names, Windows updates,
+# signatures, hashes) in its own data folder: it neither reads the user's last results nor writes over them. The
+# records of what was changed (DATA\changes, used to undo) are not caches and stay in DATA.
+_ISOLATED_CACHE = _app_paths.isolated_cache("privacy")
+
+
 def _dpath(*parts):
+    if _ISOLATED_CACHE and DATA == _DEFAULT_DATA:
+        p = os.path.join(_ISOLATED_CACHE, *parts)
+        os.makedirs(os.path.dirname(p), exist_ok=True)
+        return p
     _migrate_legacy()
     p = os.path.join(DATA, *parts)
     os.makedirs(os.path.dirname(p), exist_ok=True)

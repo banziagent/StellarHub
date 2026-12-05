@@ -24,6 +24,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 import shutil
 
+from .. import paths as _app_paths
 from ..i18n import tr
 from .optimizer import USER_DATA, user_needs_admin, write_json_atomic
 from .ps import ps, ps_json
@@ -279,7 +280,8 @@ def _folder_size(path):
 
 
 def _size_cache_path():
-    return os.path.join(STATE_DIR, "sizes.json")
+    """The apps' measured sizes; a test copy (STELLARHUB_ISOLATED=1) keeps its own (paths.isolated_cache)."""
+    return _app_paths.isolated_cache("debloat-sizes.json") or os.path.join(STATE_DIR, "sizes.json")
 
 
 def _load_json(p, default):
