@@ -115,5 +115,68 @@ class FreezeDetectorRests(unittest.TestCase):
         self.assertTrue(a._on_screen())                      # the widget is open
 
 
+class OneMemoryQueryPerSample(unittest.TestCase):
+    """ram and ramTotal come from the sample's own GetPerformanceInfo, with psutil.virtual_memory()'s own formula."""
+
+    def pi(self):
+        p = telemetry._PerfInfo()
+        p.PageSize, p.PhysicalTotal, p.PhysicalAvailable = 4096, 4_000_000, 1_500_000
+        p.CommitTotal, p.CommitLimit, p.SystemCache, p.ProcessCount, p.ThreadCount = 2_000_000, 5_000_000, 300_000, 250, 3000
+        return p
+
+    def sample(self, pi):
+        s = telemetry.Sampler.__new__(telemetry.Sampler)
+        s._pdh = mock.Mock(value=mock.Mock(return_value=None), array=mock.Mock(return_value=[]))
+        s._base_mhz, s._last_io, s._slow = None, None, {"ping": None, "wifiSignal": None}
+        with mock.patch.object(telemetry, "_perf_info", return_value=pi), \
+                mock.patch.object(telemetry.psutil, "virtual_memory",
+                                  return_value=mock.Mock(total=16 * 2**30, available=4 * 2**30)) as vm, \
+                mock.patch.object(s, "_battery", return_value={}), mock.patch.object(s, "_gpu", return_value={}), \
+                mock.patch.object(s, "_cpu_temp", return_value={}), mock.patch.object(s, "_cpu_power", return_value=None), \
+                mock.patch.object(s, "_cpu_fan", return_value=None):
+            return s.sample(), vm.call_count
+
+    def test_from_the_performance_info(self):
+        out, calls = self.sample(self.pi())
+        self.assertEqual(calls, 0)
+        total, avail = 4_000_000 * 4096, 1_500_000 * 4096
+        self.assertEqual(out["ram"], round((total - avail) / telemetry.GB, 2))
+        self.assertEqual(out["ramTotal"], round(total / telemetry.GB, 1))
+        self.assertEqual(out["ramCommit"], round(2_000_000 * 4096 / telemetry.GB, 2))
+
+    def test_psutil_when_windows_did_not_answer(self):
+        out, calls = self.sample(None)
+        self.assertEqual(calls, 1)
+        self.assertEqual(out["ram"], 12.0)
+        self.assertEqual(out["ramTotal"], 16.0)
+
+
+class SamplerSleepsWhileHidden(unittest.TestCase):
+    def test_no_sample_while_nobody_looks_and_stop_ends_both_loops(self):
+        s = telemetry.Sampler.__new__(telemetry.Sampler)
+        s.active, s.rate, s.lite, s.ping_on = False, 0.25, False, False
+        s._stop, s._wake, s._wake_slow = threading.Event(), threading.Event(), threading.Event()
+        s._slow, s._acpi_missing = {"ping": None, "wifiSignal": None}, False
+        s.sample = mock.Mock(return_value={})
+        s.push = mock.Mock()
+        s._release_gpu = mock.Mock()
+        loops = [threading.Thread(target=s._loop, daemon=True), threading.Thread(target=s._slow_loop, daemon=True)]
+        for t in loops:
+            t.start()
+        time.sleep(0.4)
+        s.sample.assert_not_called()
+        s.set_active(True)
+        deadline = time.monotonic() + 3
+        while not s.sample.called and time.monotonic() < deadline:
+            time.sleep(0.02)
+        self.assertTrue(s.sample.called, "set_active(True) did not wake the sampler")
+        s.set_active(False)
+        with mock.patch.dict("sys.modules", {"stellarhub.engine.sensors": mock.Mock()}):
+            s.stop()
+        for t in loops:
+            t.join(3)
+            self.assertFalse(t.is_alive(), "stop() did not end a sleeping loop")
+
+
 if __name__ == "__main__":
     unittest.main()

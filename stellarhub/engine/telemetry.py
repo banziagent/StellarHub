@@ -106,6 +106,14 @@ class _PerfInfo(ctypes.Structure):
                 ("ProcessCount", wintypes.DWORD), ("ThreadCount", wintypes.DWORD)]
 
 
+class _RamInfo:
+    """The two fields of psutil.virtual_memory() a sample uses, from a GetPerformanceInfo already made."""
+    __slots__ = ("total", "available")
+
+    def __init__(self, total, available):
+        self.total, self.available = total, available
+
+
 def _perf_info():
     pi = _PerfInfo()
     pi.cb = ctypes.sizeof(pi)
@@ -648,8 +656,8 @@ class Sampler:
                     print("telemetry:", e)
             if self.active:
                 self._stop.wait(max(0.05, self.rate - (time.monotonic() - t0)))
-            else:  # hidden: sleep until set_active() wakes it instead of waking up every 2 s to do nothing
-                self._wake.wait(30.0)
+            else:  # hidden: sleep until set_active() (or stop()) wakes it, instead of waking up to do nothing
+                self._wake.wait()
                 self._wake.clear()
 
     def sample(self):
@@ -659,9 +667,12 @@ class Sampler:
         self._pdh.collect()
         perf = self._pdh.value("perf")
         freq = (self._base_mhz * perf / 100 / 1000) if (perf and self._base_mhz) else None
-        vm = psutil.virtual_memory()
         pi = _perf_info()
         page = pi.PageSize if pi else 4096
+        # RAM from the same GetPerformanceInfo: psutil.virtual_memory() is that very call (total = PhysicalTotal x
+        # page, available = PhysicalAvailable x page), and it walks every process and thread of the system to count
+        # them (~7 M cycles, about a third of a whole sample on a 2-core laptop), so asking twice doubled that
+        vm = _RamInfo(pi.PhysicalTotal * page, pi.PhysicalAvailable * page) if pi and pi.PhysicalTotal else psutil.virtual_memory()
         io = psutil.disk_io_counters()
         # network: PDH rates (~0.1 ms) instead of psutil.net_io_counters (~6 ms of CPU per call on Windows)
         rx, tx = self._pdh.array("rx"), self._pdh.array("tx")
@@ -914,8 +925,8 @@ class Sampler:
                         pass
                 n += 1
                 self._stop.wait(2.0)
-            else:
-                self._wake_slow.wait(30.0)
+            else:  # the same: no wake-up while nobody looks
+                self._wake_slow.wait()
                 self._wake_slow.clear()
 
     def _ping(self):
