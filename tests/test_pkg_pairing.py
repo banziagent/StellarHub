@@ -140,6 +140,19 @@ class PortableSwap(unittest.TestCase):
         self.assertEqual(self.program(), self.before)
         self.assertFalse([n for n in os.listdir(self.dst) if n.endswith((".old", ".new"))])
 
+    def test_a_copy_that_fails_halfway_leaves_nothing_behind(self):
+        """A full USB stick: _internal.new was made and half filled when the copy failed. It stayed in the program
+        folder (hundreds of MB on a drive already full) until the next update."""
+        def half(a, b, *k, **kw):
+            os.makedirs(b)
+            with open(os.path.join(b, "part.dll"), "w") as fh:
+                fh.write("half")
+            raise OSError(28, "No space left on device")
+        with mock.patch("shutil.copytree", side_effect=half):
+            self.assertEqual(self.finish(), 5)
+        self.assertEqual(self.program(), self.before)
+        self.assertFalse([n for n in os.listdir(self.dst) if n.endswith((".old", ".new"))])
+
     def test_what_an_update_stopped_by_force_left_is_replaced(self):
         tree(self.dst, {"StellarHub.pkg.new": "half", "_internal.new/x.dll": "half"})
         self.assertEqual(self.finish(), 0)

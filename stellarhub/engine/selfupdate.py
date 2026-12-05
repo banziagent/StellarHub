@@ -1030,11 +1030,11 @@ def finish_update(dst, pid):
                 continue
             tmp = os.path.join(dst, name + ".new")
             _rm_any(tmp)  # left by an update stopped by force
+            staged.append((name, tmp))  # before the copy: one that fails halfway (a full USB stick) is removed too
             if os.path.isdir(os.path.join(src, name)):
                 shutil.copytree(os.path.join(src, name), tmp)
             else:
                 shutil.copy2(os.path.join(src, name), tmp)
-            staged.append((name, tmp))
         for name, tmp in staged:
             target = os.path.join(dst, name)
             if os.path.lexists(target):
