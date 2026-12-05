@@ -63,6 +63,11 @@ class Api(SettingsApi, MainWindowApi, WidgetApi, TrayPanelApi, EngineApi):
     def _attach(self, window):
         self._window = window
 
+    def _on_screen(self):
+        """Whether any StellarHub window can be seen: the main window (shown, not minimized), the tray panel or the
+        widget. While none can, background checks of the windows themselves (the freeze detector) slow down."""
+        return bool((self._visible and not self._minimized) or self._panel_shown or self._widget is not None)
+
     # ---------- information ----------
     def info(self):
         # adminTask: "Always open as administrator" opens without the Windows prompt (an all-users install's task);

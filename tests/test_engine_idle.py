@@ -94,5 +94,26 @@ class AutopilotStateWrittenOnChange(unittest.TestCase):
         self.assertEqual(autopilot._state()["fired"].get("r1:0:boot"), 1)
 
 
+class FreezeDetectorRests(unittest.TestCase):
+    def test_slower_while_nothing_is_on_screen(self):
+        self.assertEqual(winmgr._watch_pause(2.0, None, 10.0), 2.0)
+        self.assertEqual(winmgr._watch_pause(2.0, lambda: False, 10.0), 2.0)
+        self.assertEqual(winmgr._watch_pause(2.0, lambda: True, 10.0), 10.0)
+        self.assertEqual(winmgr._watch_pause(2.0, lambda: 1 / 0, 10.0), 2.0)  # never stops watching
+
+    def test_on_screen_is_any_window_of_stellarhub(self):
+        from stellarhub.api import Api
+        a = Api()
+        self.assertTrue(a._on_screen())
+        a._visible = False
+        self.assertFalse(a._on_screen())                     # hidden in the tray
+        a._visible, a._minimized = True, True
+        self.assertFalse(a._on_screen())                     # minimized
+        a._panel_shown = True
+        self.assertTrue(a._on_screen())                      # the tray panel is open
+        a._panel_shown, a._widget = False, object()
+        self.assertTrue(a._on_screen())                      # the widget is open
+
+
 if __name__ == "__main__":
     unittest.main()

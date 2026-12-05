@@ -108,10 +108,13 @@ def _dump_threads(title):
     print("\n".join(lines), flush=True)
 
 
-def watch_ui(window, busy_fn=None, every=2.0, limit=8.0):
+def watch_ui(window, busy_fn=None, every=2.0, limit=8.0, quiet_fn=None, quiet_every=10.0):
     """Freeze detector: posts a no-op to the window thread every `every` seconds. If the window does not run it
     within `limit` seconds (Windows would call it "not responding"), or an evaluate_js has waited that long for the
-    page, every thread's stack goes to the log once per freeze. Costs nothing while the window is healthy."""
+    page, every thread's stack goes to the log once per freeze. Costs little while the window is healthy, but each
+    check wakes two threads (this one and the window's, which takes the GIL to run the no-op): while quiet_fn() says
+    nothing of StellarHub is on screen (hidden in the tray, minimized), it looks every `quiet_every` seconds instead,
+    so a freeze there is still logged, a few seconds later."""
     def run():
         form = None
         while form is None:
@@ -144,8 +147,18 @@ def watch_ui(window, busy_fn=None, every=2.0, limit=8.0):
             elif ok and busy <= limit and stuck:
                 stuck = False
                 print("[hang] the window answers again", flush=True)
-            time.sleep(every)
+            time.sleep(_watch_pause(every, quiet_fn, quiet_every))
     threading.Thread(target=run, daemon=True, name="ui-watchdog").start()
+
+
+def _watch_pause(every, quiet_fn, quiet_every):
+    """How long the freeze detector waits before its next check: longer while nothing is on screen."""
+    try:
+        if quiet_fn is not None and quiet_fn():
+            return max(every, quiet_every)
+    except Exception:  # noqa: BLE001  never stop watching over a question about the windows
+        pass
+    return every
 
 
 def wv_visible(window, on, trim=False):
