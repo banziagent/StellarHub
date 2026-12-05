@@ -190,6 +190,11 @@ def scan(job, target="C:\\", threads=8):
     s = scan_private(job, target, threads)
     with _lock:
         _cur["scan"] = s
+        old, _spill["file"], _spill["forget"] = _spill["file"], None, []   # the one resting on the disk is replaced
+        _changed()
+        _touch()
+    if old:
+        _spill_remove(old)
     return {"root": view(s.root.id, 3), "info": info()}
 
 
@@ -605,9 +610,236 @@ def _finish(s):
 
 
 def _get():
-    s = _cur["scan"]
+    s = _published()
     if s is None:
         raise RuntimeError(tr("There is no scan yet"))
+    return s
+
+
+# ---------------- the published scan rests on the disk while nobody uses it ----------------
+# A whole drive's tree is hundreds of MB of folder objects, and it stayed in memory for as long as the app ran (days in
+# the tray). SCAN_KEEP after the last time anything read it, it is written to a file in DATA (marshal, in chunks of a
+# few MB, each with its length: no peak of a second copy in memory, and marshal.load on a file object reads it a few
+# bytes per call, ~10x slower than loads on the chunk) and let go; the next view, info, duplicate search... reads it back, with the same
+# folder and file ids, sizes and order, so the map the user left is still answered. While a duplicate search reads the
+# tree it is held. A file sent to the Recycle Bin meanwhile is taken out when it comes back.
+SCAN_KEEP = 15 * 60
+_SPILL_CHUNK = 20_000            # folders per marshal record
+_SPILL_V = 1
+_SPILL_LEN = struct.Struct("<Q")
+_spill = {"file": None, "forget": [], "used": 0.0, "busy": 0, "timer": None, "mut": 0, "writing": False}
+
+
+def _published():
+    """The published scan, read back from its file when it was let go. None when there is none."""
+    with _lock:
+        s = _cur["scan"]
+        if s is None and _spill["file"]:
+            f, forget = _spill["file"], _spill["forget"]
+            _spill["file"], _spill["forget"] = None, []
+            try:
+                s = _spill_read(f)
+            except Exception as e:  # noqa: BLE001  a file gone or damaged: as after a restart, no scan in memory
+                print("[storage] the last scan could not be read back:", e, flush=True)
+                s = None
+            _spill_remove(f)
+            if s is not None:
+                for p in forget:
+                    _forget(s, p)
+                _cur["scan"] = s
+        if s is not None:
+            _touch()
+        return s
+
+
+def _touch():
+    """Called under _lock: the scan was just used; the check that lets it go is armed if it is not."""
+    _spill["used"] = time.monotonic()
+    if _spill["timer"] is None and not _spill["writing"]:  # (a write under way arms it again when it ends)
+        _spill_arm(SCAN_KEEP)
+
+
+def _spill_arm(delay):
+    t = threading.Timer(delay, _spill_check)
+    t.daemon = True
+    t.name = "storage-rest"
+    _spill["timer"] = t
+    t.start()
+
+
+def _scan_hold():
+    with _lock:
+        _spill["busy"] += 1
+
+
+def _scan_release():
+    with _lock:
+        _spill["busy"] = max(0, _spill["busy"] - 1)
+        _touch()
+
+
+def _changed():
+    """The published tree changed (a file sent to the Recycle Bin): a write under way is not the same any more."""
+    _spill["mut"] += 1
+
+
+def _spill_path():
+    return os.path.join(DATA, f"scan-rest-{os.getpid()}.bin")
+
+
+def _spill_remove(f):
+    for p in (f, f + ".tmp"):
+        try:
+            os.remove(p)
+        except OSError:
+            pass
+
+
+def _spill_clean_stale():
+    """Files left by a StellarHub that ended without reading its scan back (os._exit, a crash, a power cut)."""
+    try:
+        names = os.listdir(DATA)
+    except OSError:
+        return
+    mine = os.path.basename(_spill_path())
+    for n in names:
+        if n.startswith("scan-rest-") and n.endswith((".bin", ".tmp")) and not n.startswith(mine):
+            try:
+                pid = int(n[len("scan-rest-"):].split(".")[0])
+            except ValueError:
+                continue
+            try:
+                import psutil
+                if psutil.pid_exists(pid) and time.time() - os.path.getmtime(os.path.join(DATA, n)) < 7 * 86400:
+                    continue   # (another copy's, still running: a portable one next to an installed one)
+            except Exception:  # noqa: BLE001
+                pass
+            _spill_remove(os.path.join(DATA, n))
+
+
+def _spill_check():
+    """The timer: lets the published scan go once nobody used it for SCAN_KEEP and no search holds it."""
+    with _lock:
+        _spill["timer"] = None
+        s = _cur["scan"]
+        if s is None:
+            return False
+        idle = time.monotonic() - _spill["used"]
+        if _spill["busy"] or idle < SCAN_KEEP:
+            _spill_arm(SCAN_KEEP if _spill["busy"] else max(5.0, SCAN_KEEP - idle))
+            return False
+        mut, used = _spill["mut"], _spill["used"]
+        _spill["writing"] = True
+    f = _spill_path()
+    try:
+        os.makedirs(DATA, exist_ok=True)
+        _spill_clean_stale()
+        _spill_write(s, f)
+    except Exception as e:  # noqa: BLE001  a full disk: it simply stays in memory
+        print("[storage] the last scan stays in memory:", e, flush=True)
+        _spill_remove(f)
+        with _lock:
+            _spill["writing"] = False
+            if _spill["timer"] is None and _cur["scan"] is not None:
+                _spill_arm(SCAN_KEEP)
+        return False
+    with _lock:
+        _spill["writing"] = False
+        if _cur["scan"] is s and _spill["mut"] == mut and _spill["used"] == used and not _spill["busy"]:
+            _cur["scan"] = None
+            _spill["file"], _spill["forget"] = f, []
+            done = True
+        else:  # used, changed or replaced while it was written: it stays
+            done = False
+            if _spill["timer"] is None and _cur["scan"] is not None:
+                _spill_arm(SCAN_KEEP)
+    if not done:
+        _spill_remove(f)
+        return False
+    del s
+    import gc
+    gc.collect()  # the folders point to their parents: only the cycle collector frees them, and an idle app rarely runs it
+    return True
+
+
+def _spill_write(s, f):
+    import marshal
+    fids = list(s.fidx)
+    head = {"v": _SPILL_V, "target": s.target, "files": s.files, "bytes": s.bytes, "errors": s.errors, "when": s.when,
+            "secs": s.secs, "disk": s.disk, "method": s.method, "alloc": s.alloc, "fast_off": s.fast_off,
+            "big": list(s.big), "exts": s.exts, "fids": fids, "root": s.root.id}
+    with open(f + ".tmp", "wb") as fh:
+        def put(x):
+            b = marshal.dumps(x)
+            fh.write(_SPILL_LEN.pack(len(b)))
+            fh.write(b)
+        put(head)
+        chunk = []
+        stack = [s.root]
+        while stack:   # parents before their children, children in their order
+            d = stack.pop()
+            chunk.append((d.id, d.name, d.parent.id if d.parent is not None else 0, d.files, d.small, d.size, d.fc,
+                          d.dirs, d.mtime, d.cats, d.err))
+            if len(chunk) >= _SPILL_CHUNK:
+                put(chunk)
+                chunk = []
+            stack.extend(reversed(d.kids))
+        put(chunk)
+        put(None)
+    os.replace(f + ".tmp", f)
+
+
+def _spill_read(f):
+    import gc
+    on = gc.isenabled()
+    gc.disable()  # a few hundred thousand new objects at once: the collector would walk the growing heap again and again
+    try:
+        return _spill_load(f)
+    finally:
+        if on:
+            gc.enable()
+
+
+def _spill_load(f):
+    import marshal
+    with open(f, "rb") as fh:
+        def get():
+            n = _SPILL_LEN.unpack(fh.read(_SPILL_LEN.size))[0]
+            b = fh.read(n)
+            if len(b) != n:
+                raise ValueError("cut short")
+            return marshal.loads(b)
+        head = get()
+        if not isinstance(head, dict) or head.get("v") != _SPILL_V:
+            raise ValueError("unknown format")
+        s = Scan(head["target"])
+        for k in ("files", "bytes", "errors", "when", "secs", "disk", "method", "alloc", "fast_off", "exts"):
+            setattr(s, k, head[k])
+        s.big = head["big"]
+        index = {}
+        new = D.__new__
+        while True:
+            chunk = get()
+            if chunk is None:
+                break
+            for (i, name, pid, files, small, size, fc, dirs, mtime, cats, err) in chunk:
+                d = new(D)
+                d.id, d.name, d.files, d.small, d.size, d.fc, d.dirs, d.mtime, d.cats, d.err = \
+                    i, name, files, small, size, fc, dirs, mtime, cats, err
+                d.kids = []
+                if pid:
+                    d.parent = p = index[pid]
+                    p.kids.append(d)
+                else:
+                    d.parent = None
+                index[i] = d
+    s.root = index[head["root"]]
+    s.index = index
+    by = {}
+    for d in index.values():
+        for ent in d.files:
+            by[ent[0]] = (d, ent)
+    s.fidx = {fid: by[fid] for fid in head["fids"] if fid in by}
     return s
 
 
@@ -779,9 +1011,11 @@ def _dup_workers(paths_):
 def duplicates(job, min_mb=1):
     """Groups by size, then by a partial hash (start + end) and finally by a full hash."""
     _hashes_hold()
+    _scan_hold()
     try:
         return _duplicates(job, min_mb, _get())
     finally:
+        _scan_release()
         _hashes_release()
 
 
@@ -1089,7 +1323,7 @@ def _save_snapshot(s):
 def published():
     """The scan the Storage Checker shows, if this process already has one (the page was reloaded, e.g. after a
     language change): its root and info, exactly what the scan job returns, or None. Nothing is read from the disk."""
-    s = _cur["scan"]
+    s = _published()
     if s is None:
         return None
     return {"root": view(s.root.id, 3), "info": info()}
@@ -1381,7 +1615,12 @@ def trash(path, permanent=False):
                     "error": tr("It can't go to the Recycle Bin (the drive has none, or it's too big for it), so it was not deleted.")}
     if not _shell_delete(path, undo=not permanent):
         return {"ok": False, "error": tr("Windows couldn't move it to the Recycle Bin (is it open, or does it need admin permissions?).")}
-    s = _cur["scan"]
+    with _lock:
+        s = _cur["scan"]
+        if s is None and _spill["file"]:
+            _spill["forget"].append(path)   # taken out when the scan is read back
+        elif s is not None:
+            _changed()
     if s is not None:
         _forget(s, path)
     return {"ok": True, "size": size, "permanent": permanent}
