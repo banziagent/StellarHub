@@ -426,16 +426,19 @@ def grant_media(window):
 
 
 def style_titlebar(window):
-    """Dark title bar in the same color as the background (Windows 11)."""
+    """A title bar in the color behind the page (Windows 11): the theme's --void in the mode in use (config.bg, as the
+    windows themselves since #26; it was Deep space's dark color whatever the theme and mode)."""
     try:
         hwnd = window.native.Handle.ToInt32()
         dwm = ctypes.windll.dwmapi
-        on = ctypes.c_int(1)
+        light = bool(_light[0])
+        on = ctypes.c_int(0 if light else 1)
         dwm.DwmSetWindowAttribute(hwnd, 20, ctypes.byref(on), 4)  # dark mode
-        r, g, b = int(config.BG[1:3], 16), int(config.BG[3:5], 16), int(config.BG[5:7], 16)
+        bg = config.bg(light, theme())
+        r, g, b = int(bg[1:3], 16), int(bg[3:5], 16), int(bg[5:7], 16)
         color = ctypes.c_int(r | (g << 8) | (b << 16))
         dwm.DwmSetWindowAttribute(hwnd, 35, ctypes.byref(color), 4)  # title background
-        text = ctypes.c_int(0x00F6EDE8)
+        text = ctypes.c_int(0x00201A14 if light else 0x00F6EDE8)
         dwm.DwmSetWindowAttribute(hwnd, 36, ctypes.byref(text), 4)  # title text
     except Exception:
         pass
