@@ -247,7 +247,7 @@ function mount(el, ctx) {
     tx.forEach((e, i) => { e.textContent = sorted[i] ? `${sorted[i].w} × ${sorted[i].h}` : ''; });
     if (ds.length < 2) $$('.art-dsp .frame, .art-dsp .screen, .art-dsp .stand', root).slice(2).concat($$('.art-dsp .s2', root)).forEach(e => { e.style.display = 'none'; });
   }).catch(() => {});
-  tiles = $$('.bt', root).map(b => ({ b, tilt: $('.tilt', b), rx: new Spring(0, 170, 18), ry: new Spring(0, 170, 18), lift: new Spring(0, 200, 20) }));
+  tiles = $$('.bt', root).map(b => ({ b, tilt: $('.tilt', b), glow: $('.glow', b), rx: new Spring(0, 170, 18), ry: new Spring(0, 170, 18), lift: new Spring(0, 200, 20) }));
   tiles.forEach(t => {
     t.b.addEventListener('pointermove', e => {
       if (SH.effInt() === 'min') return;
@@ -255,8 +255,10 @@ function mount(el, ctx) {
       const r = t.b.getBoundingClientRect(), cl = v => Math.max(-1, Math.min(1, v));
       const nx = cl((e.clientX - r.left) / r.width * 2 - 1), ny = cl((e.clientY - r.top) / r.height * 2 - 1);
       const big = r.width > 260 ? .6 : 1;
-      t.rx.t = -ny * 7 * big; t.ry.t = nx * 9 * big; t.lift.t = 1;
-      t.b.style.setProperty('--mx', ((nx + 1) * 50).toFixed(1) + '%'); t.b.style.setProperty('--my', ((ny + 1) * 50).toFixed(1) + '%');
+      /* lighter effects: the tile stays flat (bento.css), only its glow follows the pointer */
+      if (!SH.state.lite) { t.rx.t = -ny * 7 * big; t.ry.t = nx * 9 * big; t.lift.t = 1; }
+      /* written on the glow, the only one that reads them: on the tile they restyled everything inside it at every move */
+      t.glow.style.setProperty('--mx', ((nx + 1) * 50).toFixed(1) + '%'); t.glow.style.setProperty('--my', ((ny + 1) * 50).toFixed(1) + '%');
     });
     t.b.addEventListener('pointerenter', () => { t.b.classList.add('hot'); if (t.b.dataset.comp === 'gpu') gfan.boost.t = 1; });
     t.b.addEventListener('pointerleave', () => { t.b.classList.remove('hot'); t.rx.t = 0; t.ry.t = 0; t.lift.t = 0; if (t.b.dataset.comp === 'gpu') gfan.boost.t = 0; });
@@ -289,8 +291,9 @@ function mount(el, ctx) {
     for (const t of tiles) {
       t.rx.step(dt); t.ry.step(dt); t.lift.step(dt);
       if (Math.abs(t.rx.v) + Math.abs(t.ry.v) + t.lift.v > .002 || !t.rest) {
-        t.tilt.style.transform = `rotateX(${t.rx.v.toFixed(3)}deg) rotateY(${t.ry.v.toFixed(3)}deg) translateZ(${(t.lift.v * 14).toFixed(2)}px)`;
         t.rest = Math.abs(t.rx.v) + Math.abs(t.ry.v) + t.lift.v <= .002;
+        /* at rest no transform at all: a 3D one that moves nothing still kept the card a layer of its own (lighter effects) */
+        t.tilt.style.transform = t.rest ? '' : `rotateX(${t.rx.v.toFixed(3)}deg) rotateY(${t.ry.v.toFixed(3)}deg) translateZ(${(t.lift.v * 14).toFixed(2)}px)`;
       }
     }
   };

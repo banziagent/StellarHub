@@ -120,5 +120,18 @@ class MonitorChartsDrawOnlyWhatChanged(unittest.TestCase):
         self.assertIn("document.addEventListener('visibilitychange', () => { if (!document.hidden) drawGen++; });", src)
 
 
+class MosaicFlatWithLighterEffects(unittest.TestCase):
+    def test_the_tiles_lie_flat_and_do_not_tilt(self):
+        css = read("css", "home", "bento.css")
+        js = read("js", "home", "bento.js")
+        self.assertIn('html[data-lite="1"] .hv-bento .tilt{will-change:auto;transform-style:flat}', css)
+        self.assertIn('html[data-lite="1"] .hv-bento :is(.art,.meta){transform:none}', css)
+        self.assertIn("if (!SH.state.lite) { t.rx.t = -ny * 7 * big; t.ry.t = nx * 9 * big; t.lift.t = 1; }", js)
+        # a tile at rest keeps no transform (a 3D one that moves nothing kept it a layer)
+        self.assertIn("t.tilt.style.transform = t.rest ? '' :", js)
+        # the short tiles' drawing is centred with a 2D translate in every level
+        self.assertNotIn("translate3d(0,-50%,0)", css)
+
+
 if __name__ == "__main__":
     unittest.main()

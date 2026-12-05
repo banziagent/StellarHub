@@ -146,6 +146,13 @@ html[data-lite="1"] .hv-bento .bt:is(.hot,:focus-visible) .fill,html[data-int=mi
   .hv-bento .bt:is(.hot,:focus-visible) .eq{opacity:1}.hv-bento .bt:is(.hot,:focus-visible) .fill{opacity:.85}}
 
 html[data-int=min] .hv-bento *{animation:none!important}
+/* Lighter effects (round 5): the tiles lie flat. Their tilt with the mouse and the drawing and text floating above the card
+   (translateZ under the tile's perspective) made every tile three composited layers (about 30 on Home), which the page
+   lays out and the GPU draws at every frame; bento.js does not tilt them then. The drawing sits on the card, about 3 %
+   smaller than when it floated. */
+html[data-lite="1"] .hv-bento .tilt{will-change:auto;transform-style:flat}
+html[data-lite="1"] .hv-bento :is(.art,.meta){transform:none}
+@container (max-height:150px){html[data-lite="1"] .hv-bento :is(.a-ram,.a-ssd,.a-bat,.a-wif,.a-aud,.a-sys) .art{transform:translate(0,-50%)}}
 
 /* ---------- every tile with the same background (Network, Audio and Displays used to look "switched off") ---------- */
 .hv-bento .k-deep .tilt,.hv-bento .k-open .tilt{background:var(--sheen),var(--raise);box-shadow:var(--rim)}
@@ -171,11 +178,12 @@ html[data-mode=light] .hv-bento .tilt{background-color:color-mix(in oklab,var(--
   .hv-bento .tilt{padding:9px 12px 10px!important}
   .hv-bento .art{display:none!important}
   /* short tiles keep their drawing (it used to be hidden): on the right, behind the text, softened like a
-     watermark, so it never takes space from the text at any window size; it lights up on hover */
+     watermark, so it never takes space from the text at any window size; it lights up on hover. Centred with a 2D
+     translate: the 3D one (translate3d) made each drawing a composited layer of its own for as long as Home was open */
   .hv-bento :is(.a-ram,.a-ssd,.a-bat,.a-wif,.a-aud,.a-sys) .meta{position:relative;z-index:1}
   .hv-bento :is(.a-ram,.a-ssd,.a-bat,.a-wif,.a-aud,.a-sys) .art{display:flex!important;position:absolute;right:10px;top:50%;
     flex:none;width:auto;height:62cqh;max-width:46cqw;max-height:none;padding:0;pointer-events:none;z-index:0;
-    transform:translate3d(0,-50%,0);opacity:.3;transition:opacity calc(260ms*var(--f)) var(--e-out)}
+    transform:translate(0,-50%);opacity:.3;transition:opacity calc(260ms*var(--f)) var(--e-out)}
   .hv-bento .bt:is(.hot,:focus-visible):is(.a-ram,.a-ssd,.a-bat,.a-wif,.a-aud,.a-sys) .art{opacity:.6}
   .hv-bento :is(.a-ram,.a-ssd,.a-bat,.a-wif,.a-aud,.a-sys) .art svg{height:100%;width:100%;max-width:none;object-fit:contain}
   .hv-bento .a-dsp .art{display:flex!important;flex:0 0 30%;height:100%;padding:6px 0}
