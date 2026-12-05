@@ -365,5 +365,6 @@
   "Couldn't open the log.": "Não foi possível abrir o log.",
   "The installer will open: follow its steps.": "O instalador será aberto: siga as etapas.",
   "Waiting for another installation to finish…": "Aguardando outra instalação terminar…",
-  "Failed with error {code}": "Falhou com o erro {code}"
+  "Failed with error {code}": "Falhou com o erro {code}",
+  "winget shortened this program's ID, so it can't be updated from here. Update it from the program itself.": "O winget encurtou o ID deste programa, por isso não é possível atualizá-lo daqui. Atualize-o pelo próprio programa."
 }

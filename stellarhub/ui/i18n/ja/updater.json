@@ -365,5 +365,6 @@
   "Couldn't open the log.": "ログを開けませんでした。",
   "The installer will open: follow its steps.": "インストーラーが開きます: 画面の手順に従ってください。",
   "Waiting for another installation to finish…": "別のインストールの完了を待っています…",
-  "Failed with error {code}": "エラー {code} で失敗"
+  "Failed with error {code}": "エラー {code} で失敗",
+  "winget shortened this program's ID, so it can't be updated from here. Update it from the program itself.": "winget がこのプログラムの ID を短縮したため、ここからは更新できません。プログラム自体から更新してください。"
 }

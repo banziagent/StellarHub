@@ -385,6 +385,15 @@ def _pins():
 _BAD_ARGS = 0x8A150002  # APPINSTALLER_CLI_ERROR_INVALID_CL_ARGUMENTS: an argument this winget does not know
 
 
+def full_id(cut, ids):
+    """The whole winget id behind one winget shortened in its table ("Vendor.SomeLongProd…"): the only id in `ids`
+    that starts with the visible part and is not shortened itself. None when there isn't exactly one: a shortened
+    id is never used to update (it names no package, or with a prefix search a different one)."""
+    head = cut[:-1] if cut.endswith("…") else cut
+    found = {i for i in ids if i and not i.endswith("…") and i.lower().startswith(head.lower()) and len(i) > len(head)}
+    return found.pop() if len(found) == 1 else None
+
+
 def _upgrade_list(job):
     """winget upgrade with the pinned packages too: it leaves them out by default, so an app the user kept on its
     version ("Stay on") vanished from Ignored and pinned at the next check and nothing could unpin it. They stay out
@@ -423,6 +432,11 @@ def scan_apps(job):
     for u in ups:
         if not u.get("available"):
             continue
+        cut = False
+        if u["id"].endswith("…"):
+            u = dict(u, id=full_id(u["id"], [r.get("id") or "" for r in installed] + list(pins)) or u["id"])
+            cut = u["id"].endswith("…")
+            up_ids.add(u["id"])   # its row in winget list is this update, not an up-to-date component
         p = _match(u)
         # "Unknown" (winget writes it in the system language: "desconocido", "Inconnu", "Unbekannt"...) or "< x":
         # winget can't read the installed version, so "updating" just reinstalls the latest one every time (a
@@ -431,11 +445,13 @@ def scan_apps(job):
         unk = unknown_version(ver)
         items.append({"id": u["id"], "wid": u["id"], "kind": "winget", "name": u["name"].replace("…", "").strip(),
                       "pub": (p or {}).get("publisher") or (u.get("source") == "msstore" and "Microsoft Store") or "",
-                      "from": "unknown" if unk else ver, "unknownVersion": unk, "optional": unk,
+                      "from": "unknown" if unk else ver, "unknownVersion": unk, "optional": unk or cut, "cutId": cut,
                       "to": u["available"], "source": u.get("source") or "",
                       "cat": _category(u), "mb": None, "admin": False, "reboot": False,
-                      "notes": [tr("winget can't read the installed version, so updating reinstalls the latest one. "
-                                   "That's why it isn't included in Update all.")] if unk else [],
+                      "notes": ([tr("winget can't read the installed version, so updating reinstalls the latest one. "
+                                    "That's why it isn't included in Update all.")] if unk else []) +
+                               ([tr("winget shortened this program's ID, so it can't be updated from here. "
+                                    "Update it from the program itself.")] if cut else []),
                       "pinned": u["id"] in pins, "user": bool((p or {}).get("user")), "_p": p})
     # outside winget: registry programs (ARP) that winget can't update
     unknown, store_ok, rt_ok, dev_ok = [], [], [], []
@@ -817,6 +833,8 @@ def _install_busy(code, out):
 
 
 def _winget_upgrade(job, it, report):
+    if str(it.get("wid") or "").endswith("…"):   # a shortened id names no package: nothing is run
+        return "fail", tr("winget shortened this program's ID, so it can't be updated from here. Update it from the program itself.")
     exe = _exe("winget")
     # "Open the installer" (after a failed silent run): the installer shows its own windows and questions
     cmd = [exe, "upgrade", "--id", it["wid"], "--exact", "--interactive" if it.get("interactive") else "--silent",

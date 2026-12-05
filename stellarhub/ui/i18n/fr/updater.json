@@ -365,5 +365,6 @@
   "Couldn't open the log.": "Impossible d'ouvrir le journal.",
   "The installer will open: follow its steps.": "Le programme d'installation va s'ouvrir : suivez ses étapes.",
   "Waiting for another installation to finish…": "En attente de la fin d'une autre installation…",
-  "Failed with error {code}": "Échec avec l'erreur {code}"
+  "Failed with error {code}": "Échec avec l'erreur {code}",
+  "winget shortened this program's ID, so it can't be updated from here. Update it from the program itself.": "winget a raccourci l'ID de ce programme : impossible de le mettre à jour d'ici. Mettez-le à jour depuis le programme lui-même."
 }

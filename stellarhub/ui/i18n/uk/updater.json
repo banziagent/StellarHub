@@ -365,5 +365,6 @@
   "{n} updates will be installed, up to three at a time. Open programs may close while they install and Windows may ask for permission on some of them.": "Оновлення ({n} шт.) будуть встановлюватися не більше трьох одночасно. Відкриті програми можуть закритися під час встановлення, а Windows може запросити дозвіл для деяких із них.",
   "They install silently, up to three at a time. Windows may ask for permission on some.": "Вони встановлюються без запитів, не більше трьох одночасно. Windows може запросити дозвіл для деяких.",
   "Waiting for another installation to finish…": "Очікування завершення іншого встановлення…",
-  "Failed with error {code}": "Не вдалося, помилка {code}"
+  "Failed with error {code}": "Не вдалося, помилка {code}",
+  "winget shortened this program's ID, so it can't be updated from here. Update it from the program itself.": "winget скоротив ID цієї програми, тому оновити її звідси не можна. Оновіть її в самій програмі."
 }

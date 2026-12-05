@@ -365,5 +365,6 @@
   "Couldn't open the log.": "Impossibile aprire il registro.",
   "The installer will open: follow its steps.": "Si aprirà il programma di installazione: segui i suoi passaggi.",
   "Waiting for another installation to finish…": "In attesa che finisca un'altra installazione…",
-  "Failed with error {code}": "Non riuscito con l'errore {code}"
+  "Failed with error {code}": "Non riuscito con l'errore {code}",
+  "winget shortened this program's ID, so it can't be updated from here. Update it from the program itself.": "winget ha accorciato l'ID di questo programma, quindi non si può aggiornare da qui. Aggiornalo dal programma stesso."
 }

@@ -365,5 +365,6 @@
   "Couldn't open the log.": "无法打开日志。",
   "The installer will open: follow its steps.": "安装程序即将打开：请按其步骤操作。",
   "Waiting for another installation to finish…": "正在等待另一个安装完成…",
-  "Failed with error {code}": "失败，错误 {code}"
+  "Failed with error {code}": "失败，错误 {code}",
+  "winget shortened this program's ID, so it can't be updated from here. Update it from the program itself.": "winget 截短了此程序的 ID，因此无法在这里更新。请在程序本身中更新。"
 }

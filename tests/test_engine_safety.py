@@ -183,6 +183,35 @@ class WingetFailures(unittest.TestCase):
         self.assertEqual(r.get("failed"), "offline")
         self.assertEqual(r["items"], [])
 
+    def test_a_shortened_id_is_never_used_to_update(self):
+        # winget shortens long ids in its table ("Vendor.LongProd…"); the id was taken as it was
+        up = ("Name        Id                     Version  Available  Source\n"
+              "---------------------------------------------------------------\n"
+              "Long App    Vendor.LongProductNam…  1.0      2.0        winget\n"
+              "Other App   Vendor.Other…           3.0      4.0        winget\n")
+        ls = ("Name        Id                          Version  Available  Source\n"
+              "--------------------------------------------------------------------\n"
+              "Long App    Vendor.LongProductName.App  1.0      2.0        winget\n"
+              "Other A     Vendor.OtherOne             1.0               winget\n"
+              "Other B     Vendor.OtherTwo             1.0               winget\n")
+        job = QuietJob()
+        with mock.patch.object(U, "_exe", return_value="winget"), mock.patch.object(U, "_winget_ex", return_value=(0, up)), \
+                mock.patch.object(U, "_winget", side_effect=lambda args, **kw: ls if args[0] == "list" else ""), \
+                mock.patch.object(U, "_programs", return_value=([], {}, {})), mock.patch.object(U, "_icon", return_value=None), \
+                mock.patch.object(U, "_webview2", return_value=None):
+            r = U.scan_apps(job)
+        by = {i["name"]: i for i in r["items"]}
+        self.assertEqual(by["Long App"]["wid"], "Vendor.LongProductName.App")   # the one full id that fits
+        self.assertFalse(by["Long App"]["optional"])
+        self.assertTrue(by["Other App"]["optional"])                            # two fit: not guessed
+        self.assertTrue(by["Other App"]["cutId"])
+        ran = []
+        with mock.patch.object(U, "_stream", side_effect=lambda *a, **k: ran.append(a) or (0, "")):
+            st = U._winget_upgrade(QuietJob(), {"wid": "Vendor.Other…"}, lambda *a, **k: None)
+        self.assertEqual(st[0], "fail")
+        self.assertEqual(ran, [])
+        self.assertIsNone(U.full_id("Vendor.X…", ["Vendor.X…"]))
+
     def test_winget_timeout_is_friendly(self):
         with mock.patch.object(U, "_exe", return_value="winget"), \
                 mock.patch.object(U, "_run", side_effect=subprocess.TimeoutExpired("winget", 1)):
