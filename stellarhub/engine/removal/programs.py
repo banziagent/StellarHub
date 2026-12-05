@@ -6,6 +6,7 @@ import os
 import re
 import subprocess
 import threading
+import time
 import winreg
 import xml.etree.ElementTree as ET
 
@@ -466,10 +467,19 @@ def save_size_cache():
             pass
 
 
-def real_size(p, cached_only=False):
-    """Real size of the program folder (cached by modification date).
+SIZE_MAX_AGE = 7 * 86400     # a size measured longer ago than this is measured again (in the background)
 
-    cached_only: return the cached value if it is still valid, and None instead of measuring.
+
+def real_size(p, cached_only=False):
+    """Real size of the program folder, cached by the folder's modification date, the program's version and the
+    time it was measured: [mtime, size, measured at, version].
+
+    The folder's own date only changes when something directly in it is added, removed or renamed: an update that
+    rewrites files in its subfolders (a game, most programs) left the old size for good (round 6, #31). Now a new
+    version, or a measurement older than SIZE_MAX_AGE, measures it again.
+
+    cached_only: the cached value when the folder's date is the same (shown at once while the background measures
+    again what is out of date), and None instead of measuring.
     """
     loc = p.get("location")
     if not loc or not os.path.isdir(loc) or p.get("location_inferred") and p.get("source") != "win32":
@@ -483,10 +493,15 @@ def real_size(p, cached_only=False):
     c = _size_cache()
     key = norm_path(loc)
     hit = c.get(key)
+    ver = str(p.get("version") or "")
     if hit and hit[0] == mt:
-        return hit[1]
+        if cached_only:
+            return hit[1]
+        fresh = len(hit) >= 4 and 0 <= time.time() - float(hit[2] or 0) < SIZE_MAX_AGE and hit[3] == ver
+        if fresh:
+            return hit[1]
     if cached_only:
         return None
     size = paths.folder_size_parallel(loc)[0]
-    c[key] = [mt, size]
+    c[key] = [mt, size, time.time(), ver]
     return size
