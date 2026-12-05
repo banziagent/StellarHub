@@ -161,11 +161,17 @@ def _winget_one(args, wid, timeout=60):
     ids have no dot) is looked up in the winget source only: without --source winget also asks the Microsoft Store's
     source, a network call that took 0.1-2.5 s here the first time an id or a query was asked (show: 0.33-0.50 s ->
     0.25-0.27 s). Not found there, it is asked again in every source, as before."""
+    r = _winget_one_ex(args, wid, timeout)
+    return None if r is None else r[1]
+
+
+def _winget_one_ex(args, wid, timeout=60):
+    """_winget_one's (exit code, text), or None when winget is not installed."""
     if "." in str(wid or ""):
         r = _winget_ex([*args, "--source", "winget"], timeout)
         if r is None or ((r[0] or 0) & 0xFFFFFFFF) != _NO_MATCH:
-            return None if r is None else r[1]
-    return _winget(args, timeout)
+            return r
+    return _winget_ex(args, timeout)
 
 
 # winget exit codes that mean "nothing to show", not "it failed": no match, nothing to upgrade, not applicable
@@ -512,9 +518,21 @@ def notes(wid):
 
 
 def pin(wid):
-    """Stay on the current version (winget pin)."""
-    out = _winget_one(["pin", "add", "--id", wid, "--exact"], wid) or ""
-    return {"ok": True, "out": out[-300:]}
+    """Stay on the current version (winget pin). ok only when winget pinned it (exit code 0) or the pin is there
+    (already pinned): it said ok whatever winget answered (a winget too old for pin, a source that doesn't match, an
+    id it can't find), the page said "stays on", and the next check, Update all or a scheduled run updated it."""
+    r = _winget_one_ex(["pin", "add", "--id", wid, "--exact"], wid)
+    code, out = r if r is not None else (None, "")
+    out = out or ""
+    if code is not None and (code & 0xFFFFFFFF) == 0:
+        return {"ok": True, "out": out[-300:]}
+    try:
+        if r is not None and wid in _pins():
+            return {"ok": True, "out": out[-300:]}
+    except Exception:  # noqa: BLE001  the list can't be read: not shown as pinned
+        pass
+    last = [ln.strip() for ln in out.splitlines() if ln.strip()]
+    return {"ok": False, "error": (last[-1] if last else "winget")[:200], "out": out[-300:]}
 
 
 def unknown_version(ver):

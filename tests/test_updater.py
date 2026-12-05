@@ -138,6 +138,29 @@ class PinnedApps(unittest.TestCase):
         self.assertEqual(w.call_count, 2)
         self.assertNotIn("--include-pinned", w.call_args[0][0])
 
+    def test_stay_on_version_is_ok_only_when_winget_pinned_it(self):
+        """pin() said ok whatever winget answered: the page said "stays on" and the next check, Update all or a
+        scheduled run updated the app all the same."""
+        from unittest import mock
+        bad = 0x8A150002 - (1 << 32)
+        with mock.patch.object(u, "_winget_ex", return_value=(bad, "Argument not recognized: pin\nError")), \
+                mock.patch.object(u, "_pins", return_value={}):
+            r = u.pin("Mozilla.Firefox")
+        self.assertFalse(r["ok"])
+        self.assertEqual(r["error"], "Error")
+        with mock.patch.object(u, "_winget_ex", return_value=(0, "Pin added")):
+            self.assertTrue(u.pin("Mozilla.Firefox")["ok"])
+        with mock.patch.object(u, "_winget_ex", return_value=(bad, "A pin already exists")), \
+                mock.patch.object(u, "_pins", return_value={"Mozilla.Firefox": "139.0"}):
+            self.assertTrue(u.pin("Mozilla.Firefox")["ok"])          # already pinned: it is
+        with mock.patch.object(u, "_winget_ex", return_value=None):
+            self.assertFalse(u.pin("Mozilla.Firefox")["ok"])         # no winget
+
+    def test_the_page_says_when_it_could_not_pin(self):
+        with open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "stellarhub", "ui", "js",
+                               "modules", "updater.js"), encoding="utf-8") as fh:
+            self.assertIn("r = await SH.engine(ID, 'pin', it.wid); if (r && r.ok === false) throw new Error(", fh.read())
+
     def test_pinned_items_stay_out_of_the_scheduled_updates(self):
         with open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "stellarhub", "engine",
                                "autopilot.py"), encoding="utf-8") as fh:

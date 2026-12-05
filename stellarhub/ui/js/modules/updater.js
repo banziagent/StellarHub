@@ -706,7 +706,7 @@ async function hideItem(id, how) {
   const it = S.byId[id];
   if (how === 'pin' && REAL) {
     const back = rowBusy(id, t('Pinning…'));
-    let r; try { r = await SH.engine(ID, 'pin', it.wid); } catch (e) { back(); SH.toast(t("winget couldn't pin the version: {error}", { error: e.message }), { kind: 'error' }); return; }
+    let r; try { r = await SH.engine(ID, 'pin', it.wid); if (r && r.ok === false) throw new Error(r.error || 'winget'); } catch (e) { back(); SH.toast(t("winget couldn't pin the version: {error}", { error: e.message }), { kind: 'error' }); return; }
     if (S.apps) S.apps.pins = { ...(S.apps.pins || {}), [it.id]: it.from };
   }
   if (how === 'ignore') { const ig = ignoredMap(); ig[id] = it.to; SH.setSetting('updIgnored', ig); }
