@@ -147,6 +147,21 @@ class Tier(unittest.TestCase):
         more = dict(THIS_LIVE, ram=31.9)
         self.assertNotEqual(pcfit.signature(pcfit.facts(THIS_PC, more)), pcfit.signature(a))
 
+    def test_the_signature_says_what_is_not_known_and_not_how_the_page_draws(self):
+        """The first start of a new install has no pc_info yet (it is measured seconds later): its graphics, disk and
+        machine type are unknown ('?'), not "no graphics card" or "a real PC", so the next start's complete signature
+        can tell "now known" from "new parts". And the browser drawing in software for a session (its graphics process
+        crashed, a driver being updated) is the tier's business, not the hardware's: the signature stayed the same."""
+        bare = pcfit.facts(None, THIS_LIVE)
+        self.assertEqual(pcfit.signature(bare), "4|16|?|?|?|?")
+        full = pcfit.facts(THIS_PC, THIS_LIVE)
+        self.assertEqual(pcfit.signature(full), "4|16|integrated|0|SSD|pc")
+        soft = pcfit.facts(THIS_PC, THIS_LIVE, render="soft")
+        self.assertEqual(pcfit.classify(soft)["tier"], "light")
+        self.assertEqual(pcfit.signature(soft), pcfit.signature(full))
+        vm = info("Intel Xeon", 2, 2, 2.9, "Microsoft Basic Display Adapter", 4, "Unspecified SD", kind="virtual")
+        self.assertEqual(pcfit.signature(pcfit.facts(vm, None)), "2|4|soft|0|?|vm")
+
     def test_assess_is_cheap_and_reads_nothing_new(self):
         from stellarhub import engine
         self.assertIs(engine.resolve("pcfit", "assess", "call"), pcfit.assess)
@@ -318,6 +333,42 @@ class Page(unittest.TestCase):
         self.assertEqual(out["used"], {"lightMode": "always", "teleRate": "2000", "intensity": "normal"})
         self.assertEqual(out["toasts"], 2)                                 # the suggestion, then "on, with Undo"
         self.assertEqual(out["notice"], "shown")
+
+    def test_what_becomes_known_is_not_new_hardware(self):
+        """A new install's first start knows the processor and memory only (pc_info comes seconds later): its next start
+        knows the graphics and the disk too. That is not "This PC changed": the settings follow the better-informed
+        tier, said as the first start says it, and only when the tier differs. A start that knows less (no pc_info file)
+        changes nothing and keeps what was known; real new parts are still followed."""
+        out = self.node(r"""
+          const r = {};
+          r.cmp = [P.sigCompare('8|16|?|?|?|?', '8|16|integrated|0|SSD|pc'), P.sigCompare('8|16|integrated|0|SSD|pc', '8|16|?|?|?|?'),
+                   P.sigCompare('8|16|integrated|0|SSD|pc', '8|16|integrated|0|SSD|pc'), P.sigCompare('8|16|?|?|?|?', '8|32|?|?|?|?'),
+                   P.sigCompare('8|16|?|?|?|?', '8|32|integrated|0|SSD|pc'), P.sigCompare('A', 'B')];
+          ENGINE = { tier: 'full', sig: '8|16|?|?|?|?', facts: [] };          /* the first start: no pc_info yet */
+          P.migrate({ language: 'es' }, true);
+          await P.run(); await tick();
+          r.first = { toasts: toasts.length, starCount: S().starCount };
+          ENGINE = { tier: 'balanced', sig: '8|16|integrated|0|SSD|pc', facts: [] };   /* the next: integrated graphics */
+          await P.run(); await tick();
+          r.second = { says: toasts.map(x => x[0]), starCount: S().starCount, sig: S().pcFit.sig, tier: S().pcFit.tier };
+          ENGINE = { tier: 'full', sig: '8|16|?|?|?|?', facts: [] };          /* a start without the pc_info file */
+          await P.run(); await tick();
+          r.less = { toasts: toasts.length, starCount: S().starCount, sig: S().pcFit.sig, tier: S().pcFit.tier };
+          ENGINE = { tier: 'balanced', sig: '8|16|integrated|0|SSD|pc', facts: [] };   /* known again, the same */
+          await P.run(); await tick();
+          r.same = toasts.length;
+          ENGINE = { tier: 'light', sig: '4|16|integrated|0|SSD|pc', facts: [] };      /* really new parts */
+          await P.run(); await tick();
+          r.changed = toasts.at(-1)[0];
+          out(r);
+        """, page=True)
+        self.assertEqual(out["cmp"], ["refined", "less", "same", "changed", "changed", "changed"])
+        self.assertEqual(out["first"], {"toasts": 0, "starCount": 400})                 # Full: as it came
+        self.assertEqual(out["second"]["says"], ["StellarHub chose the settings that suit this PC. You can change them in Settings > Performance."])
+        self.assertEqual((out["second"]["starCount"], out["second"]["sig"], out["second"]["tier"]), (300, "8|16|integrated|0|SSD|pc", "balanced"))
+        self.assertEqual(out["less"], {"toasts": 1, "starCount": 300, "sig": "8|16|integrated|0|SSD|pc", "tier": "balanced"})
+        self.assertEqual(out["same"], 1)
+        self.assertEqual(out["changed"], "This PC changed, so StellarHub adjusted its settings to suit it.")
 
     def test_an_update_on_a_full_pc_says_nothing(self):
         out = self.node(r"""

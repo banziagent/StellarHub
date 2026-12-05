@@ -85,7 +85,26 @@ class JankMeter {
     return false;
   }
 }
-const PURE = { TIERS, REC, KEYS, recommend, plan, kept, freshFile, inferTouched, JankMeter, FIRST_KEYS };
+/* Two hardware signatures (engine/pcfit.py signature: threads|memory|graphics|its memory|disk|vm, "?" for a part not
+   known yet): 'same'; 'changed' when a part known in both differs (new parts, or another PC's settings); 'refined'
+   when the new one only knows more (the first start of a new install runs before pc_info is measured); 'less' when it
+   knows less (no pc_info file this time: what was known is kept). */
+function sigCompare(a, b) {
+  if (a === b) return 'same';
+  const A = String(a || '').split('|'), B = String(b || '').split('|');
+  if (A.length !== 6 || B.length !== 6) return 'changed';
+  const unknown = (P, i) => P[i] === '?' || (i === 3 && P[2] === '?');   /* a card's memory is known with the card */
+  let more = false, less = false;
+  for (let i = 0; i < 6; i++) {
+    const ua = unknown(A, i), ub = unknown(B, i);
+    if (ua && ub) continue;
+    if (ua) more = true;
+    else if (ub) less = true;
+    else if (A[i] !== B[i]) return 'changed';
+  }
+  return less ? 'less' : more ? 'refined' : 'same';
+}
+const PURE = { TIERS, REC, KEYS, recommend, plan, kept, freshFile, inferTouched, sigCompare, JankMeter, FIRST_KEYS };
 if (typeof window === 'undefined' || !window.document || !window.SH || !SH.state) { if (typeof module !== 'undefined') module.exports = PURE; return; }
 
 /* ---------- in the page ---------- */
@@ -191,12 +210,15 @@ function run() {
     const r = await assess(); running = null; if (!r) return;
     last = r; paintSection();
     if (!IN_APP && !Q) return;
-    const fit = S().pcFit || {}, first = !fit.sig, changed = !first && fit.sig !== r.sig;
-    saveFit({ sig: r.sig, tier: r.tier, at: Date.now() });
-    if (first && S().autoTune) {
+    const fit = S().pcFit || {}, first = !fit.sig, cmp = first ? '' : sigCompare(fit.sig, r.sig);
+    /* a start that knows less (no pc_info file) keeps what was known, and its tier: nothing follows from it */
+    if (cmp !== 'less') saveFit({ sig: r.sig, tier: r.tier, at: Date.now() });
+    /* the first start, or the start that first knows the whole PC (the first one's tier went by the processor and the
+       memory alone): the settings for this PC, said once */
+    if (S().autoTune && (first || (cmp === 'refined' && r.tier !== fit.tier))) {
       const undo = applyRec();
       if (undo) SH.toast(t('StellarHub chose the settings that suit this PC. You can change them in Settings > Performance.'), { group: 'pcfit', action: { label: t('Show'), run: () => SH.go('settings', { section: 'perf' }) }, ms: 9000 });
-    } else if (changed && S().autoTune) {
+    } else if (cmp === 'changed' && S().autoTune) {
       applyRec({ toast: true, say: t('This PC changed, so StellarHub adjusted its settings to suit it.') });
     } else if (fit.notice === 'due') {
       saveFit({ notice: 'shown' });

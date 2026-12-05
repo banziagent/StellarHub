@@ -30,7 +30,10 @@ A fact that is not known (no pc_info yet, a virtual disk) counts as neither.
 
 sig: the hardware itself (threads, memory, graphics, disk, virtual machine), not the screen: when it differs from the
 saved one the PC changed (or the settings came from another PC) and the page evaluates again; plugging in another
-monitor is not "new hardware"."""
+monitor is not "new hardware". Nor is the page drawing in software for a session (render "soft": the browser's graphics
+process crashed, a driver being installed): the signature has the graphics pc_info found, the tier has the soft one. A
+part that is not known yet is "?" (the first start of a new install, before pc_info is measured: graphics, its memory,
+the disk, virtual or not), so the page can tell "now known" from "changed" (js/pcfit.js sigCompare)."""
 import json
 import os
 import re
@@ -89,11 +92,9 @@ def _ghz_from(name, info_ghz, max_mhz):
     return round(max_mhz / 1000, 2) if max_mhz else None
 
 
-def _gpu(info, render=None):
-    """('discrete' | 'integrated' | 'soft' | None, VRAM in GB or None, name)."""
+def _gpu(info):
+    """The graphics pc_info found: ('discrete' | 'integrated' | 'soft' | None, VRAM in GB or None, name)."""
     from .telemetry import gpu_kind
-    if render == "soft":
-        return "soft", None, ""
     g = _comp(info, "gpu")
     if not g or not g.get("title"):
         return None, None, ""
@@ -189,13 +190,14 @@ def facts(info=None, live=None, screen=None, render=None):
     if live.get("battery") is None:
         live["battery"] = _comp(info, "battery") is not None
     name = live.get("cpu") or _text(cpu.get("title"))
-    kind, vram, gname = _gpu(info, render)
+    hw, vram, gname = _gpu(info)
+    kind = "soft" if render == "soft" else hw
     threads = int(live["threads"]) if _num(live.get("threads")) else None
     cores = int(live["cores"]) if _num(live.get("cores")) else None
     return {"threads": threads, "cores": cores or threads, "ghz": _ghz_from(name, _num(_text(_row(cpu, "Base clock"))), _num(live.get("mhz"))),
             "cpu": name, "ram": _num(live.get("ram")), "gpu": kind, "vram": vram, "gpuName": gname,
             "disk": _disk(info), "vm": info.get("type") == "virtual", "battery": bool(live.get("battery")),
-            "screen": screen}
+            "screen": screen, "gpuHw": hw, "known": bool(info.get("components"))}
 
 
 def classify(f):
@@ -251,10 +253,11 @@ def classify(f):
 def signature(f):
     """The hardware, in a few characters (see the docstring): the same PC gives the same one at every start."""
     f = f or {}
-    ram = f.get("ram")
-    return "|".join(str(x) for x in (f.get("threads") or "?", int(round(ram)) if ram else "?", f.get("gpu") or "?",
-                                     int(round(f["vram"])) if f.get("vram") else 0, f.get("disk") or "?",
-                                     "vm" if f.get("vm") else "pc"))
+    ram, known = f.get("ram"), f.get("known", True)
+    gpu = f.get("gpuHw", f.get("gpu")) if known else None
+    return "|".join(str(x) for x in (f.get("threads") or "?", int(round(ram)) if ram else "?", gpu or "?",
+                                     (int(round(f["vram"])) if f.get("vram") else 0) if gpu else "?", f.get("disk") or "?",
+                                     ("vm" if f.get("vm") else "pc") if known else "?"))
 
 
 def assess(hints=None):
