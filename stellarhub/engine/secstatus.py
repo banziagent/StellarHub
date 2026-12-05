@@ -371,14 +371,33 @@ def updates_cache_path():
     return os.path.join(base, f"updates-{tag}.json")
 
 
+def _low_io_priority():
+    """This thread's disk and memory priority go down (very low I/O, low memory pages); its CPU priority stays.
+    Not THREAD_MODE_BACKGROUND_BEGIN, which also drops the CPU priority to 4: on a busy PC a Python thread at that
+    priority holds the interpreter lock while Windows leaves it waiting for its turn, and every other thread of the app
+    (the page's calls, the live data) waits with it, 4.7 s measured (round 6, #41). The old call never applied anyway
+    (ctypes passed the pseudo-handle as a 32-bit int: "invalid handle"); handles go as c_void_p here. True when both
+    were set."""
+    k32 = ctypes.windll.kernel32
+    me = k32.GetCurrentThread()
+    io = ctypes.c_ulong(0)                       # IoPriorityVeryLow
+    ok = ctypes.windll.ntdll.NtSetInformationThread(ctypes.c_void_p(me), 22, ctypes.byref(io), 4) == 0  # ThreadIoPriority
+    mem = ctypes.c_ulong(2)                      # MEMORY_PRIORITY_LOW (MEMORY_PRIORITY_INFORMATION)
+    try:
+        ok = bool(k32.SetThreadInformation(ctypes.c_void_p(me), 0, ctypes.byref(mem), 4)) and ok  # ThreadMemoryPriority
+    except AttributeError:                       # (Windows 8 and later only)
+        ok = False
+    return ok
+
+
 def warm_updates():
-    """A minute after the start (api: ui_ready schedules it once per run, on its own thread, set to background
-    priority here), for a user who has checked Protection before (its file is there): the update list checked against
+    """A minute after the start (api: ui_ready schedules it once per run, on its own thread, with low disk priority
+    here), for a user who has checked Protection before (its file is there): the update list checked against
     the servicing stamp (~25 ms when nothing changed) and, only when Windows installed or removed an update since it
     was kept (or it is three days old), read again now (WMI, 1-5 s) instead of when Protection is opened. Nothing else
     of Protection runs; it never raises."""
     try:
-        ctypes.windll.kernel32.SetThreadPriority(ctypes.windll.kernel32.GetCurrentThread(), 0x00010000)  # BACKGROUND_BEGIN
+        _low_io_priority()
     except Exception:  # noqa: BLE001
         pass
     try:

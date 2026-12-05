@@ -50,13 +50,15 @@ class ProtectionWarm(unittest.TestCase):
         self.assertIn("_warm_later()", ready)
         self.assertNotIn("privacy", src[src.index("def _warm_updates"):src.index("def _warm_later")])  # ~5 MB, not imported
 
-    def test_the_thread_is_set_to_background_priority(self):
+    def test_the_thread_gets_low_disk_priority(self):
+        """Disk and memory priority only: background mode also lowered the CPU priority of a thread that holds the
+        interpreter lock (test_warm_updates_priority, round 6 #41)."""
         seen = []
         with mock.patch.object(secstatus, "updates_cache_path", return_value=__file__), \
                 mock.patch.object(secstatus, "updates", side_effect=lambda cache: seen.append(threading.current_thread())), \
-                mock.patch.object(secstatus.ctypes, "windll") as windll:
+                mock.patch.object(secstatus, "_low_io_priority") as low:
             secstatus.warm_updates()
-        self.assertEqual(windll.kernel32.SetThreadPriority.call_args[0][1], 0x00010000)
+        low.assert_called_once_with()
         self.assertEqual(len(seen), 1)
 
 
