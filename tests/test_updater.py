@@ -141,7 +141,7 @@ class PinnedApps(unittest.TestCase):
     def test_pinned_items_stay_out_of_the_scheduled_updates(self):
         with open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "stellarhub", "engine",
                                "autopilot.py"), encoding="utf-8") as fh:
-            self.assertIn('if not i.get("pinned")]', fh.read())
+            self.assertIn('if not i.get("pinned") and not i.get("optional")', fh.read())   # (test_autopilot_apps)
 
 
 class WingetBusy(unittest.TestCase):
