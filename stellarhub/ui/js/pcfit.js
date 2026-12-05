@@ -175,7 +175,13 @@ function applyChanges(ch, o = {}) {
   keys.forEach(k => set(k, ch[k]));
   if (o.all) { const t1 = { ...t0 }; keys.forEach(k => delete t1[k]); SH.setSetting('tuneTouched', t1); }
   refresh(o.focus);
-  return () => { keys.forEach(k => set(k, old[k])); if (o.all) SH.setSetting('tuneTouched', t0); refresh(o.focus); };
+  /* Undo puts back only what is still as applied: a setting the user changed by hand since stays theirs (and marked) */
+  return () => {
+    const back = keys.filter(k => S()[k] === ch[k]);
+    back.forEach(k => set(k, old[k]));
+    if (o.all) { const t = { ...touched() }; back.forEach(k => { if (t0[k]) t[k] = t0[k]; else delete t[k]; }); SH.setSetting('tuneTouched', t); }
+    refresh(o.focus);
+  };
 }
 /* everything that shows a setting follows; the Performance section keeps the keyboard's (and the controller's) place:
    focus is a selector there, else its first button that still does something, else the Adjust automatically switch */

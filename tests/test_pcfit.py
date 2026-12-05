@@ -370,6 +370,28 @@ class Page(unittest.TestCase):
         self.assertEqual(out["same"], 1)
         self.assertEqual(out["changed"], "This PC changed, so StellarHub adjusted its settings to suit it.")
 
+    def test_undo_never_takes_back_what_the_user_changed_since(self):
+        """The toast's Undo (7 s) put every applied setting back as it was before, also one the user had changed by
+        hand in the meantime: that change was lost, and with "Include the ones I changed" it was no longer marked
+        as theirs either."""
+        out = self.node(r"""
+          ENGINE = { tier: 'light', sig: 'A', facts: [] };
+          P.migrate({ theme: 'dusk' }, true); await P.run(); await tick();
+          P.applyRec({ tier: 'light', toast: true });
+          user('starCount', 600);                                         /* changed by hand while the toast is up */
+          toasts.at(-1)[1].action.run();                                  /* Undo */
+          const one = { starCount: S().starCount, intensity: S().intensity, touched: { ...S().tuneTouched } };
+          user('teleRate', '500');
+          P.applyRec({ tier: 'light', toast: true, all: true });          /* "Include the ones I changed" */
+          user('teleRate', '1000');
+          toasts.at(-1)[1].action.run();
+          out({ one, two: { teleRate: S().teleRate, starCount: S().starCount, touched: { ...S().tuneTouched } } });
+        """, page=True)
+        self.assertEqual(out["one"], {"starCount": 600, "intensity": "max", "touched": {"starCount": 1}})
+        self.assertEqual(out["two"]["teleRate"], "1000")
+        self.assertEqual(out["two"]["starCount"], 600)                    # back to the user's, as before the apply
+        self.assertEqual(out["two"]["touched"], {"starCount": 1, "teleRate": 1})
+
     def test_an_update_on_a_full_pc_says_nothing(self):
         out = self.node(r"""
           ENGINE = { tier: 'full', sig: 'A', facts: [] };
