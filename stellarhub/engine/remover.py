@@ -202,8 +202,13 @@ def _measure_sizes(job, progs, base, span, between=None):
     from concurrent.futures import ThreadPoolExecutor, as_completed
     sizes, last, saved, done = {}, time.time(), time.time(), 0
     ex = ThreadPoolExecutor(max_workers=4, thread_name_prefix="remover-size")
+
+    def one(p):
+        # each folder looks at the cancel before it starts: this thread may wake up late (a loaded PC) and the
+        # workers would go on taking the folders not started yet until its shutdown(cancel_futures) comes
+        return None if job.cancelled else _pm.real_size(p)
     try:
-        futs = {ex.submit(_pm.real_size, p): p for p in progs}
+        futs = {ex.submit(one, p): p for p in progs}
         for fut in as_completed(futs):
             if job.cancelled:
                 break

@@ -252,8 +252,48 @@ class RemoverBackground(unittest.TestCase):
                     remover.background(job)
         finally:
             remover._progs.clear()
-        self.assertLess(len(calls), 12)         # the folders not started yet were not measured
+        self.assertLessEqual(len(calls), 4)     # the folders not started yet were not measured (4 run at once)
         self.assertTrue(saved.called)
+
+    def test_cancel_holds_while_this_thread_is_slow_to_wake(self):
+        """On a loaded PC the thread that waits for the sizes can wake up late after a cancel: the 4 measuring threads
+        went on taking the folders not started yet (each 10 ms) until shutdown(cancel_futures) came, and all 12 were
+        measured. Each one now looks at the cancel before it starts."""
+        win, old = self.progs()
+        main = threading.current_thread()
+
+        class SlowJob(_Job):
+            @property
+            def cancelled(self):
+                if threading.current_thread() is main:
+                    time.sleep(0.3)             # this thread sees it late
+                return self._c
+
+            @cancelled.setter
+            def cancelled(self, v):
+                self._c = v
+        job = SlowJob()
+        calls = []
+
+        def real_size(p, cached_only=False):
+            calls.append(p["id"])
+            job.cancelled = True
+            time.sleep(0.01)
+            return 5
+        remover._progs.clear()
+        remover._progs.update({p["id"]: p for p in win + old})
+        try:
+            with mock.patch.object(remover._icons, "get_icon", return_value="data:x"), \
+                    mock.patch.object(remover._pm, "get_store_apps", return_value=[]), \
+                    mock.patch.object(remover._pm, "save_size_cache"), \
+                    mock.patch.object(remover._pm, "real_size", side_effect=real_size), \
+                    mock.patch.object(remover.settings, "load", return_value={"show_store": True}), \
+                    mock.patch.object(remover.index, "warm"):
+                with self.assertRaises(RuntimeError):
+                    remover.background(job)
+        finally:
+            remover._progs.clear()
+        self.assertLessEqual(len(calls), 4, calls)
 
 
 class IconRaces(unittest.TestCase):
