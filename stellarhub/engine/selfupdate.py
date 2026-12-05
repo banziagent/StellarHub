@@ -529,7 +529,37 @@ def after_update():
         return None
     note["ok"] = parse_version(note.get("to")) == parse_version(VERSION)
     note["now"] = VERSION
+    if note["ok"]:  # (a failed one keeps its file: the next try checks it again and reuses it)
+        import threading
+        threading.Thread(target=remove_old_installers, args=(VERSION,), name="old-installers", daemon=True).start()
     return note
+
+
+def remove_old_installers(upto, tries=60, gap=2.0):
+    """The installers of `upto` and older left in update\\ (StellarHub-Setup-X.exe, ~100 MB): the one that just
+    installed this version stayed on disk until the next update (round 6, #29). Setup may still be closing when the
+    new version opens, so a file in use is tried again every `gap` s, `tries` times. Only names of the release's
+    installer are touched; a newer one (staged meanwhile) stays. True when none is left."""
+    d = update_dir()
+    try:
+        left = [os.path.join(d, f) for f in os.listdir(d)
+                if ASSET_RE.match(f) and not newer(ASSET_RE.match(f).group(1), upto)]
+    except OSError:
+        return True
+    for i in range(tries):
+        for p in list(left):
+            try:
+                os.remove(p)
+            except FileNotFoundError:
+                pass
+            except OSError:
+                continue
+            left.remove(p)
+        if not left:
+            return True
+        if i + 1 < tries:
+            time.sleep(gap)
+    return False
 
 
 # ---------------------------------------------------------------- the scheduled task (made by the first elevated update)
