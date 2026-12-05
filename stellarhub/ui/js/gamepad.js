@@ -786,7 +786,12 @@ function modalTop() {
   if (b) return b;
   return state.setOpen ? $('#setO') : null;
 }
-const tabbables = root => $$('a[href],button,input:not([type=hidden]),select,textarea,[tabindex]:not([tabindex="-1"])', root).filter(el => !el.disabled && visible(el) && !el.closest('[inert]'));
+/* what Tab can reach in a dialog, in page order. Whether each one is on screen (checkVisibility) is asked only where the
+   answer is needed: the first and the last of them, the focused one, the first .pri; asking it of every control in
+   Settings held its opening, and every Tab press in it, ~60 ms on a slow 2-core PC (round 6). */
+const tabCands = root => $$('a[href],button,input:not([type=hidden]),select,textarea,[tabindex]:not([tabindex="-1"])', root).filter(el => !el.disabled && !el.closest('[inert]'));
+const firstShown = list => { for (const el of list) if (visible(el)) return el; return null; };
+const lastShown = list => { for (let i = list.length - 1; i >= 0; i--) if (visible(list[i])) return list[i]; return null; };
 function releaseModal(stacked) {
   inerted.forEach(el => el.removeAttribute('inert')); inerted = [];
   const o = opener, was = modal; modal = null; opener = null; clearInterval(modalTimer); modalTimer = 0;
@@ -813,7 +818,7 @@ function syncModal() {
   }
   const a = document.activeElement;
   if (!a || a === document.body || !top.contains(a)) {
-    const l = tabbables(top), f = l.find(el => el.classList.contains('pri')) || l[0];
+    const l = tabCands(top), f = firstShown(l.filter(el => el.classList.contains('pri'))) || firstShown(l);
     if (f && !isTextField(f)) { try { f.focus({ preventScroll: true }); } catch {} }
   }
   if (!modalTimer) modalTimer = setInterval(() => { if (!document.hidden) syncModal(); }, 160);  /* (in the tray: nothing to check) */
@@ -822,11 +827,11 @@ const syncSoon = () => { if (syncSoon.t) return; syncSoon.t = setTimeout(() => {
 document.addEventListener('focusin', e => { if (modal && modal.contains(e.target)) inModal = e.target; if (!modal && e.target !== document.body && !(e.target.closest && e.target.closest(MODALS.join(',') + ',#palO,#setO'))) lastFocus = e.target; }, true);
 addEventListener('keydown', e => {
   if (e.key !== 'Tab' || !modal) return;
-  const list = tabbables(modal); if (!list.length) { e.preventDefault(); return; }
-  const a = document.activeElement, i = list.indexOf(a);
-  if (i < 0) { e.preventDefault(); list[e.shiftKey ? list.length - 1 : 0].focus(); }
-  else if (e.shiftKey && i === 0) { e.preventDefault(); list[list.length - 1].focus(); }
-  else if (!e.shiftKey && i === list.length - 1) { e.preventDefault(); list[0].focus(); }
+  const cands = tabCands(modal), first = firstShown(cands); if (!first) { e.preventDefault(); return; }
+  const last = lastShown(cands), a = document.activeElement, inList = cands.includes(a) && visible(a);
+  if (!inList) { e.preventDefault(); (e.shiftKey ? last : first).focus(); }
+  else if (e.shiftKey && a === first) { e.preventDefault(); last.focus(); }
+  else if (!e.shiftKey && a === last) { e.preventDefault(); first.focus(); }
 }, true);
 new MutationObserver(syncSoon).observe(document.body, { childList: true, subtree: true });
 ['#palO', '#setO'].forEach(q => { const o = $(q); if (o) new MutationObserver(syncSoon).observe(o, { attributes: true, attributeFilter: ['class'] }); });
