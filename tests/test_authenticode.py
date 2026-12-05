@@ -3,6 +3,7 @@ file and its signer, a changed copy (HashMismatch, same signer), a Windows file 
 can't carry a signature, files that can't be opened; several at once give the same; the Auto-starts check uses it
 and falls back to PowerShell when it can't, each PowerShell batch keeping only its own files."""
 import glob
+import json
 import os
 import shutil
 import subprocess
@@ -129,6 +130,64 @@ class AutoStarts(unittest.TestCase):
             got = privacy._signatures(self.files)
         self.assertEqual(sorted(calls), [10, 120, 120])
         self.assertEqual(got, {f: {"st": "NotSigned", "signer": ""} for f in self.files})
+
+    # signatures.json no longer only grows (round 5): the key changes with every program update
+    def cache(self):
+        with open(os.path.join(self.d, "signatures.json"), encoding="utf-8") as fh:
+            return json.load(fh)
+
+    def test_entries_unused_for_long_go_and_used_ones_stay(self):
+        fake = {f: {"st": "Valid", "signer": "Me"} for f in self.files}
+        day = 20000
+        with mock.patch.object(authenticode, "check_many", side_effect=lambda fs, workers=0: {f: fake[f] for f in fs}), \
+                mock.patch("time.time", return_value=day * 86400.0):
+            privacy._signatures(self.files)
+        c = self.cache()
+        self.assertEqual(len(c), 250)
+        self.assertEqual({v["t"] for v in c.values()}, {day})
+        # 60 days later only the first 10 are checked: read from the cache, and their day moves on
+        with mock.patch.object(authenticode, "check_many", side_effect=AssertionError("cached")), \
+                mock.patch("time.time", return_value=(day + 60) * 86400.0):
+            self.assertEqual(privacy._signatures(self.files[:10]), {f: fake[f] for f in self.files[:10]})
+        self.assertEqual(sum(v["t"] == day + 60 for v in self.cache().values()), 10)
+        # 100 days after the first check, one new file: the 240 not used since then are let go
+        new = os.path.join(self.d, "new.exe")
+        with open(new, "wb") as fh:
+            fh.write(b"y")
+        fake[new] = {"st": "NotSigned", "signer": ""}
+        with mock.patch.object(authenticode, "check_many", side_effect=lambda fs, workers=0: {f: fake[f] for f in fs}), \
+                mock.patch("time.time", return_value=(day + 100) * 86400.0):
+            privacy._signatures([new])
+        self.assertEqual(len(self.cache()), 11)
+
+    def test_a_check_that_only_reads_does_not_write(self):
+        fake = {f: {"st": "Valid", "signer": "Me"} for f in self.files}
+        with mock.patch.object(authenticode, "check_many", return_value=fake):
+            privacy._signatures(self.files)
+            with mock.patch.object(privacy, "_write_json") as w:
+                self.assertEqual(privacy._signatures(self.files), fake)
+                w.assert_not_called()
+
+    def test_entries_of_an_older_version_are_kept_and_answers_are_the_same(self):
+        f = self.files[0]
+        st = os.stat(f)
+        import hashlib
+        from stellarhub.engine.removal import paths
+        k = hashlib.sha1(f"{paths.norm_path(f)}|{st.st_size}|{int(st.st_mtime)}".encode()).hexdigest()
+        with open(os.path.join(self.d, "signatures.json"), "w", encoding="utf-8") as fh:
+            json.dump({k: {"st": "Valid", "signer": "Old"}, "0" * 40: {"st": "Valid", "signer": "Other"}}, fh)
+        with mock.patch.object(authenticode, "check_many", side_effect=lambda fs, workers=0: {x: {"st": "NotSigned", "signer": ""} for x in fs}):
+            got = privacy._signatures(self.files[:2])
+        self.assertEqual(got[f], {"st": "Valid", "signer": "Old"})          # no "t" in what callers get
+        c = self.cache()
+        self.assertIn("0" * 40, c, "an entry from before is not dropped at the first write")
+        self.assertEqual(len(c), 3)
+
+    def test_at_most_sig_max_newest(self):
+        cache = {f"{i:040d}": {"st": "Valid", "signer": "", "t": 1000 + i} for i in range(50)}
+        with mock.patch.object(privacy, "SIG_MAX", 20):
+            kept = privacy._sig_prune(cache, 1060)
+        self.assertEqual(sorted(kept), [f"{i:040d}" for i in range(30, 50)])
 
 
 if __name__ == "__main__":

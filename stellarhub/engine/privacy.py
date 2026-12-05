@@ -1914,6 +1914,20 @@ def _sig_cache_file():
 
 
 SIG_WORKERS = 8     # files whose signature is read at once (the time is Windows' catalog and certificate lookups)
+# The cache's key changes whenever a program is updated (its size or date), so the old entries only piled up. Each one
+# remembers the day it was last used ("t", refreshed at most once a week so a check that only reads does not write);
+# one unused for SIG_KEEP_DAYS, or past the SIG_MAX newest, goes the next time the file is written.
+SIG_KEEP_DAYS = 90
+SIG_TOUCH_DAYS = 7
+SIG_MAX = 4000
+
+
+def _sig_prune(cache, today):
+    """What is written back. An entry from before this (no "t") counts from today, so an update loses none of them."""
+    keep = {k: v for k, v in cache.items() if isinstance(v, dict) and today - v.setdefault("t", today) <= SIG_KEEP_DAYS}
+    if len(keep) > SIG_MAX:
+        keep = dict(sorted(keep.items(), key=lambda kv: kv[1].get("t") or 0, reverse=True)[:SIG_MAX])
+    return keep
 
 
 def _signatures(files):
@@ -1921,6 +1935,8 @@ def _signatures(files):
     (authenticode.py: WTGetSignatureInfo for catalog signatures, then WinVerifyTrust, as Get-AuthenticodeSignature
     does), several files at once; PowerShell only if that can't be used."""
     cache = _read_json(_sig_cache_file(), {}) or {}
+    today = int(time.time() // 86400)
+    dirty = False
     out, todo = {}, []
     for f in {f for f in files if f}:
         try:
@@ -1928,8 +1944,12 @@ def _signatures(files):
         except OSError:
             continue
         k = hashlib.sha1(f"{paths.norm_path(f)}|{st.st_size}|{int(st.st_mtime)}".encode()).hexdigest()
-        if k in cache:
-            out[f] = cache[k]
+        v = cache.get(k)
+        if isinstance(v, dict):
+            out[f] = {"st": v.get("st") or "", "signer": v.get("signer") or ""}
+            if today - (v.get("t") or 0) >= SIG_TOUCH_DAYS:
+                v["t"] = today
+                dirty = True
         else:
             todo.append((f, k))
     if todo:
@@ -1941,9 +1961,12 @@ def _signatures(files):
         for f, k in todo:
             r = got.get(f)
             if r:
-                cache[k] = out[f] = {"st": r.get("st") or "", "signer": r.get("signer") or ""}
+                out[f] = {"st": r.get("st") or "", "signer": r.get("signer") or ""}
+                cache[k] = dict(out[f], t=today)
+                dirty = True
+    if dirty:
         try:
-            _write_json(_sig_cache_file(), cache)
+            _write_json(_sig_cache_file(), _sig_prune(cache, today))
         except OSError:
             pass
     return out
