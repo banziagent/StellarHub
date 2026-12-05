@@ -512,15 +512,30 @@ requestAnimationFrame(loop);
 /* ---------- formatting ---------- */
 /* numbers follow the interface language (1,234.5 in English, 1.234,5 in Spanish...) */
 const LOCALE = (window.SH && SH.i18n && SH.i18n.locale) || 'en-US';
-const fmt1 = v => (+v).toLocaleString(LOCALE, { minimumFractionDigits: 1, maximumFractionDigits: 1 });
-const fmtInt = v => Math.round(+v).toLocaleString(LOCALE);
+/* The formatters are made once and kept (round 6): toLocaleString() or toLocaleDateString() with options builds a new
+   one at every call, 70-250 µs each on a slow 2-core PC against 2-5 µs for a kept one (the same text: the language
+   defines toLocaleString as exactly that). Home formats a few dozen numbers at every telemetry sample and ~50 as it
+   comes in; Program Remover's list put 200 dates in its first draw (~50 ms). */
+const intlKept = new Map();
+const intlFmt = (kind, loc, o) => {
+  const k = `${kind}|${loc}|${o ? JSON.stringify(o) : ''}`;
+  let f = intlKept.get(k);
+  if (!f) intlKept.set(k, f = kind === 'n' ? new Intl.NumberFormat(loc, o) : new Intl.DateTimeFormat(loc, o));
+  return f;
+};
+/* d.toLocaleDateString(loc, o), d.toLocaleTimeString(loc, o) or d.toLocaleString(loc, o) when o names the fields to
+   show (a date, or ms): the same text, with a kept formatter ('Invalid Date' for an invalid date, as those give) */
+const fmtLocalDate = (d, o, loc = LOCALE) => { const x = +d; return isNaN(x) ? 'Invalid Date' : intlFmt('d', loc, o).format(x); };
+const NF1 = { minimumFractionDigits: 1, maximumFractionDigits: 1 };
+const fmt1 = v => intlFmt('n', LOCALE, NF1).format(+v);
+const fmtInt = v => intlFmt('n', LOCALE).format(Math.round(+v));
 /* a percentage built in code spaced like the translated text around it ("80 %" in Spanish, French and Russian, with a
    no-break space; "80%" in English, Chinese, Japanese...). v is in percent; dec: decimals, or 'auto' (one below 10) */
 const PCT_SP = { es: '\u00a0', fr: '\u202f', ru: '\u00a0' }[(window.SH && SH.i18n && SH.i18n.lang) || 'en'] || '';
 function fmtPct(v, dec = 0) {
   v = +v; if (!isFinite(v)) return '—';
   const d = dec === 'auto' ? (v < 10 ? 1 : 0) : dec;
-  return (d ? v.toLocaleString(LOCALE, { minimumFractionDigits: d, maximumFractionDigits: d }) : fmtInt(v)) + PCT_SP + '%';
+  return (d ? intlFmt('n', LOCALE, { minimumFractionDigits: d, maximumFractionDigits: d }).format(v) : fmtInt(v)) + PCT_SP + '%';
 }
 function fmtBytes(b) { const u = ['B', 'KB', 'MB', 'GB', 'TB']; let i = 0; while (b >= 1024 && i < u.length - 1) { b /= 1024; i++; } return (i ? fmt1(b) : Math.round(b)) + ' ' + u[i]; }
 function countUp(el, to, d = 900, dec = 0) {
@@ -1419,7 +1434,7 @@ window.SH = Object.assign(window.SH || {}, {
   $, $$, ROOT, state, DEFAULTS, FACT, ORBIT, motion, effInt, on, emit, call, apiReady, loadSettings, sanitizeSettings, setSetting, compIcon,
   resolveMode, applyMode, tone,
   THEMES, themeName,
-  engine, job, activity, logActivity, activityText, fmtUptime, setPending, Spring, springEase, EASE, anim, assemble, tickers, fmt1, fmtInt, fmtPct, PCT_SP, fmtBytes, countUp, rollNumber, fitText, esc,
+  engine, job, activity, logActivity, activityText, fmtUptime, setPending, Spring, springEase, EASE, anim, assemble, tickers, fmt1, fmtInt, fmtPct, fmtLocalDate, PCT_SP, fmtBytes, countUp, rollNumber, fitText, esc,
   ic, icons, emptyState, emptyArt, ago, lastRun, onScreen, autoAnalyze, chartKit, PC, MODS, modById, registry, module, homeVariant, actions,
   sortable,
   go: () => {}, toast: () => {}, openComponent: () => {}, sfScan, sound,

@@ -270,7 +270,8 @@ async function paintIcons(root) {
 }
 const fmtB = b => SH.fmtBytes(b);
 const pct = v => (v * 100 < 0.1 ? '<' + fmt1(.1) : fmt1(v * 100)) + SH.PCT_SP + '%';
-const fmtDate = t => new Date(t).toLocaleDateString(SH.i18n.locale, { day: 'numeric', month: 'short', year: 'numeric' });
+const DATE_OPTS = { day: 'numeric', month: 'short', year: 'numeric' };
+const fmtDate = t => SH.fmtLocalDate(new Date(t), DATE_OPTS, SH.i18n.locale);  /* = toLocaleDateString(), with a kept formatter (core.js): one per row of a list */
 
 /* ---------------- treemap ---------------- */
 const TM = { cv: null, ctx: null, dpr: 1, vp: { x: 0, y: 0, w: 0, h: 0 }, root: null, cur: null, leaves: [], rects: new Map(), tops: [], hover: null, hoverTop: null, sel: null,

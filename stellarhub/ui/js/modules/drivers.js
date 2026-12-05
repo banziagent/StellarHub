@@ -139,7 +139,8 @@ const ageText = a => { if (a == null) return t('Included with Windows'); if (a >
   const n = Math.max(1, Math.round(a * 12)); return n === 1 ? t('{n} month', { n }) : t('{n} months', { n }); };
 /* dates follow the interface language (Oct 14, 2026 / 14 oct 2026 / 2026年10月14日) */
 const LOCALE = (SH.i18n && SH.i18n.locale) || 'en-US';
-const fmtDate = s => { const [y, m, d] = s.split('-'); const dt = new Date(+y, +m - 1, +d); return isNaN(dt) ? s : dt.toLocaleDateString(LOCALE, { year: 'numeric', month: 'short', day: 'numeric' }); };
+const DATE_LONG = { year: 'numeric', month: 'short', day: 'numeric' }, DATE_DIGITS = { year: 'numeric', month: '2-digit', day: '2-digit' };
+const fmtDate = s => { const [y, m, d] = s.split('-'); const dt = new Date(+y, +m - 1, +d); return isNaN(dt) ? s : SH.fmtLocalDate(dt, DATE_LONG, LOCALE); };  /* = toLocaleDateString(), with a kept formatter (core.js) */
 const byName = n => DRIVERS.find(d => d.name === n);
 
 const UPDATES = [
@@ -206,7 +207,7 @@ const API = {
 /* ---------- data layer: real engine inside the app, sample data outside ---------- */
 const fmtDateS = s => s ? fmtDate(s.slice(0, 10)) : '–';
 /* narrow table columns: when the language's short month form is long ("14 de out. de 2026"), use digits (14/10/2026) */
-const fmtDateCol = s => { const m = fmtDateS(s); if (!s || m.length <= 13) return m; const [y, mo, d] = s.slice(0, 10).split('-'); return new Date(+y, +mo - 1, +d).toLocaleDateString(LOCALE, { year: 'numeric', month: '2-digit', day: '2-digit' }); };
+const fmtDateCol = s => { const m = fmtDateS(s); if (!s || m.length <= 13) return m; const [y, mo, d] = s.slice(0, 10).split('-'); return SH.fmtLocalDate(new Date(+y, +mo - 1, +d), DATE_DIGITS, LOCALE); };
 const mapDrv = d => { const [clsName, icon] = clsInfo(d.cls); return { ...d, clsName, icon }; };
 const mapUpd = u => {
   const cur = u.current; const [clsName, icon] = clsInfo(cur ? cur.cls : u.cls);

@@ -165,7 +165,7 @@ const ENGINE_TEXT = { '32-bit': T('32-bit'), '64-bit': T('64-bit'), 'Current use
 const totalGB = () => PROGRAMS.reduce((a, p) => a + p.mb, 0) / 1024;
 /* short date in the interface language; Chinese and Japanese use the compact numeric form (2026/10/31) so it fits the columns */
 const DATE_OPTS = SH.i18n && (SH.i18n.lang === 'zh' || SH.i18n.lang === 'ja' || SH.i18n.lang === 'ru' || SH.i18n.lang === 'uk') ? { year: 'numeric', month: 'numeric', day: 'numeric' } : { month: 'short', day: 'numeric', year: 'numeric' };
-const fmtDate = d => d ? d.toLocaleDateString((SH.i18n && SH.i18n.locale) || 'en-US', DATE_OPTS) : '—';
+const fmtDate = d => d ? SH.fmtLocalDate(d, DATE_OPTS, (SH.i18n && SH.i18n.locale) || 'en-US') : '—';  /* = d.toLocaleDateString(), with a kept formatter (core.js) */
 const fmtMB = mb => !mb ? '—' : mb >= 1024 ? `${fmt1(mb / 1024)} GB` : `${Math.max(1, Math.round(mb))} MB`;
 const NOW = () => (REAL() ? new Date() : TODAY);
 const daysSince = d => d ? Math.round((NOW() - d) / 864e5) : Infinity;
