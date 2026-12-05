@@ -569,6 +569,16 @@ function node(tag) { const n = { tag, dataset: {}, style: { setProperty: noop },
   querySelectorAll: () => [], setAttribute(k, v) { this['@' + k] = v; }, getAttribute(k) { return this['@' + k] ?? null; },
   animate: () => ({ cancel: noop, onfinish: null, finished: Promise.resolve() }) }; return n; }
 let SEQ = 0;   /* one counter for what the page paints and what the audio starts, to see what came right before what */
+/* a clock the test can hold: at(ms, fn) runs fn with performance.now() at exactly ms, so a gap of 30 ms between two
+   events is 30 ms however slow the PC is (a loaded 2-core PC can be 100 ms late on a 30 ms timer); then real time */
+const realNow = performance.now.bind(performance);
+let FROZEN = null;
+performance.now = () => FROZEN ?? realNow();
+const at = (ms, fn) => { FROZEN = ms; try { return fn(); } finally { FROZEN = null; } };
+/* CALL: the SEQ of the paint whose synchronous call is still running (the paint's own call, not a later timer or
+   promise: a microtask clears it as soon as that call returns) */
+let CALL = 0;
+const inCall = seq => { CALL = seq; queueMicrotask(() => { if (CALL === seq) CALL = 0; }); };
 globalThis.innerWidth = 1280; globalThis.innerHeight = 800;
 globalThis.getComputedStyle = () => ({ overflowX: 'visible', overflowY: 'visible' });
 globalThis.addEventListener = listen; globalThis.removeEventListener = noop;
@@ -584,7 +594,7 @@ const param = () => ({ value: 1, cancelScheduledValues: noop, setTargetAtTime: n
 globalThis.AudioContext = class { constructor() { this.state = 'running'; this.currentTime = 0; this.destination = {}; }
   createGain() { return { gain: param(), connect: noop, disconnect: noop }; }
   createBufferSource() { const s = { connect: noop, playbackRate: { value: 1 }, stop() { if (s.loop) loopsStopped.push(s.buffer.file); setTimeout(() => s.onended && s.onended(), 5); },
-    start(when) { started.push({ file: s.buffer && s.buffer.file, when: when || 0, loop: !!s.loop, rate: s.playbackRate.value, seq: ++SEQ, t: performance.now() }); if (!s.loop) setTimeout(() => s.onended && s.onended(), 20); } }; return s; }
+    start(when) { started.push({ file: s.buffer && s.buffer.file, when: when || 0, loop: !!s.loop, rate: s.playbackRate.value, seq: ++SEQ, t: performance.now(), call: CALL }); if (!s.loop) setTimeout(() => s.onended && s.onended(), 20); } }; return s; }
   resume() { return Promise.resolve(); } decodeAudioData(a) { const b = new AudioBuffer(); b.file = a.file; return Promise.resolve(b); } };
 const fetched = [], started = [], loopsStopped = [];
 globalThis.fetch = u => { fetched.push(u); return Promise.resolve({ ok: true, arrayBuffer: () => { const a = new ArrayBuffer(8); a.file = u.replace(/^sounds\/|\.ogg$/g, ''); return Promise.resolve(a); } }); };
@@ -718,8 +728,14 @@ class Wiring(unittest.TestCase):
           r.nestedFromOutside = await take(() => enter(inner));       /* straight onto the switch: the card's hover */
           r.inside = await take(() => enter(label, tab));             /* moving inside a tab */
           r.text = await take(() => enter(text));
-          r.afterHover = await take(async () => { enter(card); await tick(30); enter(tab); });
-          r.burst = await take(async () => { enter(tab); await tick(30); enter(tab2); await tick(30); enter(tab); await tick(100); enter(tab2); });
+          /* the gaps on the held clock: exactly 30 ms, 30, 100 (a timer can come late, never early) */
+          let t0 = realNow();
+          r.afterHover = await take(async () => { at(t0, () => enter(card)); await tick(30); at(t0 + 30, () => enter(tab)); });
+          await tick(Math.max(0, t0 + 200 - realNow()));             /* the real clock past the held one */
+          t0 = realNow();
+          r.burst = await take(async () => { at(t0, () => enter(tab)); await tick(30); at(t0 + 30, () => enter(tab2)); await tick(30);
+            at(t0 + 60, () => enter(tab)); await tick(100); at(t0 + 160, () => enter(tab2)); });
+          await tick(Math.max(0, t0 + 300 - realNow()));
           r.scroll = await take(() => { fire('wheel', {}); enter(tab); }, 300);
           r.still = await take(async () => { move(); await tick(90); fire('pointerover', { target: tab2, relatedTarget: panel }); });
           r.touch = await take(() => { move(); fire('pointerover', { target: tab, relatedTarget: panel, pointerType: 'touch' }); });
@@ -952,7 +968,7 @@ class Wiring(unittest.TestCase):
           const sc = Object.assign(node('b'), { closest: s => s === '.view' ? view : null, checkVisibility: () => true,
             parentElement: null, contains: x => x === sc, getBoundingClientRect: () => ({ left: 10, top: 10, right: 200, bottom: 60, width: 190, height: 50 }) });
           const paints = [], set = sc.setAttribute;
-          sc.setAttribute = function (k, v) { if (k === 'aria-label') paints.push({ txt: v, seq: ++SEQ, t: performance.now() }); return set.call(this, k, v); };
+          sc.setAttribute = function (k, v) { if (k === 'aria-label') { paints.push({ txt: v, seq: ++SEQ, t: performance.now() }); inCall(SEQ); } return set.call(this, k, v); };
           HIT = sc;
           SH.sound.preload(['percent_step']); await tick(30);
           const plucks = () => started.filter(s => /^percent_step_/.test(s.file));
@@ -961,13 +977,14 @@ class Wiring(unittest.TestCase):
           const r = { first: plucks().length };                        /* a run starting at 0: nothing */
           for (let p = 0; p <= 100; p += 1.3) { show(p); await tick(22); }
           show(100); await tick(600);
-          r.paints = paints.map(x => ({ ...x })); r.plucks = plucks().map(x => ({ file: x.file, seq: x.seq, t: x.t }));
+          r.paints = paints.map(x => ({ ...x })); r.plucks = plucks().map(x => ({ file: x.file, seq: x.seq, t: x.t, call: x.call }));
           /* going down (a new run) says nothing */
           let k = plucks().length; show(30); await tick(400); r.down = plucks().length - k;
           /* drawn at once (lighter effects: no roll, every value painted): two higher numbers 20 ms apart, the second
              falls in the gap and is dropped, not played later */
           SH.state.settings.countUp = false; k = plucks().length;
-          show(40); await tick(20); show(41); await tick(400); r.burst = plucks().length - k;
+          const t0 = realNow();                                        /* 20 ms apart on the held clock */
+          at(t0, () => show(40)); await tick(20); at(t0 + 20, () => show(41)); await tick(400); r.burst = plucks().length - k;
           SH.state.view = 'home'; k = plucks().length; show(60); await tick(100); r.offScreen = plucks().length - k;
           out(r);
         """)
@@ -978,7 +995,8 @@ class Wiring(unittest.TestCase):
         for pl in plucks:
             paint = by_seq.get(pl["seq"] - 1)                         # the event right before it: the paint
             self.assertIsNotNone(paint, pl)
-            self.assertLess(pl["t"] - paint["t"], 2)                  # same call, not later
+            self.assertEqual(pl["call"], paint["seq"], pl)            # in the paint's own call, not later (by turn of the
+                                                                       # event loop, not by milliseconds: a loaded PC is slow)
             shown = int(re.sub(r"\D", "", paint["txt"]))
             self.assertEqual(pl["file"], f"percent_step_{min(8, shown * 9 // 101)}", paint["txt"])
         self.assertLessEqual(len(plucks), len(paints) - 1)            # never more than the numbers painted
