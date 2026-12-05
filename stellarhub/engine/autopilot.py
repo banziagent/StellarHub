@@ -60,6 +60,8 @@ _worker_thread = None
 # ones their own (set) flag: they end when they can (the worker after the routine it is running), never take another
 # routine, and the new ones never see a flag that stop() set for the old ones.
 _stop = threading.Event()
+_wake = threading.Event()  # set when a run is queued or the scheduler stops: the worker sleeps on it (_worker)
+WORKER_IDLE = 60           # s: the longest the worker sleeps without being woken (a safety net)
 _running = set()          # routine ids running right now
 _queue = []               # (rid, routine, manual, reason)
 _notify = None            # set by attach(): function(title, text)
@@ -1675,19 +1677,24 @@ def _enqueue(rid, routine, manual, reason):
         pr = _PRIO.get(((routine or _find(rid) or {}).get("priority")) or "normal", 1)
         pos = next((i for i, q in enumerate(_queue) if q[4] > pr), len(_queue))
         _queue.insert(pos, (rid, routine, manual, reason, pr))
+    _wake.set()
     _emit("queue", queued=[q[0] for q in _queue])
     return True
 
 
 def _worker(stop=None):
+    """Takes the queued runs one by one. With nothing queued it sleeps until _enqueue() or stop() wakes it (_wake):
+    it used to look at the queue every second, 60 wake-ups a minute all day long for a queue that is almost always
+    empty (in the tray too). WORKER_IDLE is only a safety net."""
     stop = stop or _stop
     while not stop.is_set():
         item = None
+        _wake.clear()  # before looking: a run queued after this point sets it again, so it is never missed
         with _lock:
             if _queue and not stop.is_set():
                 item = _queue.pop(0)
         if not item:
-            stop.wait(1)
+            _wake.wait(WORKER_IDLE)
             continue
         rid, routine, manual, reason, _pr = item
         done = threading.Event()
@@ -1726,6 +1733,7 @@ def _tick_locked():
     if s.get("autopilotSchema") not in (None, 2):
         return
     st = _state()
+    before = _dump(st)
     now = datetime.now()
     ctx = {"settings": s}
     nt = s.get("autopilotNotify") or {}
@@ -1787,7 +1795,18 @@ def _tick_locked():
         if key not in alive:
             st["ev"].pop(key, None)
             st["fired"].pop(key, None)
-    _save_state(st)
+    # saved only when this check changed something (a trigger fired or was seen, a run held back or retried): the
+    # file used to be written again every 10 s, all day, in the tray too, with the same bytes. Nothing else writes
+    # it while the lock is held, so `before` is what the file holds.
+    if before is None or _dump(st) != before or not os.path.exists(_state_file()):
+        _save_state(st)
+
+
+def _dump(st):
+    try:
+        return json.dumps(st, sort_keys=True, default=str)
+    except (TypeError, ValueError):
+        return None  # can't be compared: saved as before
 
 
 def _weekly(st, nt, now):
@@ -1863,3 +1882,4 @@ def start(join=2.0):
 
 def stop():
     _stop.set()
+    _wake.set()  # the worker sleeps on it, not on the stop flag
