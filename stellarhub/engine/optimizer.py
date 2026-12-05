@@ -1670,8 +1670,12 @@ def restore_point(job, desc="StellarHub, before optimizing"):
 
 
 # =============================================================== performance
+# Power mode (slider) overlays, from Microsoft Learn "Customize the Windows performance power slider": 961cc777 Better
+# Battery, 3af9b8d9 Better Performance (the default, also written as all zeros), ded574b5 Best Performance.
+# 3af9b8d9 used to be read as "efficiency": the Optimizer showed Better Battery, and its undo put Better Battery back
+# on a PC that had been on Better Performance.
 _OVERLAY = {"961cc777-2547-4f9d-8174-7d86181b8a7a": "efficiency", "00000000-0000-0000-0000-000000000000": "balanced",
-            "ded574b5-45a0-4f42-8737-46345c09c238": "best", "3af9b8d9-7c97-431d-ad78-34a8bfea439f": "efficiency"}
+            "ded574b5-45a0-4f42-8737-46345c09c238": "best", "3af9b8d9-7c97-431d-ad78-34a8bfea439f": "balanced"}
 _OVERLAY_GUID = {"efficiency": "961cc777-2547-4f9d-8174-7d86181b8a7a", "balanced": "00000000-0000-0000-0000-000000000000",
                  "best": "ded574b5-45a0-4f42-8737-46345c09c238"}
 _PS_KEY = r"SYSTEM\CurrentControlSet\Control\Power\User\PowerSchemes"

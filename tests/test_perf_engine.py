@@ -163,5 +163,20 @@ class JobMemoryTests(unittest.TestCase):
         self.assertNotIn(j.id, jobs._jobs)
 
 
+class PowerModeOverlayTests(unittest.TestCase):
+    """The overlay GUIDs of Microsoft Learn's "Customize the Windows performance power slider"."""
+
+    def test_better_performance_is_balanced_not_efficiency(self):
+        from unittest import mock
+        from stellarhub.engine import optimizer as O
+        docs = {"961cc777-2547-4f9d-8174-7d86181b8a7a": "efficiency", "3af9b8d9-7c97-431d-ad78-34a8bfea439f": "balanced",
+                "00000000-0000-0000-0000-000000000000": "balanced", "ded574b5-45a0-4f42-8737-46345c09c238": "best"}
+        for guid, mode in docs.items():
+            with mock.patch.object(O.registry, "get_value", return_value=guid.upper()):
+                self.assertEqual(O._overlay("ActiveOverlayAcPowerScheme"), mode, guid)
+        # what "efficiency" writes back is Better Battery, never the Better Performance a PC was on
+        self.assertEqual(O._OVERLAY_GUID["efficiency"], "961cc777-2547-4f9d-8174-7d86181b8a7a")
+
+
 if __name__ == "__main__":
     unittest.main()
