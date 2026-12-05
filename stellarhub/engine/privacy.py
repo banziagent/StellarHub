@@ -590,8 +590,11 @@ def fix(kind, arg=None):
         if not _admin():
             return _need_admin()
         label = _L("User Account Control back to the recommended level")
-        bid = apply_writes([("HKLM", _POL_SYS, "EnableLUA", DW, 1), ("HKLM", _POL_SYS, "ConsentPromptBehaviorAdmin", DW, 5),
-                            ("HKLM", _POL_SYS, "PromptOnSecureDesktop", DW, 1)], label, {"area": "protection"})
+        cur = [REG.read("HKLM", _POL_SYS, n) for n in ("EnableLUA", "ConsentPromptBehaviorAdmin", "PromptOnSecureDesktop")]
+        writes = uac_fix_writes(*[(d if ex else None) for ex, d, _t in cur])
+        if not writes:
+            return {"ok": True, "backup": None, "label": _lt(label)}
+        bid = apply_writes(writes, label, {"area": "protection"})
         return {"ok": True, "backup": bid, "label": _lt(label)}
     if kind == "smartscreen":
         if not _admin():
@@ -910,16 +913,37 @@ def product_state(v):
 
 
 def uac_level(lua, consent, secure):
-    """User Account Control slider position: off, never, nodim, default, always or custom."""
+    """User Account Control slider position: off, never, nodim, default, always or custom.
+    ConsentPromptBehaviorAdmin (Microsoft Learn, "User Account Control settings and configuration"): 0 elevate without
+    prompting, 1 credentials on the secure desktop, 2 consent on the secure desktop, 3 credentials, 4 consent,
+    5 (default) consent for non-Windows binaries. PromptOnSecureDesktop=1 (default) sends every prompt to the secure
+    desktop. 1-4 ask for EVERY elevation, so they are at least as strict as the default (1 is the strictest); 3 and 4
+    only lack the secure desktop when PromptOnSecureDesktop=0."""
     if lua == 0:
         return "off"
     if consent == 0:
         return "never"
-    if consent == 2:
+    if consent in (1, 2):
         return "always"
+    if consent in (3, 4):
+        return "always" if secure != 0 else "nodim"
     if consent == 5 or consent is None:
         return "default" if secure != 0 else "nodim"
     return "custom"
+
+
+def uac_fix_writes(lua, consent, secure):
+    """What "back to the recommended level" writes, never lowering anything: UAC on, the prompt on the secure desktop,
+    and ConsentPromptBehaviorAdmin=5 only when it never asks (0) or holds an unknown value. A stricter choice (1-4)
+    is kept as it is."""
+    w = []
+    if lua != 1:
+        w.append(("HKLM", _POL_SYS, "EnableLUA", DW, 1))
+    if consent not in (1, 2, 3, 4, 5):
+        w.append(("HKLM", _POL_SYS, "ConsentPromptBehaviorAdmin", DW, 5))
+    if secure != 1:
+        w.append(("HKLM", _POL_SYS, "PromptOnSecureDesktop", DW, 1))
+    return w
 
 
 _BL = {1: "on", 2: "off", 3: "encrypting", 4: "decrypting", 5: "suspended", 6: "on"}

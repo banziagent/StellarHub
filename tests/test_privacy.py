@@ -95,7 +95,12 @@ class Decoders(unittest.TestCase):
         self.assertEqual(P.uac_level(1, 5, 1), "default")
         self.assertEqual(P.uac_level(1, 5, 0), "nodim")
         self.assertEqual(P.uac_level(1, 2, 1), "always")
-        self.assertEqual(P.uac_level(1, 3, 1), "custom")
+        # 1-4 ask for every elevation (1 = credentials on the secure desktop, the strictest): never "below"
+        self.assertEqual(P.uac_level(1, 1, 1), "always")
+        self.assertEqual(P.uac_level(1, 1, 0), "always")
+        self.assertEqual(P.uac_level(1, 3, 1), "always")
+        self.assertEqual(P.uac_level(1, 4, 0), "nodim")
+        self.assertEqual(P.uac_level(1, 9, 1), "custom")
 
     def test_wifi(self):
         self.assertEqual(P.wifi_level("Open"), "open")
@@ -301,6 +306,38 @@ class Findings(unittest.TestCase):
     def test_name_list(self):
         self.assertEqual(P.name_list(["a", "b"]), "a, b")
         self.assertIn("2", P.name_list(["a", "b", "c", "d", "e"]))
+
+
+class NeverLessSafe(Sandbox):
+    """A fix or a "turn off" never leaves Windows less safe or less private than it was."""
+    S = P._POL_SYS.lower()
+
+    def _uac(self, lua, consent, secure):
+        d = {}
+        for n, v in (("enablelua", lua), ("consentpromptbehavioradmin", consent), ("promptonsecuredesktop", secure)):
+            if v is not None:
+                d[("HKLM", self.S, n)] = (v, winreg.REG_DWORD)
+        fake = FakeReg(d)
+        with mock.patch.object(P, "REG", fake), mock.patch.object(P, "_admin", return_value=True):
+            r = P.fix("uac")
+        return {k[2]: v[0] for k, v in fake.d.items()}, r
+
+    def test_uac_fix_keeps_a_stricter_prompt(self):
+        # 1 = credentials on the secure desktop: stricter than the default 5; it used to be lowered to 5
+        vals, r = self._uac(1, 1, 0)
+        self.assertEqual(vals["consentpromptbehavioradmin"], 1)
+        self.assertEqual(vals["promptonsecuredesktop"], 1)
+        vals, r = self._uac(1, 4, 0)
+        self.assertEqual((vals["consentpromptbehavioradmin"], vals["promptonsecuredesktop"]), (4, 1))
+        vals, r = self._uac(1, 2, 1)
+        self.assertEqual(vals, {"enablelua": 1, "consentpromptbehavioradmin": 2, "promptonsecuredesktop": 1})
+        self.assertIsNone(r["backup"])   # nothing to change, nothing to undo
+        vals, r = self._uac(0, 2, 1)     # UAC off, but the prompt choice was strict: only UAC comes back
+        self.assertEqual(vals, {"enablelua": 1, "consentpromptbehavioradmin": 2, "promptonsecuredesktop": 1})
+
+    def test_uac_fix_still_raises_never_notify(self):
+        vals, _ = self._uac(1, 0, 0)
+        self.assertEqual((vals["consentpromptbehavioradmin"], vals["promptonsecuredesktop"]), (5, 1))
 
 
 if __name__ == "__main__":
