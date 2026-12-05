@@ -92,6 +92,17 @@ class Installed(unittest.TestCase):
         self.assertEqual(h.match_installed([["Python.Python.3.13", "Python 3.13"]], self.ROWS), [])
         self.assertEqual(h.match_installed([["Python.Python.3.12", "Python 3.12"]], self.ROWS), ["Python.Python.3.12"])
 
+    def test_notepad_plus_plus_is_not_windows_notepad(self):
+        # "+" was dropped by the name match, so Windows' own Notepad made Notepad++ show as installed
+        rows = [{"name": "Notepad", "id": "MSIX\\Microsoft.WindowsNotepad_11.2410.21.0_x64__8wekyb3d8bbwe"}]
+        self.assertEqual(h.match_installed([["Notepad++.Notepad++", "Notepad++"]], rows), [])
+        rows.append({"name": "Notepad++ (64-bit x64)", "id": "Notepad++.Notepad++"})
+        self.assertEqual(h.match_installed([["Notepad++.Notepad++", "Notepad++"]], rows), ["Notepad++.Notepad++"])
+        rows = [{"name": "Notepad++", "id": "ARP\\Machine\\X64\\Notepad++"}]
+        self.assertEqual(h.match_installed([["Notepad++.Notepad++", "Notepad++"]], rows), ["Notepad++.Notepad++"])
+        from stellarhub.engine import updater as U
+        self.assertNotEqual(U._norm("Notepad++"), U._norm("Notepad"))
+
 
 class Search(unittest.TestCase):
     EN = ("Name               Id                       Version   Match            Source\n"

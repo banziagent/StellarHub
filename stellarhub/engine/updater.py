@@ -319,7 +319,7 @@ _prog_lock = threading.Lock()
 def _norm(s):
     s = (s or "").lower().replace("…", "")
     s = re.sub(r"\(.*?\)|v?\d+(\.\d+)+|x64|x86|64-bit|32-bit", " ", s)
-    return re.sub(r"[^a-z0-9áéíóúñü]+", "", s)
+    return re.sub(r"[^a-z0-9áéíóúñü+#]+", "", s)   # "+" and "#" stay: Notepad++ is not Notepad
 
 
 def _programs():

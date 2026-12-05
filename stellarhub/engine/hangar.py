@@ -89,7 +89,8 @@ def status():
 
 # ---------------------------------------------------------------- what is installed (read-only)
 def _norm(s):
-    return re.sub(r"[^a-z0-9]+", "", re.sub(r"\((x64|x86|64-bit|32-bit|64 bits|32 bits)\)", "", (s or "").lower()))
+    # "+" and "#" stay: they tell Notepad++ from Windows' own Notepad, C# or C++ from C
+    return re.sub(r"[^a-z0-9+#]+", "", re.sub(r"\((x64|x86|64-bit|32-bit|64 bits|32 bits)\)", "", (s or "").lower()))
 
 
 def match_installed(items, rows):
