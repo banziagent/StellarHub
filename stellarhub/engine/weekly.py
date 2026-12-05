@@ -383,6 +383,18 @@ def _announce(rep):
 
 
 # ---------------------------------------------------------------- the check
+def _last_end(st, now):
+    """The due time of the last week decided, or 0 when it lies more than CLOCK_AHEAD_MAX ahead of now: it was decided
+    while the clock was set far ahead (a wrong year, a BIOS battery). Taken as it is, every week until that date
+    counted as already done (no report) and the preview started in the future (round 6, #25). Up to a week ahead it
+    is still taken as it is: the clock set back a week after a report must not tell that week twice."""
+    v = _num(st.get("lastEnd"))
+    return 0.0 if v > now + CLOCK_AHEAD_MAX else v
+
+
+CLOCK_AHEAD_MAX = 8 * 86400
+
+
 def tick(now=None, tz=None):
     """Every 10 s on the Scheduled Tasks thread: is a report due? Returns the report it made, or None."""
     global _handled
@@ -401,7 +413,7 @@ def tick(now=None, tz=None):
         if not isinstance(st.get("since"), (int, float)):
             st["since"] = now
             _save(st)
-        last_end = _num(st.get("lastEnd"))
+        last_end = _last_end(st, now)
         # done or skipped: lastEnd is the due time of the last week decided. (Not the id: the report day moved from
         # Monday to the Sunday of the same ISO week gives that Sunday the Monday's id, and its week was skipped,
         # report and data.)
@@ -453,5 +465,5 @@ def preview(now=None, tz=None):
     sl = slot(now, settings.weekly_day(s), tz)
     with _lock:
         st = _load()
-    start = max(sl["due"], _num(st.get("lastEnd")))
+    start = max(sl["due"], _last_end(st, now))
     return build(s, start, now, now, st.get("lastTip"), "preview", _local(now, tz).date(), _local(start, tz).date())
