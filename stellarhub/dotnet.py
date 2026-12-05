@@ -21,6 +21,11 @@ def loaded():
 def load(timeout=TIMEOUT_S):
     """The clr module, with pythonnet loaded completely. Another thread halfway through loading it is waited for; an
     import that fails raises as the import does (ImportError), and so does a load that never finishes."""
+    try:  # (the start's prefetch did this already; a process that loads .NET without it, e.g. a test, does it here)
+        from . import clrffi
+        clrffi.install()
+    except Exception:  # noqa: BLE001  pythonnet then parses its declarations itself, as before
+        pass
     import clr  # the module lock makes a second thread wait while the first runs clr.py, but not after its last step
     end = time.monotonic() + timeout
     while not loaded():

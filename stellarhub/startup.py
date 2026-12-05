@@ -444,6 +444,11 @@ def prefetch():
     """Loads, on a second thread, what the window setup below needs anyway (pywebview and its .NET bridge, the tray
     with its icon, the engine modules), so those imports overlap with the other start work instead of queueing
     after it. Everything here is only an import (or a cached drawing): failing just means it loads later."""
+    try:  # pythonnet's loader reads its C declarations prebuilt instead of parsing them with pycparser (clrffi.py)
+        from . import clrffi
+        clrffi.install()
+    except Exception as e:
+        print("prefetch:", e)
     try:
         import webview
         from . import chrome  # noqa: F401
