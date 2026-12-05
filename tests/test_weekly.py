@@ -208,6 +208,24 @@ class Due(Base):
         self.assertEqual(len(self.state()["reports"]), 1)
         self.assertEqual(self.state()["lastEnd"], at(2026, 11, 29, 18))
 
+    def test_moving_the_day_later_in_the_same_week_still_reports(self):
+        # Monday 30 Nov's report and Sunday 6 Dec's are both due in ISO week 49: the Sunday one was taken as already
+        # made, and that week (report and data) was skipped
+        self.started(MONTH_AGO)
+        self.s["autopilotNotify"] = {"weeklyDay": 0}
+        mon = self.tick(at(2026, 11, 30, 19))
+        self.assertEqual(mon["id"], "2026-W49")
+        self.s["autopilotNotify"] = {"weeklyDay": 6}
+        self.act(at(2026, 12, 3, 12), k="rm", n=2)
+        self.assertIsNone(weekly.tick(at(2026, 12, 5, 19), UTC))         # (Saturday: not due yet; same run)
+        sun = weekly.tick(at(2026, 12, 6, 19), UTC)                       # the same run of the app
+        self.assertIsNotNone(sun)
+        self.assertNotEqual(sun["id"], mon["id"])
+        self.assertEqual((sun["from"], sun["to"]), ("2026-11-30", "2026-12-06"))
+        self.assertEqual([r["id"] for r in self.state()["reports"]], [sun["id"], mon["id"]])
+        self.assertIsNone(self.tick(at(2026, 12, 6, 20)))                 # once
+        self.assertEqual(self.tick(at(2026, 12, 13, 19))["id"], "2026-W50")
+
     def test_missed_beyond_the_catch_up_days_skips_that_week(self):
         self.started(MONTH_AGO)
         self.assertIsNone(self.tick(at(2026, 12, 3, 10)))             # Thursday: too late for week 48

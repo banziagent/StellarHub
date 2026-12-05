@@ -393,7 +393,8 @@ def tick(now=None, tz=None):
         return None
     now = time.time() if now is None else float(now)
     sl = slot(now, settings.weekly_day(s), tz)
-    if _handled == sl["id"]:
+    key = (sl["id"], sl["due"])    # (the id alone: a report day moved within the same ISO week shares it)
+    if _handled == key:
         return None
     with _lock:
         st = _load()
@@ -401,18 +402,23 @@ def tick(now=None, tz=None):
             st["since"] = now
             _save(st)
         last_end = _num(st.get("lastEnd"))
-        if now >= sl["until"] or st.get("last") == sl["id"] or last_end >= sl["due"]:
-            _handled = sl["id"]        # done, skipped, or missed for good: nothing more until next week
+        # done or skipped: lastEnd is the due time of the last week decided. (Not the id: the report day moved from
+        # Monday to the Sunday of the same ISO week gives that Sunday the Monday's id, and its week was skipped,
+        # report and data.)
+        if now >= sl["until"] or last_end >= sl["due"]:
+            _handled = key             # done, skipped, or missed for good: nothing more until next week
             return None
         if now - st["since"] < FIRST_WAIT or not _calm_moment(s):
             return None                # not yet: the next check looks again
-        rep = build(s, max(sl["start"], last_end), sl["due"], now, st.get("lastTip"), sl["id"], sl["day"])
-        st["last"], st["lastEnd"] = sl["id"], sl["due"]
+        # a second report in one ISO week (the day was moved) gets an id of its own
+        ident = sl["id"] if st.get("last") != sl["id"] else f"{sl['id']}-{sl['day'].isoweekday()}"
+        rep = build(s, max(sl["start"], last_end), sl["due"], now, st.get("lastTip"), ident, sl["day"])
+        st["last"], st["lastEnd"] = ident, sl["due"]
         if rep:
             st["lastTip"] = (rep.get("tip") or {}).get("k")
             st["reports"] = ([rep] + [r for r in _reports(st) if r["id"] != rep["id"]])[:KEEP]
         _save(st)
-        _handled = sl["id"]
+        _handled = key
     if rep:
         _announce(rep)
     return rep
