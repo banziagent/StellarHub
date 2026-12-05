@@ -298,9 +298,47 @@ class Engine(unittest.TestCase):
                 self.assertIs(winmgr.mode_light({"colorMode": mode}), want, (apps, mode))
 
     def test_window_background(self):
+        """The color behind the page (while it loads or the window resizes) is the --void of the theme and mode in use,
+        as base.css has them: it was #F3F6FB for every light theme (none has it) and Deep space's for Dusk and Eclipse,
+        a band of another tone at every resize (#26)."""
+        import re as _re
         from stellarhub import config
-        self.assertEqual(config.bg(False), "#060A14")
-        self.assertEqual(config.bg(True), "#F3F6FB")
+        with open(os.path.join(UI, "css", "base.css"), encoding="utf-8") as fh:
+            css = fh.read()
+
+        def void(sel):
+            return _re.search(_re.escape(sel) + r"\{[^}]*?--void:(#[0-9A-Fa-f]{6})", css).group(1).upper()
+        want = {("deep", False): void(":root"), ("dusk", False): void("html[data-theme=dusk]"),
+                ("eclipse", False): void("html[data-theme=eclipse]"), ("deep", True): void("html[data-mode=light]"),
+                ("dusk", True): void("html[data-mode=light][data-theme=dusk]"),
+                ("eclipse", True): void("html[data-mode=light][data-theme=eclipse]")}
+        for (theme, light), color in want.items():
+            self.assertEqual(config.bg(light, theme).upper(), color, (theme, light))
+        self.assertEqual(config.bg(False), want["deep", False])          # no theme or an unknown one: Deep space's
+        self.assertEqual(config.bg(True, "bogus"), want["deep", True])
+
+    def test_window_background_follows_the_theme(self):
+        """Every window is made with its theme's color, and a theme chosen in Settings repaints the open ones."""
+        from stellarhub import settings, winmgr
+        from stellarhub.api import Api
+        with mock.patch.object(settings, "get", return_value={"theme": "dusk"}):
+            self.assertEqual(winmgr.theme(), "dusk")
+        with mock.patch.object(settings, "get", return_value={"theme": 5}):
+            self.assertEqual(winmgr.theme(), "deep")
+        for f in ("app.py", os.path.join("api", "tray_panel.py"), os.path.join("api", "widget.py")):
+            with open(os.path.join(ROOT, "stellarhub", f), encoding="utf-8") as fh:
+                src = fh.read()
+            self.assertIn("winmgr.theme())", src, f)
+        api = Api()
+        api._window, api._widget, api._panel, api._chrome = object(), object(), None, None
+        api._light = True
+        with mock.patch.object(settings, "update", return_value=True), \
+                mock.patch.object(winmgr, "apply_color_mode") as acm, mock.patch.object(api, "_js"):
+            api.settings_set({"theme": "eclipse"})
+            self.assertEqual([c.args[1] for c in acm.call_args_list], [True, True])     # both windows, same mode
+            acm.reset_mock()
+            api.settings_set({"accent": "#FF0000"})
+            acm.assert_not_called()
 
     def test_set_color_mode_reaches_every_window_and_the_frame(self):
         from stellarhub import winmgr

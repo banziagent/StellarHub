@@ -329,6 +329,13 @@ def is_light():
     return _light[0]
 
 
+def theme():
+    """The theme setting (deep, dusk, eclipse): the window's background is its --void."""
+    from . import settings
+    t = (settings.get() or {}).get("theme")
+    return t if isinstance(t, str) and t in config.THEME_BG else "deep"
+
+
 def apply_color_mode(window, light, edge=True):
     """A window in light or dark mode: Windows' dark-mode attribute (20, which also styles its frame and menus), the edge
     Windows draws (34; the main window's own is chrome.py's) and the color behind the page while it paints or resizes."""
@@ -350,9 +357,10 @@ def apply_color_mode(window, light, edge=True):
     try:
         from System import Action
         from System.Drawing import ColorTranslator
+        color = config.bg(light, theme())
 
         def paint():
-            c = ColorTranslator.FromHtml(config.bg(light))
+            c = ColorTranslator.FromHtml(color)
             form.BackColor = c
             wv = getattr(form, "webview", None)
             if wv is not None:

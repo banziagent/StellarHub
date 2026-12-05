@@ -11,7 +11,9 @@ from . import paths
 
 APP_ID = "StellarHub.App"
 BG = "#060A14"
-BG_LIGHT = "#F3F6FB"  # light mode's --void (3.0.0)
+BG_LIGHT = "#F3F0E8"  # light mode's --void (3.0.0): Star chart's
+# each theme's --void (css/base.css), dark and light: Deep space / Star chart, Dusk / Dawn, Eclipse / Zenith
+THEME_BG = {"deep": (BG, BG_LIGHT), "dusk": ("#111A2F", "#F6EEF0"), "eclipse": ("#000000", "#EEF1F5")}
 FROZEN = bool(getattr(sys, "frozen", False))  # running as the installed StellarHub.exe
 PORTABLE = paths.PORTABLE                     # the portable version keeps everything in a Data folder next to the program
 # STELLARHUB_ISOLATED=1: a test copy that runs next to the user's (own lock, ports and browser profile)
@@ -31,9 +33,9 @@ if ISOLATED:
     WEB_DIR = str(Path(tempfile.gettempdir()) / f"stellarhub_isolated_{os.getpid()}")
 
 
-def bg(light=False):
-    """The color a window shows before its page paints (and while it resizes): the mode's --void."""
-    return BG_LIGHT if light else BG
+def bg(light=False, theme="deep"):
+    """The color a window shows before its page paints (and while it resizes): the --void of the theme and mode."""
+    return THEME_BG.get(theme, THEME_BG["deep"])[1 if light else 0]
 
 
 def is_admin():

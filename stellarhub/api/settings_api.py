@@ -20,6 +20,8 @@ class SettingsApi:
             self._language_changed(changes["language"])
         if any(k in changes for k in self.LOOK_KEYS):
             self._look_changed()
+        if "theme" in changes:
+            self._theme_changed()
         if "measurePing" in changes and self._sampler:
             self._sampler.ping_on = changes["measurePing"] is not False
         return True
@@ -41,6 +43,12 @@ class SettingsApi:
             self._js(reload, self._panel)
 
     LOOK_KEYS = ("theme", "accent", "accent2", "intensity", "animSpeed", "colorMode")
+
+    def _theme_changed(self):
+        """The color behind the pages (while they load or the window resizes) is the new theme's --void."""
+        repaint = getattr(self, "set_color_mode", None)
+        if repaint is not None:
+            repaint(getattr(self, "_light", False))
 
     def _look_changed(self):
         """Theme, accent or animation changed: the widget and the tray panel re-read the settings and re-apply them."""
@@ -110,6 +118,8 @@ class SettingsApi:
         old, ok = settings.reset()
         if not ok:
             return old
+        if old.get("theme", "deep") != "deep":
+            self._theme_changed()
         if old.get("startWithWindows"):
             self.set_autostart(False)
         if old.get("alwaysAdmin") and elevation.uses_admin_task():  # (other copies have no task; the all-users one's stays)

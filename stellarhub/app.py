@@ -106,7 +106,7 @@ def main():
     window = webview.create_window(
         title, url=startup.page_url(), js_api=api,
         width=win_w, height=win_h, min_size=win_min, frameless=True, easy_drag=False, shadow=True,
-        background_color=config.bg(api._light), text_select=False, hidden=launch.hidden,
+        background_color=config.bg(api._light, winmgr.theme()), text_select=False, hidden=launch.hidden,
         x=-32000 if launch.splash else None, y=-32000 if launch.splash else None,
     )
     api._attach(window)
