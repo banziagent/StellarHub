@@ -189,6 +189,40 @@ class Reading(Base):
             lhm.read()
             self.assertEqual(len(calls), 2)
 
+    def test_a_computer_that_fails_after_it_was_made_is_closed(self):
+        """Open() failing halfway, or the hardware list throwing: the Computer (and PawnIO's handles it holds) is
+        closed. It was a local until the end of _open, so _fail closed nothing and every retry, ten minutes apart,
+        left one more open for the rest of the session."""
+        import types
+        closed = []
+
+        class PC:
+            IsCpuEnabled = IsMotherboardEnabled = False
+
+            def __init__(self, where):
+                self.where = where
+
+            def Open(self):
+                if self.where == "open":
+                    raise RuntimeError("Open failed halfway")
+
+            @property
+            def Hardware(self):
+                raise RuntimeError("enumeration failed")
+
+            def Close(self):
+                closed.append(self.where)
+        hw = types.ModuleType("LibreHardwareMonitor.Hardware")
+        hw.HardwareType, hw.SensorType = types.SimpleNamespace(Cpu=1, Motherboard=2), None
+        fake_clr = types.SimpleNamespace(AddReference=lambda p: None)
+        for where in ("open", "hardware"):
+            hw.Computer = lambda w=where: PC(w)
+            with mock.patch.dict(sys.modules, {"LibreHardwareMonitor": types.ModuleType("LibreHardwareMonitor"),
+                                               "LibreHardwareMonitor.Hardware": hw}),                     mock.patch("stellarhub.dotnet.load", lambda: fake_clr),                     mock.patch.object(lhm.os.path, "isfile", return_value=True), mock.patch("builtins.print"):
+                self.assertFalse(lhm._open())
+            self.assertIsNone(lhm._st["pc"])
+        self.assertEqual(closed, ["open", "hardware"])
+
     def test_open_failing_is_caught(self):
         self.driver()
         with mock.patch.object(lhm, "vendor_dir", lambda: os.path.join(ROOT, "no-such-folder")), mock.patch("builtins.print"):

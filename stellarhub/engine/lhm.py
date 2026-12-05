@@ -180,6 +180,7 @@ def _open():
         clr.AddReference(path)  # LoadFrom: System.Memory & co. come from the same folder
         from LibreHardwareMonitor.Hardware import Computer, HardwareType, SensorType  # noqa: E402 (needs the reference)
         pc = Computer()
+        _st["pc"] = pc  # from here a failure (Open halfway, Hardware) closes it (_fail): it held PawnIO's handles
         pc.IsCpuEnabled = True
         pc.IsMotherboardEnabled = MAINBOARD
         pc.Open()
