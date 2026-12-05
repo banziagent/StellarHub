@@ -140,6 +140,21 @@ class Batch(unittest.TestCase):
             remover._watches.pop("x", None)
         self.assertIn("uninstall_wait", remover.EXPORTS)
 
+    def test_a_run_ending_never_drops_another_runs_watch(self):
+        # the same program uninstalled from the batch and from its own flow at once: the first to end dropped the
+        # other's Watch, whose Stop waiting then reached nothing (and the UI hid the question anyway)
+        first = remover._watch(Job(), {"id": "y"})
+        second = remover._watch(Job(), {"id": "y"})
+        try:
+            remover._unwatch("y", first)
+            self.assertIs(remover._watches.get("y"), second)
+            self.assertTrue(remover.uninstall_wait("y", "stop"))
+            self.assertTrue(second.abandon.is_set())
+            remover._unwatch("y", second)
+            self.assertNotIn("y", remover._watches)
+        finally:
+            remover._watches.pop("y", None)
+
 
 class Retry(unittest.TestCase):
     def test_retry_with_windows_runs_the_interactive_command(self):

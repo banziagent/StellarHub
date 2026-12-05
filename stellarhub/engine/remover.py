@@ -345,6 +345,13 @@ def _watch(job, p, **data):
     return w
 
 
+def _unwatch(pid, w):
+    """Forgets this run's Watch, never another's: the same program uninstalled from the batch and from its own flow at
+    once had the second run's Watch dropped when the first ended, and its Stop waiting then reached nothing."""
+    if _watches.get(pid) is w:
+        _watches.pop(pid, None)
+
+
 def uninstall_wait(pid, action):
     """The user's answer while an uninstaller shows no activity: 'show' brings its windows to the front, 'windows'
     stops waiting for the silent run and opens the uninstaller with its windows (only a silent run not retried yet:
@@ -389,13 +396,14 @@ def uninstall(job, pid, opts=None):
     run_uninstaller = mode != "forced" or p.get("source") == "store"
     if run_uninstaller:
         _step(job, "uninstall", "running")
+        w = _watch(job, p)
         try:
-            r = uninstaller.uninstall(p, quiet=(mode == "quiet"), cancel=_Cancel(job), watch=_watch(job, p),
+            r = uninstaller.uninstall(p, quiet=(mode == "quiet"), cancel=_Cancel(job), watch=w,
                                       on_tick=lambda s, n: _step(job, "uninstall", "running",
                                                                     tr("{s} s, 1 process", s=int(s)) if n == 1 else
                                                                     tr("{s} s, {n} processes", s=int(s), n=n)))
         finally:
-            _watches.pop(pid, None)
+            _unwatch(pid, w)
         out["uninstall"] = r
         if r.get("cancelled"):
             _step(job, "uninstall", "warn", tr("Cancelled"))
@@ -443,10 +451,11 @@ def batch_uninstall(job, pids, opts=None):
             uninstaller.close_processes(p)
             quiet = bool(opts.get("quiet", True)) and p.get("can_quiet")
             here = {"pid": pid, "index": n, "total": len(pids), "status": "running"}
+            w = _watch(job, p, stage="uninstall", **here)
             try:
-                r = uninstaller.uninstall(p, quiet=quiet, cancel=_Cancel(job), watch=_watch(job, p, stage="uninstall", **here))
+                r = uninstaller.uninstall(p, quiet=quiet, cancel=_Cancel(job), watch=w)
             finally:
-                _watches.pop(pid, None)
+                _unwatch(pid, w)
             entry["uninstall"] = r
             settings.log("uninstall", p["name"], {"ok": r.get("ok"), "mode": "batch"})
             if r.get("abandoned") and r.get("still_registered", True):
