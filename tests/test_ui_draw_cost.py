@@ -119,6 +119,13 @@ class MonitorChartsDrawOnlyWhatChanged(unittest.TestCase):
         self.assertIn("function readColors() {\n  drawGen++;", src)
         self.assertIn("document.addEventListener('visibilitychange', () => { if (!document.hidden) drawGen++; });", src)
 
+    def test_the_storage_map_tooltip_at_rest_is_not_written_again(self):
+        src = read("js", "modules", "storage.js")
+        # compared by value: leaveTab sets the opacity spring straight to 0, which must still reach the page
+        self.assertIn("if (op !== tip._shOp) { tip.style.opacity = op; tip._shOp = op; }", src)
+        self.assertIn("if (tr !== tip._shTr) { tip.style.transform = tr; tip._shTr = tr; }", src)
+        self.assertNotIn("_shRest", src)
+
 
 class MosaicFlatWithLighterEffects(unittest.TestCase):
     def test_the_tiles_lie_flat_and_do_not_tilt(self):
