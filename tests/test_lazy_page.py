@@ -1,6 +1,5 @@
 """Opened with Windows in the tray, the main window's page loads later (round 5, light on modest PCs): when the user
-opens the window, or once the PC is quiet. And StellarHub runs below normal while none of its windows can be seen.
-Fakes stand in for pywebview's window and WebView2 (it cannot start in a test); one test makes a real WebView2 control
+opens the window, or once the PC is quiet. Fakes stand in for pywebview's window and WebView2 (it cannot start in a test); one test makes a real WebView2 control
 (.NET only, no browser) to check the hold works on pywebview's real class."""
 import os
 import sys
@@ -15,6 +14,8 @@ os.environ.setdefault("STELLARHUB_NO_SPLASH", "1")
 
 from stellarhub import lazypage, startup  # noqa: E402
 from stellarhub.api import Api  # noqa: E402
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 
 class FakeBase:
@@ -290,6 +291,22 @@ class DeferDecision(unittest.TestCase):
         self.assertFalse(startup.defer_page(self.launch(), {}))
         self.assertTrue(startup.defer_page(self.launch("--tray"), {}))
         self.assertFalse(startup.defer_page(self.launch("--tray"), {"widgetWasOpen": True}))
+
+    def test_the_hold_is_put_in_last_before_the_window(self):
+        """lazypage.install imports pywebview's WebView2 module (.NET): measured on the start path it put the tray icon
+        4 s later, so it goes where the window needs that module anyway; the decision itself comes first (nothing is
+        queued for a page that is not coming), and a hold that could not be put in loads the page as before."""
+        src = open(os.path.join(ROOT, "stellarhub", "app.py"), encoding="utf-8").read()
+        decided = src.index('api._page = "deferred"')
+        tray = src.index('_phase("tray started")')
+        install = src.index("if defer and not lazypage.install():")
+        start = src.index("webview.start(")
+        self.assertLess(decided, tray)
+        self.assertLess(tray, install)
+        self.assertLess(src.index("startup.set_browser_args()"), install)
+        self.assertLess(install, start)
+        self.assertIn("api._page = None   # the page loads now", src[install:start])
+        self.assertIn("winmgr.grant_media(window) if api._page is None else None", src)
 
 
 class BackgroundLoad(unittest.TestCase):

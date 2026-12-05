@@ -90,12 +90,12 @@ def main():
 
     api = Api()
     api._visible = not launch.hidden  # before anything can show the window (a second copy's "show" via listen_single)
-    # opened with Windows, in the tray: the page loads when the user opens the window or once the PC is quiet (lazypage)
+    # opened with Windows, in the tray: the page loads when the user opens the window or once the PC is quiet (lazypage).
+    # Decided now (nothing is queued for a page that is not coming); the hold itself is put in last before the window
     defer = startup.defer_page(launch)
     if defer:
         from . import lazypage
-        defer = lazypage.install()
-        api._page = "deferred" if defer else None
+        api._page = "deferred"
     _phase("api built")
     title = tr("StellarHub (administrator)") if is_admin() else "StellarHub"
     from .chrome import Chrome
@@ -123,7 +123,7 @@ def main():
     api._chrome.light = api._light
     # with the start screen up, the window is placed and maximized when it is revealed (Api._reveal)
     window.events.shown += lambda: (None if api._reveal_pending else api._chrome.setup(start_max=True),
-                                    None if defer else winmgr.grant_media(window))
+                                    winmgr.grant_media(window) if api._page is None else None)
     if defer:  # the frame is made as before; its WebView2 starts later, and camera/microphone are granted then
         window.events.before_show += lazypage.restore
         lazypage.on_ready(lambda: winmgr.grant_media(window))
@@ -188,6 +188,8 @@ def main():
     startup.let_windows_shut_down(api)
     startup.watch_system_theme(api)  # Match Windows (light mode): Windows switching light/dark reaches every window
     startup.set_browser_args()  # sounds may play without a click (the start sound)
+    if defer and not lazypage.install():  # (it imports pywebview's WebView2 module: here, not on the tray's path)
+        api._page = None   # the page loads now, as at any other start
     _phase("window created, starting webview")
     webview.start(gui="edgechromium", debug=launch.debug, http_server=True, http_port=startup.ui_port(),
                   private_mode=False, storage_path=WEB_DIR)
