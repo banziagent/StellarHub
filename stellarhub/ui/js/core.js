@@ -769,7 +769,7 @@ const MODS0 = [
   { id: 'remover', name: 'Program Remover', icon: 'remover', desc: 'Uninstall programs and clear everything they leave behind, with a quarantine to undo.',
     tabs: [['programs', 'Programs'], ['batch', 'Batch'], ['watch', 'Watched install'], ['quarantine', 'Quarantine'], ['history', 'History']] },
   { id: 'updater', name: 'Program Updater', icon: 'updater', desc: 'Programs, Windows, Store and components up to date, in a single queue.',
-    tabs: [['overview', 'Overview'], ['apps', 'Programs'], ['windows', 'Windows'], ['store', 'Store'], ['runtimes', 'Components'], ['dev', 'Development'], ['schedule', 'Schedule']] },
+    tabs: [['overview', 'Overview'], ['apps', 'Programs'], ['windows', 'Windows'], ['store', 'Store'], ['runtimes', 'Components'], ['dev', 'Development']] },
   { id: 'hangar', name: 'App Hangar', icon: 'hangar', real: true, desc: 'Pick the apps you want and install them all at once.',
     tabs: [['catalog', 'Catalog'], ['kits', 'Kits'], ['queue', 'Queue'], ['history', 'History']] },
   { id: 'storage', name: 'Storage Checker', icon: 'storage', desc: 'What every folder on your drives takes up, on a map you can explore.',

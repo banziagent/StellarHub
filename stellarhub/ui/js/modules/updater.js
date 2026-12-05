@@ -274,7 +274,6 @@ function onData(kind) {
   if (kind === 'win') { const w = $('.tab[data-tab="windows"]', v); if (w && w.dataset.ready) fillWindows(w); }
   if (kind !== 'dev') { const st = $('.tab[data-tab="store"]', v); if (st && st.dataset.ready) fillStore(st); const rt = $('.tab[data-tab="runtimes"]', v); if (rt && rt.dataset.ready) fillRuntimes(rt); }
   if (kind !== 'win') { const d = $('.tab[data-tab="dev"]', v); if (d && d.dataset.ready) fillDev(d); }
-  const s = $('.tab[data-tab="schedule"]', v); if (s && s.dataset.ready) renderNext(s, false);
 }
 function updateWinWait() {
   const p = S.prog.win;
@@ -1060,121 +1059,6 @@ function fillDev(el) {
   SH.assemble(el, 0, 60);
 }
 
-/* ---------------- Schedule ---------------- */
-const SCHED_DEF = { on: false, freq: 'week', day: 6, from: 3, to: 5, plugged: true, noGame: true, restore: true, idleReboot: true, inc: { apps: true, windows: true, store: true, runtimes: false, dev: false }, exclude: [] };
-function sched() { const cur = state.settings.updSchedule || {}; if (!sched.c) sched.c = { ...SCHED_DEF, ...cur, inc: { ...SCHED_DEF.inc, ...(cur.inc || {}) }, exclude: [...(cur.exclude || SCHED_DEF.exclude)] }; return sched.c; }
-const saveSched = () => SH.setSetting('updSchedule', JSON.parse(JSON.stringify(sched())));
-/* weekday names (Monday first) in the interface language; 5 Jan 2026 is a Monday */
-const DAYS = [0, 1, 2, 3, 4, 5, 6].map(i => new Date(2026, 0, 5 + i).toLocaleDateString(SH.i18n.locale, { weekday: 'long' }));
-const DAYS2 = SH.i18n.lang === 'en' ? DAYS.map(d => d.slice(0, 2))
-  : [0, 1, 2, 3, 4, 5, 6].map(i => new Date(2026, 0, 5 + i).toLocaleDateString(SH.i18n.locale, { weekday: 'short' }).replace(/\.$/, ''));
-const hh = h => String(h).padStart(2, '0') + ':00';
-function renderSchedule(el) {
-  const s = sched(); el.dataset.ready = '1';
-  const tg = (k, label, sub, icn, inc) => `<div class="u-sopt"><span class="u-si">${ic(icn)}</span><div><b>${label}</b>${sub ? `<span>${sub}</span>` : ''}</div><button class="toggle${(inc ? s.inc[k] : s[k]) ? ' on' : ''}" ${inc ? 'data-sinc' : 'data-s'}="${k}" aria-label="${esc(label)}"><i></i></button></div>`;
-  const auto = (state.settings.activity || []).filter(a => a.go === ID && a.auto).slice(0, 8);
-  el.classList.add('fill');
-  el.innerHTML = `<div class="u-sch">
-    <div class="u-scol u-scroll">
-      <div class="pan u-master" data-asm>${tg('on', t('Update automatically'), t("A scheduled task installs what's pending so you don't have to remember."), 'autopilot')}</div>
-      <div class="u-dep">
-      <div class="pan" data-asm><h4>${t('When')}</h4>
-        <div class="u-field"><span>${t('Frequency')}</span><div class="seg" data-sseg="freq"><span class="ind"></span>${[['day', t('Every day')], ['week', t('Every week')], ['month', t('Every month')]].map(([v, l]) => `<button data-v="${v}"${s.freq === v ? ' class="on"' : ''}>${l}</button>`).join('')}</div></div>
-        <div class="u-days${s.freq === 'week' ? ' on' : ''}"><div><div class="u-field"><span>${t('Day')}</span><div class="seg" data-sseg="day"><span class="ind"></span>${DAYS.map((d, i) => `<button data-v="${i}"${s.day === i ? ' class="on"' : ''} title="${esc(d)}">${esc(DAYS2[i])}</button>`).join('')}</div></div></div></div>
-        <div class="u-field u-win24"><span>${t('Time window')}</span><div class="u-range">
-          <div class="u-24"><span class="u-band"></span>${[0, 6, 12, 18, 24].map(h => `<i style="left:${h / 24 * 100}%">${String(h).padStart(2, '0')} h</i>`).join('')}</div>
-          <div class="u-rr"><label>${t('From')}<input type="range" min="0" max="23" value="${s.from}" data-r="from"><b data-rv="from">${hh(s.from)}</b></label><label>${t('To')}<input type="range" min="1" max="24" value="${s.to}" data-r="to"><b data-rv="to">${hh(s.to)}</b></label></div>
-        </div></div>
-      </div>
-      <div class="pan" data-asm><h4>${t('What gets updated')}</h4>
-        ${tg('apps', t('Apps'), t('The ones winget knows.'), 'package', 1)}${tg('windows', 'Windows', t('Quality and security. Never the optional ones.'), 'windows', 1)}${tg('store', t('Store'), null, 'store', 1)}${tg('runtimes', t('Components'), t('.NET, Visual C++ and Java. Never the BIOS.'), 'layers', 1)}${tg('dev', t('Development'), t('Node, Git and packages.'), 'code', 1)}
-      </div>
-      <div class="pan" data-asm><h4>${t('Conditions')}</h4>
-        ${tg('plugged', t('Only when the charger is plugged in'), null, 'plug')}${tg('noGame', t("Never while you're gaming or in full screen"), null, 'gamepad')}${tg('restore', t('Create a restore point first'), null, 'restore')}${tg('idleReboot', t("Restart only if you're not using the PC"), null, 'power')}
-      </div>
-      <div class="pan" data-asm><h4>${t('Never touch')}</h4><div class="u-excl"></div>
-        <div class="u-addx"><button class="btn sm ghost" data-addx>${ic('plus')}${t('Add an app')}</button></div></div>
-      </div>
-    </div>
-    <div class="u-scol2"><div class="pan u-next" data-asm><h4>${t('Next automatic update')}</h4><div class="u-nexttxt"></div><div class="u-week"></div>
-      <p class="faint u-nfoot">${t('If the PC is off at that time, it runs the next time you turn it on within the window.')}</p></div>
-      <div class="pan u-fp" data-asm><h4>${t('Latest')} <em>${t('automatic runs')}</em></h4><div class="u-scroll"><div class="rows">${auto.length ? auto.map(a => { const x = SH.activityText ? SH.activityText(a) : a; return `<div class="row"><span class="ri ok">${ic('check')}</span><div class="rt"><b>${esc(x.t)}</b><span>${esc(x.sub || '')}</span></div></div>`; }).join('') : `<div class="faint u-none">${t("None yet. They'll show up here when a scheduled task runs them.")}</div>`}</div></div></div></div>
-  </div>`;
-  renderExcl(el); applyMaster(el, false); renderNext(el, false); bandSpring.from.set(s.from); bandSpring.to.set(s.to); bandDirty = true;
-  requestAnimationFrame(() => $$('.seg', el).forEach(x => SH.placeSeg(x, true)));
-  el.addEventListener('click', e => {
-    const tog = e.target.closest('.toggle[data-s], .toggle[data-sinc]'); if (tog) { tog.classList.toggle('on'); const on = tog.classList.contains('on');
-      if (tog.dataset.s) sched()[tog.dataset.s] = on; else sched().inc[tog.dataset.sinc] = on; saveSched(); if (tog.dataset.s === 'on') applyMaster(el, true); renderNext(el, true); return; }
-    const sb = e.target.closest('[data-sseg] button'); if (sb && !sb.classList.contains('on')) { const sg = sb.parentElement; $$('button', sg).forEach(x => x.classList.toggle('on', x === sb)); SH.placeSeg(sg);
-      const k = sg.dataset.sseg; sched()[k] = k === 'day' ? +sb.dataset.v : sb.dataset.v; saveSched();
-      if (k === 'freq') { const d = $('.u-days', el); d.classList.toggle('on', sb.dataset.v === 'week'); if (sb.dataset.v === 'week') requestAnimationFrame(() => SH.placeSeg($('[data-sseg="day"]', el), true)); }
-      renderNext(el, true); return; }
-    const rx = e.target.closest('[data-rmx]'); if (rx) { const n = rx.dataset.rmx; const chip = rx.closest('.chip'); sched().exclude = sched().exclude.filter(x => x !== n); saveSched();
-      anim(chip, [{ opacity: 1, transform: 'scale(1)' }, { opacity: 0, transform: 'scale(.7)' }], { d: 200 }).finished.then(() => renderExcl(el)).catch(() => renderExcl(el)); return; }
-    if (e.target.closest('[data-addx]')) { openAddx(el); return; }
-    const ax = e.target.closest('[data-ax]'); if (ax) { sched().exclude.push(ax.dataset.ax); saveSched(); closeAddx(el); renderExcl(el, ax.dataset.ax); }
-  });
-  el.addEventListener('input', e => { const r = e.target.closest('[data-r]'); if (!r) return; const s2 = sched(); const v = +r.value;
-    if (r.dataset.r === 'from') { if (v >= s2.to) { s2.to = Math.min(24, v + 1); $('[data-r="to"]', el).value = s2.to; } s2.from = v; } else { if (v <= s2.from) { s2.from = Math.max(0, v - 1); $('[data-r="from"]', el).value = s2.from; } s2.to = v; }
-    $('[data-rv="from"]', el).textContent = hh(s2.from); $('[data-rv="to"]', el).textContent = hh(s2.to);
-    renderNext(el, true); });
-  el.addEventListener('change', e => { if (e.target.closest('[data-r]')) saveSched(); });
-}
-function renderExcl(el, fresh) {
-  const box = $('.u-excl', el); const list = sched().exclude;
-  box.innerHTML = list.length ? list.map(n => `<span class="chip u-xchip">${esc(n)}<button data-rmx="${esc(n)}" aria-label="${t('Remove {name}', { name: esc(n) })}">${ic('x')}</button></span>`).join('') : `<span class="faint">${t("You aren't excluding any app.")}</span>`;
-  if (fresh) { const c = $$('.u-xchip', box).find(x => x.textContent.trim() === fresh); if (c) anim(c, [{ opacity: 0, transform: 'scale(.6)' }, { opacity: 1, transform: 'scale(1)' }], { d: 380, e: EASE.spring }); }
-}
-function openAddx(el) {
-  const host = $('.u-addx', el); if ($('.u-menu', host)) { closeAddx(el); return; }
-  const names = [...new Set([...S.items.filter(i => ['apps', 'store', 'dev'].includes(i.cat)).map(i => i.name), ...(((S.apps && S.apps.unknown) || []).map(u => u.name))])];
-  const opts = names.filter(n => !sched().exclude.includes(n)).sort((a, b) => a.localeCompare(b));
-  const m = document.createElement('div'); m.className = 'u-menu u-addmenu'; m.innerHTML = opts.length ? opts.map(n => `<button data-ax="${esc(n)}">${ic('package')}${esc(n)}</button>`).join('') : `<button disabled>${ic('info')}${t('Check for updates first')}</button>`;
-  host.appendChild(m); anim(m, [{ opacity: 0, transform: 'translate3d(0,-6px,0) scale(.95)' }, { opacity: 1, transform: 'none' }], { d: 260, e: EASE.spring });
-}
-function closeAddx(el) { const m = $('.u-addx .u-menu', el); if (m) anim(m, [{ opacity: 1 }, { opacity: 0 }], { d: 140 }).finished.then(() => m.remove()).catch(() => m.remove()); }
-function applyMaster(el, animate) {
-  const on = sched().on; const dep = $('.u-dep', el); dep.classList.toggle('off', !on);
-  if (animate) anim(dep, [{ opacity: on ? .4 : 1, filter: on ? 'saturate(.3)' : 'none' }, { opacity: on ? 1 : .4, filter: on ? 'none' : 'saturate(.3)' }], { d: 300, fill: 'none' });
-}
-function nextRun() {
-  const s = sched(); const now = new Date(); const d = new Date(now); d.setMinutes(0, 0, 0); d.setHours(s.from);
-  if (s.freq === 'day') { if (d <= now) d.setDate(d.getDate() + 1); }
-  else if (s.freq === 'week') { const want = (s.day + 1) % 7; d.setDate(d.getDate() + (want - d.getDay() + 7) % 7); if (d <= now) d.setDate(d.getDate() + 7); }
-  else { d.setDate(1); if (d <= now) d.setMonth(d.getMonth() + 1); }
-  return d;
-}
-/* "apps, Windows and store" in the interface language */
-function listFmt(arr) {
-  try { return new Intl.ListFormat(SH.i18n.locale, { style: 'long', type: 'conjunction' }).format(arr); }
-  catch { return arr.join(', '); }
-}
-const bandSpring = { from: new Spring(3, 160, 22), to: new Spring(5, 160, 22) };
-let bandDirty = false, bandW = 0;
-function renderNext(el, animate) {
-  const s = sched(); const box = $('.u-nexttxt', el); if (!box) return;
-  const inc = Object.entries(s.inc).filter(([, v]) => v).map(([k]) => CATS[k].l);
-  const list = listFmt(inc);
-  const html = s.on ? `<b>${nextRun().toLocaleDateString(SH.i18n.locale, { weekday: 'long', day: 'numeric', month: 'long' })}</b><span>${t('between {from} and {to}', { from: hh(s.from), to: hh(s.to) })}</span><p class="muted">${inc.length ? t('Includes {list}.', { list: esc(list) }) : t("You haven't picked anything to update.")}${s.plugged ? ' ' + t('Only when plugged in.') : ''}</p>`
-    : `<b>${t('Off')}</b><p class="muted">${t('You start updates yourself from the Overview. Turn it on above so a scheduled task does it for you.')}</p>`;
-  if (box.innerHTML !== html) { box.innerHTML = html; if (animate) anim(box, [{ opacity: 0, filter: 'blur(6px)', transform: 'translate3d(0,6px,0)' }, { opacity: 1, filter: 'blur(0px)', transform: 'none' }], { d: 360, e: EASE.spring }); }
-  const wk = $('.u-week', el); const nd = (nextRun().getDay() + 6) % 7;
-  const days = s.freq === 'day' ? [0, 1, 2, 3, 4, 5, 6] : s.freq === 'week' ? [s.day] : [];
-  const prevOn = $$('.u-wd.on', wk).map(x => +x.dataset.d).join();
-  wk.innerHTML = DAYS.map((d, i) => `<div class="u-wd${days.includes(i) && s.on ? ' on' : ''}${i === nd && s.on ? ' next' : ''}" data-d="${i}"><span>${esc(DAYS2[i])}</span><i></i></div>`).join('');
-  if (animate && prevOn !== days.join()) $$('.u-wd.on i', wk).forEach((x, i) => anim(x, [{ transform: 'scale(.2)' }, { transform: 'scale(1)' }], { d: 420, delay: i * 30, e: EASE.spring }));
-  bandSpring.from.t = s.from; bandSpring.to.t = s.to; bandDirty = true;
-}
-addEventListener('resize', () => { bandW = 0; bandDirty = true; });
-/* time band: the width is measured once (not every frame) and it only animates while moving */
-tickers.add(dt => {
-  if (state.view !== ID || !bandDirty) return; const band = $(`#v-${ID} .u-band`); if (!band || !band.offsetParent) return;
-  bandSpring.from.step(dt); bandSpring.to.step(dt);
-  if (!bandW) bandW = band.parentElement.clientWidth;
-  band.style.transform = `translateX(${(bandSpring.from.v / 24 * bandW).toFixed(2)}px) scaleX(${Math.max(.002, (bandSpring.to.v - bandSpring.from.v) / 24).toFixed(4)})`;
-  if (bandSpring.from.idle && bandSpring.to.idle) bandDirty = false;
-});
-
 /* ---------------- registration ---------------- */
 function rerenderAll() {
   const v = $(`#v-${ID}`); if (!v) return;
@@ -1237,9 +1121,9 @@ SH.module({
     });
   },
   renderTab(tab, el) {
-    const R = { overview: renderOverview, apps: renderApps, windows: renderWindows, store: renderStore, runtimes: renderRuntimes, dev: renderDev, schedule: renderSchedule }[tab];
+    const R = { overview: renderOverview, apps: renderApps, windows: renderWindows, store: renderStore, runtimes: renderRuntimes, dev: renderDev }[tab];
     if (R) R(el);
-    if (tab !== 'dev' && tab !== 'schedule') bindCommon(el);
+    if (tab !== 'dev') bindCommon(el);
   },
   enterTab(tab, el) {
     if (tab === 'windows' && el) setReboot(el);
@@ -1258,7 +1142,9 @@ SH.actions.add([
   { t: t('See the update queue'), go: ID, tab: 'overview', ic: 'download' },
   { t: t('Update Python packages'), go: ID, tab: 'dev', ic: 'code' },
   { t: t('Pause Windows updates'), go: ID, tab: 'windows', ic: 'pause' },
-  { t: t('Schedule automatic updates'), go: ID, tab: 'schedule', ic: 'calendar' },
+  /* automatic updates are a Scheduled Tasks routine (its "Update apps" step); the Schedule tab that was here saved
+     choices no engine ever read, so nothing ever ran: removed */
+  { t: t('Schedule automatic updates'), go: 'autopilot', tab: 'routines', ic: 'calendar' },
   { t: t("See apps winget can't update"), go: ID, tab: 'apps', ic: 'package' },
 ]);
 })();
