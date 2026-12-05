@@ -192,8 +192,31 @@ class OptimizerUndo(Node):
         src = js_function(read("js", "modules", "optimizer.js"), "renderStartup")
         self.assertIn("const flipping = new Set();", src)
         self.assertRegex(src, r"const flip = async want => \{\s*if \(flipping\.has\(s\.id\)\) return false; flipping\.add\(s\.id\);\s*"
-                              r"try \{ if \(REAL\) \{ try \{ await eng\('startup_set', s\.ids \|\| \[s\.id\], want\); \}.*?\}\s*"
+                              r"try \{ if \(REAL\) \{ try \{ await startupSet\(s, want\); \}.*?\}\s*"
                               r"finally \{ flipping\.delete\(s\.id\); \}")
+
+    def test_a_startup_group_turned_back_on_leaves_off_what_the_user_had_off(self):
+        """A row groups the entries of one program (here a Run value that is on and a Startup-folder shortcut the user
+        turned off in Task Manager). Off then on (the switch, its Undo, Optimize everything's Undo) turned the
+        shortcut on too: every id of the group was sent back on."""
+        src = read("js", "modules", "optimizer.js")
+        out = self.run_js(r"""
+          const calls = [];
+          const eng = async (fn, ...a) => { calls.push([fn, ...a]); return { ok: true }; };
+          """ + js_function(src, "startupSet") + r"""
+          const row = { id: 'grp|app.exe', ids: ['run|HKCU|0|App', 'folder|HKCU|0|App.lnk'], onIds: ['run|HKCU|0|App'], on: true };
+          await startupSet(row, false); await startupSet(row, true);
+          await startupSet(row, false); await startupSet(row, true);
+          const off = { id: 'grp|b.exe', ids: ['run|HKCU|0|B', 'run|HKCU|0|B2'], onIds: [], on: false };
+          await startupSet(off, true);                        /* all off: the user turns the app on */
+          const pkg = { id: 'pkg|x|y', on: true };            /* a Store app's row: one id, no group */
+          await startupSet(pkg, false); await startupSet(pkg, true);
+          out(calls);
+        """)
+        self.assertEqual(out, [["startup_set", ["run|HKCU|0|App"], False], ["startup_set", ["run|HKCU|0|App"], True],
+                               ["startup_set", ["run|HKCU|0|App"], False], ["startup_set", ["run|HKCU|0|App"], True],
+                               ["startup_set", ["run|HKCU|0|B", "run|HKCU|0|B2"], True],
+                               ["startup_set", ["pkg|x|y"], False], ["startup_set", ["pkg|x|y"], True]])
 
     def test_windows_defaults_with_nothing_changed(self):
         out = self.services(r"""

@@ -201,6 +201,15 @@ async function eng(fn, ...a) {
   if (r && r.needAdmin) { SH.requireAdmin(t('to make this change in Windows.')); const e = new Error(t('Needs administrator mode')); e.needAdmin = true; throw e; }
   return r;
 }
+/* a startup row can group several entries of one program (Run values, a Startup-folder shortcut): switching it off
+   turns off the ones that were on (onIds), and switching it back on (the switch, its Undo, the Undo of Optimize
+   everything) turns on only those, never an entry the user had left off. A row that was all off turns all on. */
+async function startupSet(s, want) {
+  const all = s.ids || [s.id];
+  const ids = want ? (s.offIds && s.offIds.length ? s.offIds : all) : (s.onIds && s.onIds.length ? s.onIds : all);
+  await eng('startup_set', ids, want);
+  if (want) { s.onIds = ids; s.offIds = null; } else { s.offIds = ids; s.onIds = []; }
+}
 async function engJob(fn, args = [], o = {}) {
   const r = await SH.job('optimizer', fn, args, o);
   if (r && r.needAdmin) { SH.requireAdmin(t('to make this change in Windows.')); const e = new Error(t('Needs administrator mode')); e.needAdmin = true; throw e; }
@@ -658,7 +667,7 @@ async function realStep(s, msg, setP) {
   }
   if (s.id === 'startup') {
     const rec = recStartup(); last.startupChanged = [];
-    for (let i = 0; i < rec.length; i++) { msg.textContent = t('Removing {name} from startup', { name: rec[i].name }); await eng('startup_set', rec[i].ids, false); rec[i].on = false; last.startupChanged.push(rec[i]); setP((i + 1) / rec.length); }
+    for (let i = 0; i < rec.length; i++) { msg.textContent = t('Removing {name} from startup', { name: rec[i].name }); await startupSet(rec[i], false); rec[i].on = false; last.startupChanged.push(rec[i]); setP((i + 1) / rec.length); }
     msg.textContent = t('{n} apps removed from startup', { n: rec.length }); return { log: t('Startup: {n} apps removed', { n: rec.length }) };
   }
   if (s.id === 'services') {
@@ -689,7 +698,7 @@ async function undo(el, btn) {
     if (REAL) {
       const errs = [];
       if (last.startupChanged.length) phase(t('Putting startup apps back…'));
-      for (const s of last.startupChanged) { try { await eng('startup_set', s.ids, true); s.on = true; } catch (e) { errs.push(s.name); } }
+      for (const s of last.startupChanged) { try { await startupSet(s, true); s.on = true; } catch (e) { errs.push(s.name); } }
       last.startupChanged = [];
       let svc = false;
       if (last.svcBackup) { phase(t('Restoring services…'));
@@ -1002,7 +1011,7 @@ function renderStartup(el) {
        again (s.on only flips when it answers) and say it twice */
     const flip = async want => {
       if (flipping.has(s.id)) return false; flipping.add(s.id);
-      try { if (REAL) { try { await eng('startup_set', s.ids || [s.id], want); } catch (err) { SH.toast(`${s.name}: ${err.message}`, { kind: 'error' }); return false; } } }
+      try { if (REAL) { try { await startupSet(s, want); } catch (err) { SH.toast(`${s.name}: ${err.message}`, { kind: 'error' }); return false; } } }
       finally { flipping.delete(s.id); }
       s.on = want; draw(false); upd(); refresh('overview'); return true;
     };

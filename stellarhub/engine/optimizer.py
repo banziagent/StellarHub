@@ -458,7 +458,9 @@ def startup_list(job):
         exe_name = os.path.basename(e.get("exe") or "") or e["name"]
         level = ("none" if not on else imp.get(exe_name.lower(), "unmeasured" if not measured else "low"))
         hk = "HKLM" if any(x["id"].startswith("run|HKLM") or x["id"].startswith("folder|HKLM") for x in es) else "HKCU"
-        it = {"id": "grp|" + key, "ids": [x["id"] for x in es], "name": exe_name, "pub": e.get("company") or "",
+        # onIds: the entries of the group that are on. Switching the row off turns off these, and switching it back
+        # on (or Undo) only them, never one the user had left off (optimizer.js startupSet)
+        it = {"id": "grp|" + key, "ids": [x["id"] for x in es], "onIds": [x["id"] for x in es if x["enabled"]], "name": exe_name, "pub": e.get("company") or "",
               "on": on, "impact": level, "origin": "folder" if e["type"] == "folder" else "registry",
               "path": (f"{e['where']}: {e['name']}" if len(es) == 1 else f"{e['where']}"),
               "target": e.get("exe") or "", "hklm": hk == "HKLM", "missing": any(x.get("missing") for x in es),

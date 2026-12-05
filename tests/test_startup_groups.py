@@ -1,4 +1,5 @@
-"""Super Optimizer > Startup: a row groups the entries of one program, and a group with an all-users entry asks for
+"""Super Optimizer > Startup: a row groups the entries of one program. The engine says which of them are on (onIds), so
+turning the row back on never turns on an entry the user had left off, and a group with an all-users entry asks for
 administrator mode before anything changes. Nothing real is changed: the startup entries are mocked."""
 import unittest
 from unittest import mock
@@ -25,6 +26,18 @@ ENTRIES = [
 
 
 class StartupGroups(unittest.TestCase):
+    def test_the_row_says_which_entries_are_on(self):
+        with mock.patch.object(optimizer.startup, "list_entries", return_value=[dict(e) for e in ENTRIES]), \
+                mock.patch.object(optimizer, "_impacts", return_value={}), \
+                mock.patch.object(optimizer, "_packaged_startup", return_value=[]), \
+                mock.patch.object(optimizer, "_admin", return_value=False), \
+                mock.patch.object(optimizer, "_icon_of", return_value=None):
+            out = optimizer.startup_list(FakeJob())
+        row = next(i for i in out["items"] if i["id"] == "grp|app.exe")
+        self.assertTrue(row["on"])
+        self.assertEqual(row["ids"], ["run|HKCU|0|App", "folder|HKCU|0|App.lnk"])
+        self.assertEqual(row["onIds"], ["run|HKCU|0|App"])
+
     def test_an_all_users_entry_asks_before_anything_changes(self):
         """A per-user entry first, an all-users one second, not in administrator mode: the per-user one was turned off,
         then the answer was "needs administrator mode", with that change said nowhere and nothing for Undo."""
