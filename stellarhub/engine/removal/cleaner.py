@@ -882,6 +882,7 @@ def _report(counter, on_progress, t0, extra=None):
 
 def clean(ids, progress=None, days=TEMP_GRACE_DAYS, exclude=(), cancel=None, on_progress=None, in_use=None):
     """Clean the chosen categories. Returns {"freed", "deleted", "skipped", "cancelled", "per": {id: bytes}}.
+    The Recycle Bin's items and bytes are part of the totals ("6,000 of 1,000 files" otherwise).
 
     on_progress(dict) gets real numbers several times a second: deleted, total, freed, current folder, files per
     second and estimated seconds left. cancel() is checked between files.
@@ -890,6 +891,7 @@ def clean(ids, progress=None, days=TEMP_GRACE_DAYS, exclude=(), cancel=None, on_
     t0 = time.monotonic()
     plans = []   # (category id, [(path, size)], [folders to tidy afterwards], [(folder, remove_root)])
     total_files = total_bytes = 0
+    bins = {}    # Recycle Bin: (bytes, items) read once, counted in the totals like any other category
     need_in_use = any(cats.get(k, {}).get("temp") for k in ids)
     iu_ex = None
     if need_in_use and in_use is None:
@@ -899,6 +901,10 @@ def clean(ids, progress=None, days=TEMP_GRACE_DAYS, exclude=(), cancel=None, on_
     for k in ids:
         c = cats.get(k)
         if not c or c.get("recycle"):
+            if c:
+                bins[k] = recycle_info()
+                total_bytes += bins[k][0]
+                total_files += bins[k][1]
             plans.append((k, None, []))
             continue
         dirs, files = _expand(c)
@@ -952,7 +958,7 @@ def clean(ids, progress=None, days=TEMP_GRACE_DAYS, exclude=(), cancel=None, on_
                 continue
             before = counter.freed
             if found is None:   # Recycle Bin
-                size, count = recycle_info()
+                size, count = bins.get(k) or recycle_info()
                 if ctypes.windll.shell32.SHEmptyRecycleBinW(None, None, 0x7) in (0, -2147418113):
                     with counter.lock:
                         counter.freed += size
