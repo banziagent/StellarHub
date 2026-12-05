@@ -76,6 +76,45 @@ class StartPath(unittest.TestCase):
         self.assertLess(done.index("classList.add('out')"), done.index("bootEl.remove()"))
 
 
+class Fonts(unittest.TestCase):
+    def test_the_fonts_home_needs_are_asked_for_with_the_page(self):
+        """Home's entrance waits for document.fonts.ready: a font first asked for when Home is laid out (the display
+        font's zero) was one more round trip to the app's server there."""
+        html = read("index.html")
+        head = html[:html.index("</head>")]
+        for f in ("onest-latin", "unbounded-latin", "unbounded-zero"):
+            self.assertIn(f'<link rel="preload" href="fonts/{f}.woff2" as="font" type="font/woff2" crossorigin>', head)
+        self.assertIn("['onest-cyrillic', 'unbounded-cyrillic']", head)
+        self.assertIn("if (l === 'ru' || l === 'uk')", head)
+        css = read("css", "base.css")
+        for f in ("onest-latin", "unbounded-latin", "unbounded-zero", "onest-cyrillic", "unbounded-cyrillic"):
+            self.assertIn(f"url(../fonts/{f}.woff2)", css)  # the same files the stylesheet uses
+            self.assertTrue(os.path.isfile(os.path.join(UI, "fonts", f + ".woff2")))
+        # before the stylesheets, as the other two
+        self.assertLess(head.index('href="fonts/unbounded-zero.woff2"'), head.index('<link rel="stylesheet" href="css/base.css">'))
+
+    @unittest.skipUnless(has_node(), "needs Node")
+    def test_cyrillic_only_for_russian_and_ukrainian(self):
+        html = read("index.html")
+        i = html.index("/* Russian and Ukrainian")
+        js = html[html.index("(function ()", i):html.index("</script>", i)]
+        res = node(r"""
+const runs = [];
+for (const [q, stored, nav] of [['', 'ru', 'en-US'], ['', 'uk', 'en'], ['?lang=ru', 'en', 'en'], ['', 'auto', 'ru-RU'], ['', null, 'uk-UA'],
+                                 ['', 'en', 'ru-RU'], ['', null, 'en-US'], ['?lang=es', 'ru', 'ru'], ['', 'ja', 'ja']]) {
+  const added = [];
+  globalThis.location = { search: q }; globalThis.localStorage = { getItem: () => stored };
+  Object.defineProperty(globalThis, 'navigator', { value: { languages: [nav], language: nav }, configurable: true, writable: true });  /* Node has its own */
+  globalThis.document = { createElement: () => ({}), head: { appendChild: k => added.push(k.href) } };
+  eval(""" + json.dumps(js) + r""");
+  runs.push(added);
+}
+console.log(JSON.stringify(runs));
+""")
+        cyr = ["fonts/onest-cyrillic.woff2", "fonts/unbounded-cyrillic.woff2"]
+        self.assertEqual(res, [cyr, cyr, cyr, cyr, cyr, [], [], [], []])
+
+
 @unittest.skipUnless(has_node(), "needs Node")
 class Formatters(unittest.TestCase):
     def test_kept_formatters_give_the_same_text(self):
