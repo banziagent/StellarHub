@@ -407,6 +407,7 @@ class Dialogs(unittest.TestCase):
           const finishGroup = d => { d.done = true; finished.push(d.id); }, updDups = noop, fromTrash = async () => ({ ok: true });
           let busy = new Set(['C:\\b\\f.iso']), trashed = [];
           const toTrash = async p => { if (busy.has(p)) return { ok: false, error: 'in use' }; if (trashed.includes(p)) return { ok: false, error: 'not found' }; trashed.push(p); return { ok: true }; };
+          const toTrashCopy = (p, keep) => toTrash(p);   /* (the engine's check of the kept copy: test_duplicates_keep) */
           """ + code + r"""
           const d = { id: 7, name: 'f.iso', size: 10, keep: 0, done: false, copies: [['C:\\a', '', 'C:\\a\\f.iso'], ['C:\\b', '', 'C:\\b\\f.iso'], ['C:\\c', '', 'C:\\c\\f.iso']] };
           await cleanGroups([d], null);
@@ -422,7 +423,8 @@ class Dialogs(unittest.TestCase):
 
     def test_a_copy_in_the_bin_cannot_be_the_one_kept(self):
         src = read("js", "modules", "storage.js")
-        self.assertRegex(src, r"d\.gone && d\.gone\.has\(copyPath\(d, d\.copies\[j\]\)\)\) \{ SH\.sound\('unavailable'\); return; \}\s*d\.keep = j;")
+        self.assertRegex(src, r"d\.gone && d\.gone\.has\(copyPath\(d, d\.copies\[j\]\)\)\) \{ SH\.sound\('unavailable'\); return; \}\s*"
+                         r"(?:/\*[^*]*\*/\s*if \(j !== d\.keep && d\.busy\) \{ SH\.sound\('unavailable'\); return; \}\s*)?d\.keep = j;")
 
     def test_the_leftover_review_answers_once(self):
         src = read("js", "modules", "remover.js")
