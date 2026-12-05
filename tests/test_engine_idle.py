@@ -27,7 +27,7 @@ class AutopilotWorkerSleeps(unittest.TestCase):
             return "j1"
         with mock.patch.object(autopilot, "WORKER_IDLE", 3600), \
                 mock.patch.object(autopilot, "_queue", []), \
-                mock.patch.object(autopilot, "_wake", threading.Event()), \
+                mock.patch.object(autopilot, "_wakes", set()), \
                 mock.patch.object(autopilot, "_stop", stop), \
                 mock.patch.object(autopilot, "_emit"), \
                 mock.patch.object(autopilot, "run", return_value=None), \

@@ -60,7 +60,9 @@ _worker_thread = None
 # ones their own (set) flag: they end when they can (the worker after the routine it is running), never take another
 # routine, and the new ones never see a flag that stop() set for the old ones.
 _stop = threading.Event()
-_wake = threading.Event()  # set when a run is queued or the scheduler stops: the worker sleeps on it (_worker)
+# each worker sleeps on an event of its own (only it clears it: an old worker ending and a new one starting never take
+# each other's wake-up); queuing a run or stop() sets them all (_wake_workers)
+_wakes = set()
 WORKER_IDLE = 60           # s: the longest the worker sleeps without being woken (a safety net)
 _running = set()          # routine ids running right now
 _queue = []               # (rid, routine, manual, reason)
@@ -1677,24 +1679,40 @@ def _enqueue(rid, routine, manual, reason):
         pr = _PRIO.get(((routine or _find(rid) or {}).get("priority")) or "normal", 1)
         pos = next((i for i, q in enumerate(_queue) if q[4] > pr), len(_queue))
         _queue.insert(pos, (rid, routine, manual, reason, pr))
-    _wake.set()
+    _wake_workers()
     _emit("queue", queued=[q[0] for q in _queue])
     return True
 
 
 def _worker(stop=None):
-    """Takes the queued runs one by one. With nothing queued it sleeps until _enqueue() or stop() wakes it (_wake):
+    """Takes the queued runs one by one. With nothing queued it sleeps until _enqueue() or stop() wakes it (_wakes):
     it used to look at the queue every second, 60 wake-ups a minute all day long for a queue that is almost always
     empty (in the tray too). WORKER_IDLE is only a safety net."""
     stop = stop or _stop
+    wake = threading.Event()
+    _wakes.add(wake)
+    try:
+        _work(stop, wake)
+    finally:
+        _wakes.discard(wake)
+
+
+def _wake_workers():
+    for ev in list(_wakes):
+        ev.set()
+
+
+def _work(stop, wake):
     while not stop.is_set():
         item = None
-        _wake.clear()  # before looking: a run queued after this point sets it again, so it is never missed
+        wake.clear()  # before looking: a run queued (or a stop) after this point sets it again, so it is never missed
+        if stop.is_set():  # stop() sets the flag before the wake-up: one that clear() just took is seen here
+            break
         with _lock:
             if _queue and not stop.is_set():
                 item = _queue.pop(0)
         if not item:
-            _wake.wait(WORKER_IDLE)
+            wake.wait(WORKER_IDLE)
             continue
         rid, routine, manual, reason, _pr = item
         done = threading.Event()
@@ -1852,6 +1870,8 @@ def _loop(stop=None):
             _tick()
         except Exception as e:
             print("[autopilot]", e)
+        if _queue:  # a run queued without _enqueue() (no wake-up): the worker looks at the next check at the latest
+            _wake_workers()
         stop.wait(TICK)
 
 
@@ -1882,4 +1902,4 @@ def start(join=2.0):
 
 def stop():
     _stop.set()
-    _wake.set()  # the worker sleeps on it, not on the stop flag
+    _wake_workers()  # the worker sleeps on its wake-up, not on the stop flag
