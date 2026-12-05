@@ -1,8 +1,10 @@
 """App Hangar's search (optimization round 3): the winget source's rows go to the page before the Microsoft Store
 answers (two searches at once), and the answer is the search of every source, as before."""
 import os
+import threading
 import time
 import unittest
+from concurrent.futures import ThreadPoolExecutor
 from unittest import mock
 
 from stellarhub.engine import hangar as H
@@ -48,12 +50,27 @@ class FakeJob:
             raise jobs.Cancelled()
 
 
-def fake_winget(winget_s=0.02, every_s=0.15, every=EVERY_SOURCE, win=WINGET_ONLY, calls=None):
+WAIT = 10  # the most a gate waits: only reached when the order it waits for never comes (a failure)
+
+
+def until(cond, timeout=WAIT):
+    end = time.monotonic() + timeout
+    while not cond() and time.monotonic() < end:
+        time.sleep(0.005)
+    return cond()
+
+
+def fake_winget(winget_s=0.02, every_s=0.15, every=EVERY_SOURCE, win=WINGET_ONLY, calls=None, gate_win=None, gate_all=None):
+    """gate_win / gate_all: what the winget-source / every-source search waits for before it answers, so the order of
+    the two answers is decided by the test, not by how fast a loaded PC starts and runs two threads."""
     def run(args, timeout=180, job=None):
         if calls is not None:
             calls.append((list(args), time.monotonic()))
         only = "--source" in args
         time.sleep(winget_s if only else every_s)
+        gate = gate_win if only else gate_all
+        if gate:
+            gate()
         r = win if only else every
         if isinstance(r, Exception):
             raise r
@@ -68,12 +85,36 @@ class HangarSearch(unittest.TestCase):
             x.start()
             self.addCleanup(x.stop)
 
+    def futures(self):
+        """H.search's two futures, in the order it submits them (every source, then the winget source)."""
+        made = []
+
+        class Pool(ThreadPoolExecutor):
+            def submit(self, *a, **k):
+                f = super().submit(*a, **k)
+                made.append(f)
+                return f
+        p = mock.patch.object(H, "ThreadPoolExecutor", Pool)
+        p.start()
+        self.addCleanup(p.stop)
+        return made
+
     def test_both_searches_start_together(self):
-        calls = []
-        with mock.patch.object(U, "_winget", side_effect=fake_winget(calls=calls)):
+        """At once, not one after the other: each search waits to see the other one running before it answers (one
+        after the other, the first would wait alone until WAIT)."""
+        calls, running, saw = [], [], []
+        lock = threading.Lock()
+
+        def run(args, timeout=180, job=None):
+            with lock:
+                calls.append(list(args))
+                running.append(1)
+            saw.append(until(lambda: len(running) == 2))
+            return WINGET_ONLY if "--source" in args else EVERY_SOURCE
+        with mock.patch.object(U, "_winget", side_effect=run):
             H.search(FakeJob(), "vlc")
-        self.assertEqual(sorted(c[0] for c in calls), [["search", "--query", "vlc"], ["search", "--query", "vlc", "--source", "winget"]])
-        self.assertLess(abs(calls[0][1] - calls[1][1]), 0.1)  # at once, not one after the other
+        self.assertEqual(sorted(calls), [["search", "--query", "vlc"], ["search", "--query", "vlc", "--source", "winget"]])
+        self.assertEqual(saw, [True, True])
 
     def test_the_answer_is_the_search_of_every_source_as_before(self):
         job = FakeJob()
@@ -87,7 +128,9 @@ class HangarSearch(unittest.TestCase):
 
     def test_the_winget_rows_go_to_the_page_first(self):
         job = FakeJob()
-        with mock.patch.object(U, "_winget", side_effect=fake_winget()):
+        # the Store answers late: once the page has had the early rows (or never, the failure)
+        gate = lambda: until(lambda: any("partial" in s for s in job.sent))  # noqa: E731
+        with mock.patch.object(U, "_winget", side_effect=fake_winget(gate_all=gate)):
             r = H.search(job, "vlc")
         parts = [s["partial"] for s in job.sent if "partial" in s]
         self.assertTrue(parts)
@@ -106,7 +149,8 @@ class HangarSearch(unittest.TestCase):
             H.search(job, "netflix")
         self.assertFalse([s for s in job.sent if "partial" in s])
         job = FakeJob()
-        with mock.patch.object(U, "_winget", side_effect=fake_winget(winget_s=0.2, every_s=0.01)):
+        made = self.futures()                        # the winget source answers once the whole search is done
+        with mock.patch.object(U, "_winget", side_effect=fake_winget(winget_s=0.2, every_s=0.01, gate_win=lambda: until(lambda: made and made[0].done()))):
             r = H.search(job, "vlc")
         self.assertFalse([s for s in job.sent if "partial" in s])
         self.assertEqual(len(r["items"]), 4)
