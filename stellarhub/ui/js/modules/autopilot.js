@@ -315,6 +315,15 @@ function ensure() {
   sel = R[0] && R[0].id;
   NT = { toast: true, tray: true, sound: false, when: 'decide', quiet: true, qFrom: '23:00', qTo: '08:00', noGame: true, weekly: true, weeklyDay: 6, batterySaver: true, ...(st.autopilotNotify || {}) };
 }
+/* Settings > Import brought its routines and notification choices: the copy here is read again (the next save wrote the
+   routines it held over the imported ones) */
+SH.on('settings:imported', d => {
+  if (!R || !d || !(d.keys || []).some(k => k === 'autopilotRoutines' || k === 'autopilotNotify' || k === 'autopilotSchema')) return;
+  clearTimeout(saveT); PEND.clear();
+  R = null; ensure();
+  if (rEl && rEl.isConnected) drawRoutines();
+  if (cEl && cEl.isConnected) drawCal(0);
+});
 let saveT = 0;
 /* save(r): r is the routine the user just edited. In administrator mode the engine only runs a command / open-app action
    that was saved from here, so those routines are sent to be approved (never the others: a program that edited the
