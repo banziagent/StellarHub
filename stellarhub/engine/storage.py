@@ -60,6 +60,9 @@ for t, exts in {
     for e in exts.split():
         EXT_TYPE[e] = t
 SYS_NAMES = {"pagefile.sys", "hiberfil.sys", "swapfile.sys", "dumpstack.log.tmp"}
+# Types (types()) counts by extension, except these files: each is kept under its own name as "system", the type the
+# map and the largest files give them (ftype). By extension they counted as "sys", Programs and libraries: tens of GB
+# there on a usual PC, and System files never shown in Types.
 
 
 def ftype(name, ext):
@@ -358,9 +361,27 @@ def _scan_mft(job, s, t0):
             if job.cancelled:
                 job.stop()
             job.progress(.92 + .06 * r / n, tr("Building the folder tree"), files=files, method="mft", unit="entries")
+    sys_x = {}
+    # pagefile.sys & co. (and NTFS's own small $ files) out of their extension's total ("sys": Programs), into
+    # "system" as the map counts them: a small file by its record (sys_recs, above), a big one by its name (ftype)
+    for r in sys_recs:
+        nm = get_name(r, "").lower()
+        if r >= n or (nm not in SYS_NAMES and size[r] >= FILE_MIN):
+            continue
+        f = fl[r]
+        if f & used_named != used_named or f & skip or get_dir(par[r]) is None:
+            continue
+        acc = ext_acc[ex[r]]
+        acc[0] -= size[r]
+        acc[1] -= 1
+        y = sys_x.setdefault(nm, [0, 0])
+        y[0] += size[r]
+        y[1] += 1
     for i, (b, c) in enumerate(ext_acc):
         if c:
             s.exts[exts[i]] = [b, c, ext_type[i]]
+    for nm, (b, c) in sys_x.items():
+        s.exts[nm] = [b, c, "system"]
     s.big = big
     s.files, s.bytes, s.alloc = files, nbytes, nalloc
     return True
@@ -490,9 +511,12 @@ def _scan_folders(job, s, target, whole_drive, threads, t0):
                                     newest = ft
                                 dot = name.rfind(".")
                                 ext = name[dot + 1:].lower() if dot > 0 else ""
-                                ex = exts_l.get(ext)
+                                xk = ext
+                                if (ext == "sys" or ext == "tmp") and name.lower() in SYS_NAMES:
+                                    xk = name.lower()     # pagefile.sys & co.: System files in Types too (SYS_NAMES)
+                                ex = exts_l.get(xk)
                                 if ex is None:
-                                    exts_l[ext] = [size, 1]
+                                    exts_l[xk] = [size, 1]
                                 else:
                                     ex[0] += size
                                     ex[1] += 1
@@ -568,7 +592,7 @@ def _scan_folders(job, s, target, whole_drive, threads, t0):
         for e, (b, c) in exts_l.items():
             x = s.exts.get(e)
             if x is None:
-                s.exts[e] = [b, c, ftype("", e)]
+                s.exts[e] = [b, c, ftype(e, e)]   # (a key of SYS_NAMES is one of those files: "system")
             else:
                 x[0] += b
                 x[1] += c

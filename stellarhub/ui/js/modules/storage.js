@@ -953,7 +953,7 @@ async function renderTypes(el) {
       <div class="st-sbar">${list.map(([k, b]) => `<button data-ty="${k}" style="flex:${b.size};background:${T_(k).c}" title="${T_(k).n}, ${fmtB(b.size)}"></button>`).join('')}</div></div>
     <div class="pan st-types st-fp" data-asm><div class="tbl-head st-tyh">${srt.th('type', T('Type'))}<span>${T('Extensions')}</span>${srt.th('size', T('Size'), 'r')}${srt.th('files', T('Files'), 'r')}<span></span></div>
       <div class="st-scroll">${srt.sort(list).map(([k, b]) => `<button class="st-ty" data-ty="${k}"><span class="st-sw" style="background:${T_(k).c}"></span><b>${T_(k).n}</b>
-        <span class="faint st-ex">${Object.entries(b.ext).sort((x, y) => y[1] - x[1]).slice(0, 4).map(([e]) => e.startsWith('(') ? e : '.' + e).join(' ')}</span>
+        <span class="faint st-ex">${Object.entries(b.ext).sort((x, y) => y[1] - x[1]).slice(0, 4).map(([e]) => e.startsWith('(') || /[.$]/.test(e) ? e : '.' + e).join(' ')}</span>
         <span class="st-tsz">${fmtB(b.size)}</span><span class="st-tn">${fmtInt(b.n)}</span>
         <span class="bar"><span style="--v:${(b.size / max).toFixed(4)};background:${T_(k).c}"></span></span></button>`).join('')}</div></div></div>`;
   SH.assemble(el, 40);

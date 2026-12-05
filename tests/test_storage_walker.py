@@ -68,9 +68,10 @@ def scandir_walk(s, target):
                     name = e.name
                     dot = name.rfind(".")
                     ext = name[dot + 1:].lower() if dot > 0 else ""
-                    ex = exts_l.get(ext)
+                    xk = name.lower() if name.lower() in storage.SYS_NAMES else ext   # Types: pagefile.sys & co. as "system"
+                    ex = exts_l.get(xk)
                     if ex is None:
-                        exts_l[ext] = [size, 1]
+                        exts_l[xk] = [size, 1]
                     else:
                         ex[0] += size
                         ex[1] += 1
@@ -101,7 +102,7 @@ def scandir_walk(s, target):
         s.bytes += nb
         work.extend((c, os.path.join(p, c.name)) for c in d.kids)
     for e, (b, c) in exts_l.items():
-        s.exts[e] = [b, c, ftype("", e)]
+        s.exts[e] = [b, c, ftype(e, e)]
     s.big = heapq.nlargest(BIG_KEEP, big_l)
 
 
