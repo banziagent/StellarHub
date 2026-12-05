@@ -499,5 +499,6 @@
   "File: not signed": "ファイル: 署名なし",
   "Runs through": "実行するプログラム",
   "If the script, the command or the program that runs it changes, StellarHub will ask again.": "スクリプト、コマンド、またはそれを実行するプログラムが変わると、StellarHub が再度確認します。",
-  "There is no script file: what is marked as safe is this exact command. If it changes, StellarHub will ask again.": "スクリプト ファイルはありません。安全としてマークされるのは、このコマンドそのものです。変わると、StellarHub が再度確認します。"
+  "There is no script file: what is marked as safe is this exact command. If it changes, StellarHub will ask again.": "スクリプト ファイルはありません。安全としてマークされるのは、このコマンドそのものです。変わると、StellarHub が再度確認します。",
+  "privacy|Never": "未実行"
 }

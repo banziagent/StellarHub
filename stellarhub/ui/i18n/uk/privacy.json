@@ -499,5 +499,6 @@
   "File: not signed": "Файл: не підписано",
   "Runs through": "Чим запускається",
   "If the script, the command or the program that runs it changes, StellarHub will ask again.": "Якщо зміниться скрипт, команда або програма, яка його запускає, StellarHub запитає знову.",
-  "There is no script file: what is marked as safe is this exact command. If it changes, StellarHub will ask again.": "Файлу скрипта немає: безпечною позначається саме ця команда. Якщо вона зміниться, StellarHub запитає знову."
+  "There is no script file: what is marked as safe is this exact command. If it changes, StellarHub will ask again.": "Файлу скрипта немає: безпечною позначається саме ця команда. Якщо вона зміниться, StellarHub запитає знову.",
+  "privacy|Never": "Ніколи"
 }

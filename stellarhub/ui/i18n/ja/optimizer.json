@@ -917,7 +917,7 @@
  "Check what it is": "内容を確認してください",
  "Administrator": "管理者",
  "Open": "開く",
- "optimizer|Open": "開きました",
+ "optimizer|Open": "起動中",
  "to create the restore point and change services. Without it, those steps are skipped.": "復元ポイントの作成とサービスの変更に必要です。管理者モードでない場合、これらの手順はスキップされます。",
  "Checking which programs have files open… {i} of {n}": "ファイルを開いているプログラムを確認中… {i} / {n}",
  "Reading {name}… {i} of {n} folders": "{name}を読み取り中… {i} / {n} フォルダー",

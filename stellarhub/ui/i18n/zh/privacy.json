@@ -499,5 +499,6 @@
   "File: not signed": "文件：未签名",
   "Runs through": "运行方式",
   "If the script, the command or the program that runs it changes, StellarHub will ask again.": "如果脚本、命令或运行它的程序发生变化，StellarHub 会再次询问。",
-  "There is no script file: what is marked as safe is this exact command. If it changes, StellarHub will ask again.": "没有脚本文件：标记为安全的是这条确切的命令。如果它发生变化，StellarHub 会再次询问。"
+  "There is no script file: what is marked as safe is this exact command. If it changes, StellarHub will ask again.": "没有脚本文件：标记为安全的是这条确切的命令。如果它发生变化，StellarHub 会再次询问。",
+  "privacy|Never": "从未"
 }

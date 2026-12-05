@@ -499,5 +499,6 @@
   "File: not signed": "Arquivo: não assinado",
   "Runs through": "Executado por",
   "If the script, the command or the program that runs it changes, StellarHub will ask again.": "Se o script, o comando ou o programa que o executa mudar, o StellarHub vai perguntar de novo.",
-  "There is no script file: what is marked as safe is this exact command. If it changes, StellarHub will ask again.": "Não há arquivo de script: o que é marcado como seguro é exatamente este comando. Se ele mudar, o StellarHub vai perguntar de novo."
+  "There is no script file: what is marked as safe is this exact command. If it changes, StellarHub will ask again.": "Não há arquivo de script: o que é marcado como seguro é exatamente este comando. Se ele mudar, o StellarHub vai perguntar de novo.",
+  "privacy|Never": "Nunca"
 }
