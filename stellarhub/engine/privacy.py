@@ -624,7 +624,7 @@ def fix(kind, arg=None):
         return {"ok": True, "backup": bid, "label": _lt(label)}
     if kind == "edgess":
         label = _L("SmartScreen in Microsoft Edge turned on")
-        bid = apply_writes([("HKCU", r"Software\Microsoft\Edge", "SmartScreenEnabled", DW, 1)], label, {"area": "protection"})
+        bid = apply_writes([("HKCU", _EDGE_SS_KEY, "", DW, 1)], label, {"area": "protection"})
         return {"ok": True, "backup": bid, "label": _lt(label)}
     raise ValueError(kind)
 
@@ -985,12 +985,21 @@ def _reg(root, path, name, view=0):
     return registry.get_value(root, path, name, view)
 
 
+# Edge's per-user SmartScreen switch (the one Windows Security > App & browser control turns): the DEFAULT value of
+# this key, 1 on / 0 off. It used to be read and written as a value named SmartScreenEnabled under
+# Software\Microsoft\Edge, which neither Edge nor Windows Security reads. The managed one is the Edge policy
+# SmartScreenEnabled (Microsoft Learn, Edge policies), under HKLM or HKCU\SOFTWARE\Policies\Microsoft\Edge.
+_EDGE_SS_KEY = r"Software\Microsoft\Edge\SmartScreenEnabled"
+
+
 def _smartscreen():
     pol = _reg(HKLM, r"SOFTWARE\Policies\Microsoft\Windows\System", "EnableSmartScreen", V64)
     v = _reg(HKLM, r"SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer", "SmartScreenEnabled", V64)
     apps = ("on" if pol else "off") if pol is not None else ("off" if str(v).lower() == "off" else "on")
     epol = _reg(HKLM, r"SOFTWARE\Policies\Microsoft\Edge", "SmartScreenEnabled", V64)
-    ev = _reg(HKCU, r"Software\Microsoft\Edge", "SmartScreenEnabled")
+    if epol is None:
+        epol = _reg(HKCU, r"SOFTWARE\Policies\Microsoft\Edge", "SmartScreenEnabled")
+    ev = _reg(HKCU, _EDGE_SS_KEY, "")
     edge = ("on" if epol else "off") if epol is not None else ("off" if ev == 0 else "on")
     store = "off" if _reg(HKCU, r"Software\Microsoft\Windows\CurrentVersion\AppHost", "EnableWebContentEvaluation") == 0 else "on"
     return {"apps": apps, "appsManaged": pol is not None, "edge": edge, "edgeManaged": epol is not None, "store": store}

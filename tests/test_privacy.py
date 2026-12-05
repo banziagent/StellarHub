@@ -354,6 +354,20 @@ class NeverLessSafe(Sandbox):
             P.tracking_set(["diag"], False)
             self.assertEqual(fake.d[k][0], 1)
 
+    def test_edge_smartscreen_is_the_default_value_of_its_key(self):
+        reads = {}
+
+        def reg(root, path, name, view=0):
+            reads[(path, name)] = True
+            return {(P._EDGE_SS_KEY, ""): 0}.get((path, name))
+        with mock.patch.object(P, "_reg", side_effect=reg):
+            self.assertEqual(P._smartscreen()["edge"], "off")
+        self.assertIn((r"Software\Microsoft\Edge\SmartScreenEnabled", ""), reads)
+        fake = FakeReg()
+        with mock.patch.object(P, "REG", fake):
+            P.fix("edgess")
+        self.assertEqual(fake.d, {("HKCU", r"software\microsoft\edge\smartscreenenabled", ""): (1, winreg.REG_DWORD)})
+
 
 if __name__ == "__main__":
     unittest.main()
