@@ -212,6 +212,22 @@ class SectionReset(unittest.TestCase):
         for sec in ("language", "profiles", "data"):
             self.assertNotIn(sec + ":", js_object(src, "const SEC_KEYS = {"))
 
+    def test_general_keeps_the_weekly_report_off_where_it_came_off(self):
+        """Someone who had turned off Scheduled Tasks' weekly notification got the weekly report off (core.js, the
+        engine, Reset settings): resetting General turned it on."""
+        out = self.run_js(r"""
+          const state = { settings: {} }; const S = () => state.settings;
+          SH.DEFAULTS = { weeklyReport: true, measurePing: true }; SH.on = noop; SH.settingsSections = {}; const SECTIONS = [];
+          """ + self.pieces().split("function secReset(")[0] + r"""
+          state.settings = { weeklyReport: false, autopilotNotify: { weekly: false } };
+          const off = [secDefault('weeklyReport'), secChanged('general').includes('weeklyReport')];
+          state.settings = { weeklyReport: false, autopilotNotify: { weekly: true } };
+          const on = [secDefault('weeklyReport'), secChanged('general').includes('weeklyReport')];
+          out({ off, on });
+        """)
+        self.assertEqual(out["off"], [False, False])
+        self.assertEqual(out["on"], [True, True])
+
     def test_a_section_resets_after_asking_and_undoes(self):
         out = self.run_js(r"""
           const state = { setOpen: true, settings: { theme: 'dusk', accent: '#111111', accent2: '#9ED6FF', zoom: 'auto', density: 'compact', colorMode: 'system', corners: 'mid', panelAlpha: 1.75,

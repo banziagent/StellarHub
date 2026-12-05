@@ -1014,7 +1014,10 @@ const SEC_KEYS = {
   updates: ['autoUpdate', 'autoUpdateFeatures'],
 };
 const SEC_DEFAULT = { gamepadNav: true };
-const secDefault = k => k in SEC_DEFAULT ? SEC_DEFAULT[k] : SH.DEFAULTS[k];
+/* the weekly report came off for someone who had turned off Scheduled Tasks' weekly notification (core.js loadSettings,
+   settings.weekly_report_on, Reset settings): that is the way it came for them, so resetting General keeps it off */
+const secDefault = k => k === 'weeklyReport' ? !(S().autopilotNotify && typeof S().autopilotNotify === 'object' && S().autopilotNotify.weekly === false)
+  : k in SEC_DEFAULT ? SEC_DEFAULT[k] : SH.DEFAULTS[k];
 const secNow = k => S()[k] === undefined ? secDefault(k) : S()[k];
 /* the keys of a section that are not the way they came */
 const secChanged = id => (SEC_KEYS[id] || []).filter(k => JSON.stringify(secNow(k)) !== JSON.stringify(secDefault(k)));
