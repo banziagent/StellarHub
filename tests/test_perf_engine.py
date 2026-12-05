@@ -177,6 +177,24 @@ class PowerModeOverlayTests(unittest.TestCase):
         # what "efficiency" writes back is Better Battery, never the Better Performance a PC was on
         self.assertEqual(O._OVERLAY_GUID["efficiency"], "961cc777-2547-4f9d-8174-7d86181b8a7a")
 
+    def test_the_power_step_needs_administrator_mode_on_battery(self):
+        # on battery the plugged-in mode is HKLM's ActiveOverlayAcPowerScheme (perf_set answers needAdmin): the step of
+        # "Optimize everything" says so up front instead of stopping halfway with an administrator prompt
+        import os
+        import re
+        from unittest import mock
+        from stellarhub.engine import optimizer as O
+        with mock.patch.object(O, "_plans", return_value=([], False)), mock.patch.object(O, "_start_apps", return_value=[]), \
+                mock.patch.object(O.registry, "get_value", return_value=None), mock.patch.object(O, "_bg_apps", return_value=[]), \
+                mock.patch.object(O, "_admin", return_value=False), mock.patch.object(O, "_plugged", return_value=False):
+            self.assertIs(O.perf_read()["plugged"], False)
+            self.assertEqual(O.perf_set("ac", "best"), {"needAdmin": True})
+        js = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "stellarhub", "ui", "js", "modules", "optimizer.js")
+        with open(js, encoding="utf-8") as fh:
+            src = fh.read()
+        step = re.search(r"\{ id: 'power', t: t\('Power mode when plugged in: best performance'\).*", src).group(0)
+        self.assertIn("admin: DB.perf.plugged === false", step)
+
 
 if __name__ == "__main__":
     unittest.main()

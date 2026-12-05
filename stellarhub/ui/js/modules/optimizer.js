@@ -569,7 +569,8 @@ function planSteps() {
     { id: 'clean', t: t('Clean {size} of unneeded files', { size: gb(sel.reduce((a, c) => a + c.size, 0)) }), d: t('{n} categories: temporary files, caches, dumps and the Recycle Bin.', { n: sel.length }), on: sel.length > 0, dis: !sel.length },
     { id: 'startup', t: t('Remove {n} apps from startup', { n: rec.length }), d: rec.map(r => r.name).join(', ') || t('Nothing recommended'), on: rec.length > 0, dis: !rec.length },
     { id: 'services', t: t('Services: balanced profile'), d: t("{n} services you don't use are set to manual or disabled.", { n: svc.length }), admin: true, on: svc.length > 0, dis: !svc.length },
-    { id: 'power', t: t('Power mode when plugged in: best performance'), d: t('The same setting as Settings > System > Power. Battery mode stays as it is.'), on: DB.perf.ac !== 'best', dis: DB.perf.ac === 'best' },
+    /* on battery the plugged-in mode is written to HKLM (administrator); plugged in, Windows sets it for the user */
+    { id: 'power', t: t('Power mode when plugged in: best performance'), d: t('The same setting as Settings > System > Power. Battery mode stays as it is.'), admin: DB.perf.plugged === false, on: DB.perf.ac !== 'best', dis: DB.perf.ac === 'best' },
   ];
 }
 function showPlan(el) {

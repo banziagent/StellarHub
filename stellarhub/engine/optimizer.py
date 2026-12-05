@@ -1723,7 +1723,9 @@ def perf_read():
     vis = registry.get_value(winreg.HKEY_CURRENT_USER, r"Software\Microsoft\Windows\CurrentVersion\Explorer\VisualEffects", "VisualFXSetting")
     return {"ac": _overlay("ActiveOverlayAcPowerScheme"), "dc": _overlay("ActiveOverlayDcPowerScheme"),
             "plans": plans, "standby": standby, "visual": _VIS.get(vis if isinstance(vis, int) else 0, "auto"),
-            "gameMode": gm != 0, "hags": hags == 2 if hags is not None else None, "bg": _bg_apps(), "admin": _admin()}
+            "gameMode": gm != 0, "hags": hags == 2 if hags is not None else None, "bg": _bg_apps(), "admin": _admin(),
+            # on battery, the plugged-in mode is a registry value under HKLM: changing it needs administrator mode
+            "plugged": _plugged()}
 
 
 class _GUID(ctypes.Structure):
