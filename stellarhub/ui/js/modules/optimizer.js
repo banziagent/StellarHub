@@ -189,7 +189,7 @@ const DBX = {
 let REAL = false;
 const realP = SH.apiReady.then(a => { REAL = !!a; if (REAL) { DB.clean = []; DB.startup = []; DB.services = []; DB.registry = []; DB.boots = []; DB.bios = null; DBX.apps = []; DBX.tweaks = []; DBX.removed = []; } return REAL; });
 const loaded = {};
-const last = { svcBackup: null, regBackup: null, prevAc: null, startupChanged: [] };
+const last = { svcBackup: null, regBackup: null, regFolders: [], prevAc: null, startupChanged: [] };
 /* every services backup made in this session (Apply, Optimize everything), oldest first: "Windows defaults" in the
    Services tab undoes them newest first, which puts each service back as it was when StellarHub opened (its delayed
    start and running state too). A fresh read takes each service's start type as it is now, so it can't tell that. */
@@ -1181,7 +1181,7 @@ function renderRegistry(el) {
   };
   const draw = () => {
     if (regDone || (REAL && !regCount())) {
-      el.innerHTML = `<div class="pan rg-empty">${SH.emptyState({ art: 'ok', cls: 'rg-ok', title: t('No broken entries'), text: last.regBackup ? t('The backup of what was fixed is in {path}.', { path: 'ProgramData\\StellarHub\\optimizer\\registry\\' + esc(last.regBackup) }) : t('Nothing points to files that no longer exist.'), action: last.regBackup ? { label: t('Restore the backup'), id: 'rgUndo', icon: 'undo' } : null })}</div>`;
+      el.innerHTML = `<div class="pan rg-empty">${SH.emptyState({ art: 'ok', cls: 'rg-ok', title: t('No broken entries'), text: last.regBackup ? t('The backup of what was fixed is in {path}.', { path: esc(last.regFolders.length ? last.regFolders.join(', ') : 'ProgramData\\StellarHub\\optimizer\\registry\\' + last.regBackup) }) : t('Nothing points to files that no longer exist.'), action: last.regBackup ? { label: t('Restore the backup'), id: 'rgUndo', icon: 'undo' } : null })}</div>`;
       const u = $('#rgUndo', el); if (u) u.addEventListener('click', async () => {
         if (u.disabled) return;
         SH.sound('undo'); busyBtn(u, t('Restoring registry entries…'));
@@ -1216,7 +1216,8 @@ function renderRegistry(el) {
           const ids = [...sel]; let r;
           try { r = await engJob('registry_fix', [ids], { bg: true, label: t('Fixing entries…'), onProgress: m => { if (m.pct > .02) busyBtn(b, t('Fixing… {pct}%', { pct: Math.round(m.pct * 100) })); } }); }
           catch (e) { SH.toast(e.message, { kind: 'error' }); return; }
-          last.regBackup = r.backup || null;
+          /* where it really is: the user's own keys go to %LOCALAPPDATA%, only the machine's to ProgramData */
+          last.regBackup = r.backup || null; last.regFolders = r.backup ? (r.folders || (r.folder ? [r.folder] : [])) : [];
           for (const row of $$('.rg-it', el).filter(x => sel.has(x.dataset.k))) { anim(row, [{ opacity: 1, transform: 'none' }, { opacity: .25, transform: 'translate3d(18px,0,0)' }], { d: 260 }); }
           busyBtn(b, t('Checking again…')); await wait(260);
           await rescan(); regDone = !regCount();

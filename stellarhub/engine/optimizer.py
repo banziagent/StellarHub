@@ -1185,7 +1185,8 @@ def registry_fix(job, ids):
             del sess[root]
     job.progress(1, tr("Done"))
     folder = sess[DATA][0] if DATA in sess else (next(iter(sess.values()))[0] if sess else None)
-    return {"fixed": fixed, "failed": failed, "backup": bid, "folder": folder}
+    # every folder the backup went to (HKLM keys in ProgramData, the user's own in %LOCALAPPDATA%): the page shows them
+    return {"fixed": fixed, "failed": failed, "backup": bid, "folder": folder, "folders": [f for f, _ in sess.values()]}
 
 
 def _registry_undo(bid, say=None):
