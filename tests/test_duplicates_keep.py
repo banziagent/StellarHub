@@ -137,5 +137,103 @@ clicked = () => pick(1);
         self.assertTrue(r["done"])
 
 
+def recycle_bin_entry(folder, original, name):
+    """A $I/$R pair as Windows 10+ writes them (version 2)."""
+    p = original + "\0"
+    raw = struct.pack("<qqqi", 2, os.path.getsize(os.path.join(folder, "$R" + name)), 133_000_000_000_000_000 + int(time.time()), len(p))
+    with open(os.path.join(folder, "$I" + name), "wb") as fh:
+        fh.write(raw + p.encode("utf-16-le"))
+
+
+class UndoPutsItBack(unittest.TestCase):
+    def setUp(self):
+        self.d = tempfile.mkdtemp(prefix="sh_undo_")
+        self.addCleanup(shutil.rmtree, self.d, True)
+        self.root = os.path.join(self.d, "tree")
+        for i in range(3):
+            write(os.path.join(self.root, f"d{i}", "big.bin"), (3 + i) * 1024 * 1024)
+        self.bin = os.path.join(self.d, "$Recycle.Bin", "S-1-5-21-test")
+        os.makedirs(self.bin)
+        prev = storage._cur["scan"]
+        self.addCleanup(lambda: storage._cur.__setitem__("scan", prev))
+        self.n = 0
+
+        def shell_delete(path, undo):
+            self.n += 1
+            name = f"ABC{self.n}.bin"
+            os.replace(path, os.path.join(self.bin, "$R" + name))
+            recycle_bin_entry(self.bin, path, name)
+            return True
+        for p in (mock.patch.object(storage, "DATA", os.path.join(self.d, "_data")),
+                  mock.patch.object(storage, "SCAN_KEEP", 3600),
+                  mock.patch.object(storage, "_protected", return_value=None),
+                  mock.patch.object(storage, "can_recycle", return_value=(True, "")),
+                  mock.patch.object(storage, "_shell_delete", side_effect=shell_delete),
+                  mock.patch.object(storage, "_bin_root", return_value=os.path.dirname(self.bin))):
+            p.start()
+            self.addCleanup(p.stop)
+        self.addCleanup(self.reset)
+        self.reset()
+        storage.scan(Job(), self.root, 2)
+        self.victim = os.path.join(self.root, "d2", "big.bin")
+
+    def reset(self):
+        t = storage._spill.get("timer")
+        if t is not None:
+            t.cancel()
+        f = storage._spill.get("file")
+        if f:
+            storage._spill_remove(f)
+        storage._spill.update({"file": None, "forget": [], "back": [], "used": 0.0, "busy": 0, "timer": None,
+                               "mut": 0, "writing": False})
+
+    def seen(self):
+        s = storage._get()
+        return s.root.size, sorted(x["name"] + x["dir"] for x in storage.largest(50))
+
+    def test_undo_brings_it_back_to_the_scan(self):
+        before = self.seen()
+        self.assertTrue(storage.trash(self.victim)["ok"])
+        self.assertNotEqual(self.seen(), before)
+        self.assertTrue(storage.restore(self.victim)["ok"])
+        self.assertTrue(os.path.exists(self.victim))
+        self.assertEqual(self.seen(), before)
+
+    def test_undo_while_the_scan_rests_on_the_disk(self):
+        before = self.seen()
+        self.assertTrue(storage.trash(self.victim)["ok"])
+        storage._spill["used"] = time.monotonic() - storage.SCAN_KEEP - 1
+        self.assertTrue(storage._spill_check())
+        self.assertTrue(storage.restore(self.victim)["ok"])
+        self.assertEqual(self.seen(), before)
+
+    def test_sent_and_brought_back_while_it_rests(self):
+        before = self.seen()
+        storage._spill["used"] = time.monotonic() - storage.SCAN_KEEP - 1
+        self.assertTrue(storage._spill_check())
+        self.assertTrue(storage.trash(self.victim)["ok"])
+        self.assertTrue(storage.restore(self.victim)["ok"])
+        self.assertEqual(self.seen(), before)
+
+
+class ForgetFindsByPath(unittest.TestCase):
+    def test_one_file_out_reads_one_branch(self):
+        d = tempfile.mkdtemp(prefix="sh_forget_")
+        self.addCleanup(shutil.rmtree, d, True)
+        for i in range(40):
+            for j in range(5):
+                write(os.path.join(d, f"d{i}", f"f{j}.bin"), 1024 * 1024 + i * 10 + j)
+        with mock.patch.object(storage, "DATA", os.path.join(d, "_data")):
+            s = storage.scan_private(Job(), d)
+        size = s.root.size
+        victim = os.path.join(d, "d7", "f3.bin")
+        real, calls = storage._path, []
+        with mock.patch.object(storage, "_path", side_effect=lambda x: calls.append(1) or real(x)):
+            storage._forget(s, victim)
+        self.assertLess(len(calls), 10, "it walked every file of the scan")
+        self.assertEqual(s.root.size, size - (1024 * 1024 + 73))
+        self.assertNotIn(victim, [os.path.join(real(dd), e[1]) for dd, e in s.fidx.values()])
+
+
 if __name__ == "__main__":
     unittest.main()

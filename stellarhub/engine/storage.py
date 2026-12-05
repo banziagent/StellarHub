@@ -115,6 +115,7 @@ class Scan:
         self.method = "folders"  # "mft" (file table read directly) or "folders" (folder walker)
         self.alloc = 0           # bytes actually used on disk (only measured by the MFT read)
         self.fast_off = False    # the MFT read was tried on an NTFS drive and refused: the slower walker ran instead
+        self.forgot = {}         # path (normcase) -> (folder id, entry) of files sent to the Recycle Bin (for Undo)
 
 
 _cur = {"scan": None}
@@ -651,7 +652,7 @@ SCAN_KEEP = 15 * 60
 _SPILL_CHUNK = 20_000            # folders per marshal record
 _SPILL_V = 1
 _SPILL_LEN = struct.Struct("<Q")
-_spill = {"file": None, "forget": [], "used": 0.0, "busy": 0, "timer": None, "mut": 0, "writing": False}
+_spill = {"file": None, "forget": [], "back": [], "used": 0.0, "busy": 0, "timer": None, "mut": 0, "writing": False}
 
 
 def _published():
@@ -659,8 +660,8 @@ def _published():
     with _lock:
         s = _cur["scan"]
         if s is None and _spill["file"]:
-            f, forget = _spill["file"], _spill["forget"]
-            _spill["file"], _spill["forget"] = None, []
+            f, forget, back = _spill["file"], _spill["forget"], _spill.get("back") or []
+            _spill["file"], _spill["forget"], _spill["back"] = None, [], []
             try:
                 s = _spill_read(f)
             except Exception as e:  # noqa: BLE001  a file gone or damaged: as after a restart, no scan in memory
@@ -670,6 +671,8 @@ def _published():
             if s is not None:
                 for p in forget:
                     _forget(s, p)
+                for p in back:         # brought back from the Recycle Bin (Undo) while it rested
+                    _unforget(s, p)
                 _cur["scan"] = s
         if s is not None:
             _touch()
@@ -771,7 +774,7 @@ def _spill_check():
         _spill["writing"] = False
         if _cur["scan"] is s and _spill["mut"] == mut and _spill["used"] == used and not _spill["busy"]:
             _cur["scan"] = None
-            _spill["file"], _spill["forget"] = f, []
+            _spill["file"], _spill["forget"], _spill["back"] = f, [], []
             done = True
         else:  # used, changed or replaced while it was written: it stays
             done = False
@@ -791,7 +794,8 @@ def _spill_write(s, f):
     fids = list(s.fidx)
     head = {"v": _SPILL_V, "target": s.target, "files": s.files, "bytes": s.bytes, "errors": s.errors, "when": s.when,
             "secs": s.secs, "disk": s.disk, "method": s.method, "alloc": s.alloc, "fast_off": s.fast_off,
-            "big": list(s.big), "exts": s.exts, "fids": fids, "root": s.root.id}
+            "big": list(s.big), "exts": s.exts, "fids": fids, "root": s.root.id,
+            "forgot": dict(s.forgot)}
     with open(f + ".tmp", "wb") as fh:
         def put(x):
             b = marshal.dumps(x)
@@ -840,6 +844,7 @@ def _spill_load(f):
         for k in ("files", "bytes", "errors", "when", "secs", "disk", "method", "alloc", "fast_off", "exts"):
             setattr(s, k, head[k])
         s.big = head["big"]
+        s.forgot = head.get("forgot") or {}
         index = {}
         new = D.__new__
         while True:
@@ -1707,31 +1712,114 @@ def trash_copy(path, keep, permanent=False):
     return trash(path, permanent)
 
 
+_FORGOT_MAX = 2000
+
+
+def _parts_under(s, path):
+    """The names that lead from the scan's root to `path` (normcase), or None when `path` is not under it."""
+    pl, rl = os.path.normcase(path).rstrip("\\"), os.path.normcase(_path(s.root)).rstrip("\\")
+    if pl == rl:
+        return []
+    if not pl.startswith(rl + "\\"):
+        return None
+    return [x for x in pl[len(rl) + 1:].split("\\") if x]
+
+
+def _walk_to(s, names):
+    d = s.root
+    for name in names:
+        d = next((k for k in d.kids if os.path.normcase(k.name) == name), None)
+        if d is None:
+            return None
+    return d
+
+
+def _find_dir(s, path):
+    """The folder of the scan at `path`, or None."""
+    names = _parts_under(s, path)
+    return None if names is None else _walk_to(s, names)
+
+
+def _find_file(s, path):
+    """(folder, entry) of a file of the scan by its path, or (None, None). Walks down from the root by name (the old
+    way compared the path of every file of the scan, hundreds of thousands, for each one sent to the Recycle Bin)."""
+    names = _parts_under(s, path)
+    if not names:
+        return None, None
+    d = _walk_to(s, names[:-1])
+    if d is None:
+        return None, None
+    for ent in d.files:
+        if os.path.normcase(ent[1]) == names[-1] and ent[0] in s.fidx:
+            return d, ent
+    return None, None
+
+
 def _forget(s, path):
-    """Removes what was sent to the Recycle Bin from the scan, so the views stop showing it."""
-    pl = os.path.normcase(path)
-    for fid, (d, ent) in list(s.fidx.items()):
-        if os.path.normcase(os.path.join(_path(d), ent[1])) == pl:
-            d.files = [f for f in d.files if f[0] != fid]
-            s.fidx.pop(fid, None)
-            s.big = [x for x in s.big if x[1] != fid]
-            heapq.heapify(s.big)
-            x = d
-            while x is not None:
-                x.size -= ent[2]
-                x.fc -= 1
-                ty = ftype(ent[1], ent[4])
-                if x.cats and ty in x.cats:
+    """Removes what was sent to the Recycle Bin from the scan, so the views stop showing it. Kept aside (s.forgot) so
+    an Undo that brings it back from the Recycle Bin puts it back in the scan too."""
+    d, ent = _find_file(s, path)
+    if d is None:
+        return
+    fid = ent[0]
+    d.files = [f for f in d.files if f[0] != fid]
+    s.fidx.pop(fid, None)
+    if any(x[1] == fid for x in s.big):
+        s.big = [x for x in s.big if x[1] != fid]
+        heapq.heapify(s.big)
+    _resize(d, ent, -1)
+    forgot = s.forgot
+    forgot.pop(os.path.normcase(path), None)
+    forgot[os.path.normcase(path)] = (d.id, list(ent))
+    while len(forgot) > _FORGOT_MAX:
+        forgot.pop(next(iter(forgot)))
+
+
+def _resize(d, ent, sign):
+    ty = ftype(ent[1], ent[4])
+    x = d
+    while x is not None:
+        x.size += sign * ent[2]
+        x.fc += sign
+        if x.cats is not None:
+            if sign < 0:
+                if ty in x.cats:
                     x.cats[ty] = max(0, x.cats[ty] - ent[2])
-                x = x.parent
-            return
+            else:
+                x.cats[ty] = x.cats.get(ty, 0) + ent[2]
+        x = x.parent
+
+
+def _unforget(s, path):
+    """A file brought back from the Recycle Bin returns to the scan as it was before _forget took it out."""
+    got = s.forgot.pop(os.path.normcase(path), None)
+    if got is None:
+        return False
+    did, ent = got
+    d = s.index.get(did)
+    if d is None or ent[0] in s.fidx:
+        return False
+    ent = list(ent)
+    d.files.append(ent)
+    d.files.sort(key=lambda x: x[2], reverse=True)
+    s.fidx[ent[0]] = (d, ent)
+    if len(s.big) < BIG_KEEP:
+        heapq.heappush(s.big, (ent[2], ent[0]))
+    elif s.big and (ent[2], ent[0]) > s.big[0]:
+        heapq.heapreplace(s.big, (ent[2], ent[0]))
+    _resize(d, ent, +1)
+    return True
+
+
+def _bin_root(drive):
+    return drive + "\\$Recycle.Bin"
 
 
 def restore(path):
     """Takes the latest item deleted from that original path out of the Recycle Bin and puts it back."""
     path = os.path.abspath(path)
     drive = os.path.splitdrive(path)[0] or "C:"
-    rb = drive + "\\$Recycle.Bin"
+    rb = _bin_root(drive)
     best = None
     try:
         for sid in os.listdir(rb):
@@ -1772,4 +1860,22 @@ def restore(path):
             pass
     except OSError:
         return {"ok": False, "error": tr("Couldn't restore it from here: open it from the Windows Recycle Bin.")}
+    _back_in_scan(path)
     return {"ok": True}
+
+
+def _back_in_scan(path):
+    """Undo brought `path` back: the scan shows it again (sizes, Largest, a new duplicate search), as before trash()."""
+    with _lock:
+        s = _cur["scan"]
+        if s is None and _spill["file"]:
+            pending = [p for p in _spill["forget"] if os.path.normcase(p) == os.path.normcase(path)]
+            if pending:                     # taken out only on paper: it simply is not taken out
+                _spill["forget"].remove(pending[-1])
+            else:
+                _spill.setdefault("back", []).append(path)
+            return
+        if s is None:
+            return
+        _changed()
+        _unforget(s, path)
