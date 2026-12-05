@@ -88,7 +88,16 @@ class EngineApi:
             r = rs[w] = Runner(w, "tele-js", timeout=5.0)
         return r
 
+    _tele_refresh_lock = threading.Lock()
+
     def _tele_refresh(self):
+        """WebView2's visibility and the sampler follow what can be seen. One at a time, each reading the state when
+        its turn comes: a minimize and a restore in quick succession each start one on a thread of its own, and the
+        minimize's (which read "out of sight" before the restore) could end last and put a window on screen to sleep."""
+        with self._tele_refresh_lock:
+            self._tele_refresh_now()
+
+    def _tele_refresh_now(self):
         shown = self._visible and not self._minimized
         winmgr.wv_visible(self._window, shown, trim=not self._visible)  # (minimized: back soon, not trimmed)
         if getattr(self, "_told_shown", None) != shown:

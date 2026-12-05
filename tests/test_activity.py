@@ -493,6 +493,43 @@ class ApiMethods(unittest.TestCase):
         self.assertIn("shown: false", shown[1])
         self.assertIn("shown: true", shown[2])
 
+    def test_a_quick_minimize_and_restore_leaves_the_window_awake(self):
+        """Minimize and restore each start a refresh on a thread of its own (the window thread may not wait). The
+        minimize's read the state, then the settings file; the restore's ran meanwhile and ended first; the
+        minimize's then told WebView2 and the sampler "out of sight" last: a window on screen with its page asleep
+        (IsVisible False) and no live data. One refresh at a time, each reading the state when its turn comes."""
+        a = self.make()
+        a._js = lambda *x, **k: None
+        calls = []
+        a._sampler = mock.Mock()
+        a._sampler.set_active.side_effect = lambda on, gpu=True: calls.append(("sampler", on))
+        slow, in_slow = threading.Event(), threading.Event()
+        real_get = a.settings_get
+        first = []
+
+        def settings_get():
+            if not first:                          # the minimize's refresh: the file read takes a while
+                first.append(1)
+                in_slow.set()
+                slow.wait(5)
+            return {}
+        a.settings_get = settings_get
+        with mock.patch("stellarhub.winmgr.wv_visible", side_effect=lambda w, on, trim=False: calls.append(("page", on) if w is a._window else ("other", on))):
+            a._visible, a._minimized = True, True                       # minimized
+            t1 = threading.Thread(target=a._tele_refresh)
+            t1.start()
+            self.assertTrue(in_slow.wait(5))
+            a._minimized = False                                        # ...and restored right away
+            t2 = threading.Thread(target=a._tele_refresh)
+            t2.start()
+            t2.join(0.3)
+            slow.set()
+            t1.join(5)
+            t2.join(5)
+        a.settings_get = real_get
+        self.assertEqual([c for c in calls if c[0] == "sampler"][-1], ("sampler", True), calls)
+        self.assertEqual([c for c in calls if c[0] == "page"][-1], ("page", True), calls)   # the main window's WebView2
+
     def test_hidden_in_the_tray_the_page_is_asked_to_keep_its_memory_low(self):
         """Hidden in the tray, WebView2 is told to keep its memory low (measured: the process tree's working set
         went from ~660 MB to ~180-560 MB); a minimized window comes back often and keeps its memory."""
