@@ -118,6 +118,11 @@ async function deleteRun(id) {
 /* latest result of a component: its own runs and full runs both count */
 const latest = (k, skip) => (H.runs || []).find(r => r[k] && r !== skip && r.kind !== 'stress' && (r.kind === k || r.kind === 'full')) || null;
 const runsOf = k => (H.runs || []).filter(r => r[k] && (r.kind === k || r.kind === 'full'));
+/* A Disk result is compared only with runs on the same drive and test file size: another drive (the HDD beside the SSD)
+   or size is another test, not a slower or faster result (the history's chart, its changes and "best" mixed them) */
+const SAME = { disk: (a, b) => !!a && !!b && String(a.drive || '').toUpperCase() === String(b.drive || '').toUpperCase() && (+a.sizeMb || 0) === (+b.sizeMb || 0) };
+const sameAs = (k, a, b) => !SAME[k] || SAME[k](a, b);
+const runsLike = (k, ref) => runsOf(k).filter(r => !ref || sameAs(k, ref[k], r[k]));
 const lastFull = (skip) => (H.runs || []).find(r => r.kind === 'full' && r !== skip) || null;
 
 /* ---------- formatting ---------- */
@@ -701,7 +706,7 @@ function renderComp(id, el, ctx, cfg) {
   $('[data-run]', el).addEventListener('click', () => RUN && RUN.kind === id ? RUN.cancel() : runComp(id));
   if (cfg.init) cfg.init(el);
   const metric = cfg.metric || (r => r.score), mfmt = cfg.metricFmt || (v => t('{n} points', { n: fmtInt(v) }));
-  const chart = timeChart($('[data-hc]', el), () => [{ col: '--accent2', fill: true, pts: runsOf(id).map(r => [r.at, metric(r[id])]).filter(p => !nil(p[1])) }], { pad: 8, fmt: mfmt });
+  const chart = timeChart($('[data-hc]', el), () => [{ col: '--accent2', fill: true, pts: runsLike(id, latest(id)).map(r => [r.at, metric(r[id])]).filter(p => !nil(p[1])) }], { pad: 8, fmt: mfmt });
   CT[id].chart = chart;
   const paint = () => { if (RUN && RUN.kind === id) return; histSide(id); const r = latest(id); const body = $('[data-body]', el);
     body.innerHTML = r ? cfg.result(r[id], r) : cfg.idle(); if (cfg.after) cfg.after(el, r && r[id]); };
@@ -719,7 +724,7 @@ function histSide(id) {
   const c = CT[id]; const L = runsOf(id); const box = $('[data-hl]', c.el);
   $('[data-hn]', c.el).textContent = L.length ? (L.length === 1 ? t('{n} run', { n: 1 }) : t('{n} runs', { n: L.length })) : '';
   const metric = c.cfg.metric || (r => r.score);
-  box.innerHTML = L.length ? L.slice(0, 12).map((r, i) => { const p = L[i + 1]; const v = metric(r[id]);
+  box.innerHTML = L.length ? L.slice(0, 12).map((r, i) => { const p = L.slice(i + 1).find(x => sameAs(id, r[id], x[id])); const v = metric(r[id]);
     return `<div class="bm-hr${i === 0 ? ' last' : ''}"><span><b>${esc(fmtDate(r.at))}</b><em>${r.kind === 'full' ? t('in a full benchmark') : esc(c.cfg.histSub ? c.cfg.histSub(r[id]) : '')}</em></span><span class="bm-hv">${deltaChip(delta(v, p && metric(p[id])), true)}<b>${c.cfg.metric ? fmtV(v) : fmtN(v)}</b>${c.cfg.metricUnit ? `<small>${c.cfg.metricUnit}</small>` : ''}</span></div>`; }).join('')
     : SH.emptyState({ art: 'first', small: true, text: t('Your results will show up here, so you can compare them over time.') });
   c.chart.draw();
@@ -735,7 +740,7 @@ async function runComp(id) {
     const res = await cfg.exec(body, L, x => { cur = x; });
     if (cancelled || !res) throw Object.assign(new Error('cancelled'), { cancelled: true });
     await loadHistory();
-    const best = Math.max(-Infinity, ...runsOf(id).map(r => r[id] && r[id].score).filter(v => !nil(v)));
+    const best = Math.max(-Infinity, ...runsLike(id, { [id]: res }).map(r => r[id] && r[id].score).filter(v => !nil(v)));
     const run = await saveRun({ kind: id, score: res.score ?? null, [id]: res });
     setRun(null); c.paint(); c.chart.replay();
     const b = $('[data-body]', c.el); $$('.bm-tile, .bm-big', b).forEach((x, i) => anim(x, [{ opacity: 0, transform: 'translate3d(0,10px,0) scale(.97)' }, { opacity: 1, transform: 'none' }], { d: 480, delay: i * 50, e: EASE.spring }));
@@ -1146,7 +1151,7 @@ function renderHistory(el, ctx) {
     <div class="pan bm-hls" data-asm><h4>${t('All runs')}<em data-n></em></h4><div class="tbl-head bm-hth" data-hth hidden><span class="bm-hth-c">${srt.th('kind', SH.tc('benchmark', 'Test'))}${srt.th('at', t('Date'))}</span>${srt.th('val', t('Result'), 'r')}<span class="bm-hth-d"></span></div><div class="bm-hlist" data-list>${[0, 1, 2, 3, 4].map(k => `<div class="sk-row"><div class="sk a" style="--dl:${k * .1}s"></div><div class="sk b" style="--w:${[44, 36, 52, 30, 41][k]}%;--dl:${k * .1}s"></div><div class="sk c"></div></div>`).join('')}</div></div>
   </div>`;
   const seg = $('[data-m]', el); requestAnimationFrame(() => SH.placeSeg(seg, true));
-  const chart = timeChart($('[data-hc]', el), () => { const k = HI.metric; const L = k === 'score' ? (H.runs || []).filter(r => r.kind === 'full' && r.score) : runsOf(k);
+  const chart = timeChart($('[data-hc]', el), () => { const k = HI.metric; const L = k === 'score' ? (H.runs || []).filter(r => r.kind === 'full' && r.score) : runsLike(k, latest(k));
     const pts2 = L.map(r => [r.at, k === 'score' ? r.score : r[k].score]).filter(p => !nil(p[1])); $('[data-hce]', el).hidden = !!pts2.length || !H.runs;
     /* one single result is not a chart: show it as a number, with a hint, and let the panel be as small as its content */
     const one = pts2.length === 1, ho = $('[data-hone]', el), hp = $('.bm-hch', el); hp.classList.toggle('one', one); ho.hidden = !one;
