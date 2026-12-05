@@ -1286,7 +1286,7 @@ async function renderCompare(el) {
         <div class="tbl-head st-dh">${srt.th('name', T('Folder'))}<span class="st-axis"><span>${T('Shrank')}</span><span>${T('Grew')}</span></span>${srt.th('change', T('Change'), 'r')}</div>
         <div class="st-scroll">${CH.length ? srt.sort(CH).map(c => { const [p, d, f] = c; return `<div class="st-dr" data-c="${CH.indexOf(c)}"><div class="st-bn"><b>${esc(p.split('\\').filter(Boolean).pop())}</b><span class="faint">${wp(p)}</span></div>
           <span class="st-dv"><span class="${d > 0 ? 'up' : 'down'}" style="--v:${(Math.abs(d) / mx).toFixed(4)}"></span></span>
-          <span class="st-dn ${d > 0 ? 'up' : 'down'}">${d > 0 ? '+' : '−'}${fmt1(Math.abs(d))} GB<small>${T('{n} files', { n: (f >= 0 ? '+' : '−') + fmtInt(Math.abs(f)) })}</small></span></div>`; }).join('') : SH.emptyState({ art: 'ok', small: true, title: T('Almost nothing changed'), text: T('No folder changed by more than 64 MB.') })}</div></div>
+          <span class="st-dn ${d > 0 ? 'up' : 'down'}">${d > 0 ? '+' : '−'}${fmt1(Math.abs(d))} GB${f == null ? '' : `<small>${T('{n} files', { n: (f >= 0 ? '+' : '−') + fmtInt(Math.abs(f)) })}</small>`}</span></div>`; }).join('') : SH.emptyState({ art: 'ok', small: true, title: T('Almost nothing changed'), text: T('No folder changed by more than 64 MB.') })}</div></div>
     </div>
     <div class="st-cr">
       <div class="pan st-hist" data-asm><h4>${T('Space used')} <em>${T('{n} scans', { n: H.length })}</em></h4>

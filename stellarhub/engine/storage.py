@@ -1319,27 +1319,47 @@ def _write_snap(f, data):
     os.replace(f + ".tmp", f)
 
 
+CHANGE_MIN = 64 * 1024 * 1024   # Compare lists the folders that changed by at least this much
+
+
+def _floor(size):
+    """A snapshot keeps the folders of at least this size (50 MB, or 0.05% of what was scanned on a big drive)."""
+    return int(max(50 * 1024 * 1024, size * 0.0005))
+
+
 def _save_snapshot(s):
     """Per-folder summary (the heavy ones) + large files, to compare next time."""
     try:
         os.makedirs(DATA, exist_ok=True)
+        f = _snap_file(s.target)
+        old = _read_snap(f) or {}  # damaged: start again (it used to stop every later snapshot of this target)
         dirs = {}
         stack = [(s.root, 0)]
-        floor = max(50 * 1024 * 1024, s.root.size * 0.0005)
+        floor = _floor(s.root.size)
         while stack:
             d, depth = stack.pop()
             if d.size < floor or depth > 7:
                 continue
             dirs[_path(d)] = [d.size, d.fc]
             stack.extend((c, depth + 1) for c in d.kids)
+        # The heavy folders of the previous snapshot keep their place in this one with their size now, even when
+        # they dropped under the floor; without them a folder going from just over the floor to just under it showed
+        # as "shrank by" its whole size. carry=1 says a heavy folder of the previous snapshot missing here is gone.
+        last = old.get("last") if isinstance(old.get("last"), dict) else {}
+        if last.get("v") == 2 and _same_target(last.get("target"), s.target):
+            lf = last.get("floor") or _floor(last.get("size") or 0)
+            for p, v in (last.get("dirs") or {}).items():
+                if p not in dirs and v[0] >= lf:      # (the ones it only carried are not carried on and on)
+                    d = _find_dir(s, p)
+                    if d is not None:
+                        dirs[p] = [d.size, d.fc]
         bigs = []
         for size, fid in s.big:
             if size >= 300 * 1024 * 1024:
                 d, ent = s.fidx[fid]
                 bigs.append([os.path.join(_path(d), ent[1]), size, int(ent[3])])
-        snap = {"v": 2, "target": s.target, "when": s.when, "size": s.root.size, "files": s.files, "dirs": dirs, "big": bigs}
-        f = _snap_file(s.target)
-        old = _read_snap(f) or {}  # damaged: start again (it used to stop every later snapshot of this target)
+        snap = {"v": 2, "target": s.target, "when": s.when, "size": s.root.size, "files": s.files, "dirs": dirs, "big": bigs,
+                "floor": floor, "carry": 1}
         prev = old.get("last")
         hist = old.get("history") if isinstance(old.get("history"), list) else []
         hist = (hist + [[s.when, s.root.size]])[-24:]
@@ -1387,15 +1407,29 @@ def _compare(s):
     if not prev or prev.get("v") != 2:   # snapshots in an older format can't be compared
         return {"prev": None, "history": hist}
     a, b = prev["dirs"], cur["dirs"]
+    fa, fb = prev.get("floor") or _floor(prev.get("size") or 0), cur.get("floor") or _floor(cur.get("size") or 0)
     changes = []
     root = os.path.normcase(cur["target"].rstrip("\\"))
     for p in set(a) | set(b):
         if os.path.normcase(p.rstrip("\\")) == root:
             continue                     # the root is the total: it's already in the header
-        sa, sb = a.get(p, [0, 0]), b.get(p, [0, 0])
-        dd = sb[0] - sa[0]
-        if abs(dd) >= 64 * 1024 * 1024:
-            changes.append([p, dd, sb[1] - sa[1]])
+        if p in a and (p in b or (cur.get("carry") and a[p][0] >= fa)):   # known both times (a heavy folder
+            # missing from a snapshot that carries them is gone)
+            sa, sb = a[p], b.get(p, [0, 0])
+            dd, df = sb[0] - sa[0], sb[1] - sa[1]
+        elif p in b:
+            # Not in the previous snapshot: it was somewhere under that scan's floor (or did not exist). Only the
+            # growth that is certain counts (it used to be taken as 0: a folder going from just under the floor to
+            # just over it "grew by" its whole size).
+            dd, df = b[p][0] - fa, None
+            if dd <= 0:
+                continue
+        else:                            # not carried (an older snapshot, or carried once already): under the floor
+            dd, df = fb - a[p][0], None
+            if dd >= 0:
+                continue
+        if abs(dd) >= CHANGE_MIN:
+            changes.append([p, dd, df])
     changes.sort(key=lambda c: abs(c[1]), reverse=True)
     picked = []
     for p, dd, df in changes:
