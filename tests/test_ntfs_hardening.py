@@ -171,9 +171,11 @@ class DamagedLayout(unittest.TestCase):
 
     def test_mutated_volumes_never_crash(self):
         """Random damage to the boot sector and to records (sealed again so their fixups pass): read() either works
-        or raises NotAvailable, quickly, and every size it gives is possible on this volume."""
+        or raises NotAvailable, quickly, and every size it gives is possible on this volume. Quickly is counted in this
+        thread's CPU time per read (~0.1 s at most here): what the reader itself does, which a PC busy with other work
+        does not stretch (the whole loop took 31-57 s of wall clock on a loaded 2-core PC, 15 s of CPU)."""
         rnd = random.Random(20261128)
-        t0 = time.monotonic()
+        worst = 0.0
         ok = refused = 0
         for _ in range(300):
             v = build()
@@ -192,18 +194,21 @@ class DamagedLayout(unittest.TestCase):
                 v.img[p:p + REC] = b
             if rnd.random() < .2:
                 v.img[rnd.randrange(0, 0x50)] = rnd.randrange(256)
+            c0 = time.thread_time()
             try:
                 m = read_of(v)
             except ntfs.NotAvailable:
                 refused += 1
                 continue
+            finally:
+                worst = max(worst, time.thread_time() - c0)
             ok += 1
             vol = CLAIMED * CL
             self.assertTrue(all(0 <= x <= ntfs.MAX_SIZE for x in m["size"]))
             self.assertTrue(all(0 <= x <= 8 * vol for x in m["alloc"]))   # a few streams, each inside the volume
         self.assertGreater(ok, 50)
         self.assertGreater(refused, 10)
-        self.assertLess(time.monotonic() - t0, 30)
+        self.assertLess(worst, 2)                          # no damaged volume makes it loop
 
 
 class StalledReaders(unittest.TestCase):
