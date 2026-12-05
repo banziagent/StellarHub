@@ -1175,7 +1175,13 @@ def _act(job, a, r):
                       else _m("drivers backed up, {n} old copies sent to the Recycle Bin", n=len(old))), 0, 0
     if k in ("apps", "store"):
         res = _job(job, "Apps", "updater", "scan_apps") or {}
-        items = [i for i in (res.get("items") or []) if not i.get("pinned")]
+        # what Program Updater's own Update all leaves out, left out here too: a pinned app, an optional row (winget
+        # can't read the installed version: "updating" reinstalls it every time) and the version the user chose to
+        # ignore (updIgnored: id -> that version; a newer one is offered again)
+        ignored = _settings().get("updIgnored")
+        ignored = ignored if isinstance(ignored, dict) else {}
+        items = [i for i in (res.get("items") or []) if not i.get("pinned") and not i.get("optional")
+                 and not (i.get("id") in ignored and ignored.get(i.get("id")) == i.get("to"))]
         if k == "store":
             items = [i for i in items if (i.get("source") or "").lower() == "msstore"]
         elif p.get("scope") == "list":
