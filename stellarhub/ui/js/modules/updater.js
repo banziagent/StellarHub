@@ -182,6 +182,7 @@ function reorderRows(box, items) {
   const tail = $$(':scope > :not(.u-row)', box)[0] || null;
   items.forEach(it => { const r = rows.get(it.id); if (r) box.insertBefore(r, tail); });
 }
+const sameUpdate = (a, b) => String(a.to || '') === String(b.to || '');
 function ignoredMap() { return { ...(state.settings.updIgnored || {}) }; }
 function setItems() {
   const items = [...((S.apps && S.apps.items) || []), ...((S.win && S.win.updates) || [])];
@@ -189,7 +190,8 @@ function setItems() {
   const d = S.win && S.win.defender;
   if (REAL && d && d.on) items.unshift({ id: 'defender', kind: 'defender', cat: 'security', name: t('Microsoft Defender signatures'), pub: 'Microsoft', from: d.sig || '', to: 'latest', mb: null, admin: false, reboot: false, notes: d.sigDate ? [t('Last updated on {date}.', { date: fdate(d.sigDate) })] : [] });
   const old = S.byId; const vroot = document.getElementById('v-updater'); if (vroot) vroot.classList.toggle('u-nosz', !items.some(i => i.mb != null));
-  S.items = items.map(i => (old[i.id] && old[i.id].done) ? { ...i, done: true } : i);
+  /* "Updated" stays only for the same update (same target version): a newer version found later is a new update */
+  S.items = items.map(i => (old[i.id] && old[i.id].done && sameUpdate(old[i.id], i)) ? { ...i, done: true } : i);
   S.byId = Object.fromEntries(S.items.map(i => [i.id, i]));
   const ig = ignoredMap(); S.ignored = new Set(S.items.filter(i => ig[i.id] && ig[i.id] === i.to).map(i => i.id));
   S.pinned = new Set(REAL ? Object.keys((S.apps && S.apps.pins) || {}) : [...S.pinned]);
@@ -407,7 +409,7 @@ function unqueued(it) {
     $$(`#v-${ID} [data-pkgo="${it.kind}"]`).forEach(g => { if (!g.disabled) return; g.disabled = false; g.innerHTML = `${ic('download')}${t('Update packages')}`; });
 }
 function onItemDone(it) {
-  const now = S.byId[it.id]; if (now) now.done = true;  /* the same update, listed again by a check meanwhile */
+  const now = S.byId[it.id]; if (now && sameUpdate(now, it)) now.done = true;  /* the same update, listed again by a check meanwhile */
   S.sel.delete(it.id);
   $$(`#v-${ID} [data-item="${CSS.escape(it.id)}"]`).forEach(row => markDone(row));
   refreshBadge(); updateOverviewCounts(); updateSelBars();

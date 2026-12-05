@@ -159,7 +159,8 @@ class ParallelQueue(unittest.TestCase):
         """Check for updates while the queue runs makes new objects for the same updates: Update all must not queue
         what is already installing (two winget runs of one package), and one that ends is done in the new list too."""
         src = read("js", "modules", "updater.js")
-        code = "\n".join([js_line(src, "const inQueue"), js_function(src, "enqueue"), js_function(src, "onItemDone")])
+        code = "\n".join([js_line(src, "const inQueue"), js_line(src, "const sameUpdate = "), js_function(src, "enqueue"),
+                          js_function(src, "onItemDone")])
         r = self.run_js("""
           let renders = 0; const renderQueue = () => renders++, $$ = () => [], refreshBadge = () => {}, updateOverviewCounts = () => {}, updateSelBars = () => {};
           const CSS = { escape: s => s }, Spring = function () { this.set = () => {}; };
@@ -214,6 +215,32 @@ class ParallelQueue(unittest.TestCase):
         """)
         self.assertEqual(r["toasts"], 1)
         self.assertEqual(set(r["sts"]), {"done"})
+
+
+@unittest.skipUnless(shutil.which("node"), "needs Node.js")
+class UpdatedOnlyForTheSameVersion(unittest.TestCase):
+    """"Updated" is kept across checks for the same update only: a newer version of an app updated earlier in the
+    session is a new update (it used to stay "Updated", hidden from Update all, by its id alone)."""
+
+    def test_a_newer_version_is_offered_again(self):
+        src = read("js", "modules", "updater.js")
+        code = "\n".join([js_line(src, "const sameUpdate = "), js_function(src, "ignoredMap"), js_function(src, "setItems")])
+        body = r"""
+const REAL = false, state = { settings: {} }, document = { getElementById: () => null };
+const S = { byId: {}, apps: { items: [] }, win: null, pinned: new Set() };
+S.byId = { 'A.App': { id: 'A.App', to: '2.0', done: true }, 'B.App': { id: 'B.App', to: '5.1', done: true } };
+S.apps.items = [{ id: 'A.App', to: '3.0' }, { id: 'B.App', to: '5.1' }];
+setItems();
+process.stdout.write(JSON.stringify(S.items.map(i => [i.id, !!i.done])));
+"""
+        d = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, d, True)
+        f = os.path.join(d, "t.js")
+        with open(f, "w", encoding="utf-8") as fh:
+            fh.write(code + "\n" + body)
+        r = subprocess.run(["node", f], capture_output=True, text=True, encoding="utf-8", timeout=60)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertEqual(json.loads(r.stdout), [["A.App", False], ["B.App", True]])
 
 
 if __name__ == "__main__":
