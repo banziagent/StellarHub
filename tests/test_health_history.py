@@ -181,6 +181,47 @@ class Recording(Base):
             tr.assert_called_once()
 
 
+class Quit(Base):
+    """StellarHub ends with os._exit, which runs no atexit handler: the quit and a Windows sign-out flush the history
+    themselves (health.quit_flush), or every quit lost up to 15 minutes of today's active minutes."""
+
+    def test_quit_keeps_the_minutes_not_written_yet(self):
+        self.start()
+        base = ts(TODAY, 9)
+        for i in range(6):                                   # six minutes, the last one still being summed
+            self.feed_minute(base + i * 60, cpu=20)
+        try:
+            before = self.file("today.json").get("act", 0)
+        except OSError:
+            before = 0
+        self.assertLess(before, 6)                           # (today.json is written every FLUSH_EVERY)
+        health.quit_flush()
+        self.assertEqual(self.file("today.json")["act"], 6)
+
+    def test_quit_and_session_end_flush_the_history(self):
+        from stellarhub import startup
+        from stellarhub.api.main_window import MainWindowApi
+        from stellarhub.engine import autopilot, profiles
+
+        class W(MainWindowApi):
+            def __init__(self):
+                self._quitting = False
+        w = W()
+        w._sampler, w._panel, w._tray, w._visible = mock.Mock(), None, None, False
+        w.widget_close = mock.Mock()
+        w._window = mock.Mock()
+        with mock.patch.object(profiles, "restore"), mock.patch.object(autopilot, "stop"), \
+                mock.patch.object(health, "quit_flush") as qf:
+            self.assertTrue(w.quit(True))
+            qf.assert_called_once_with()
+            startup.session_ending(W(), after=60).cancel()
+            self.assertEqual(qf.call_count, 2)
+        with mock.patch.object(profiles, "restore"), mock.patch.object(autopilot, "stop") as stop, \
+                mock.patch.object(health, "_quit_flush", side_effect=OSError("disk full")):
+            startup.session_ending(W(), after=60).cancel()     # a failure there never stops the session end
+        stop.assert_called_once()
+
+
 class DayClose(Base):
     def test_midnight_closes_the_day_once(self):
         self.now = ts(D(1), 23, 50)

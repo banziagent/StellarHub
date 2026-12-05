@@ -1263,9 +1263,20 @@ def attach(**hooks):
     try:
         _load()
         _refresh_on(force=True)
-        atexit.register(_quit_flush)
+        atexit.register(_quit_flush)   # (a plain exit; StellarHub ends with os._exit: see quit_flush)
     except Exception as e:
         print("health attach:", e)
+
+
+def quit_flush():
+    """Called by Api.quit and at a Windows sign-out or shutdown (startup.session_ending): StellarHub ends with
+    os._exit, which runs no atexit handler, so without this every quit lost the minute being summed and up to
+    FLUSH_EVERY (15 min) of today's active minutes and histograms. Never raises; nothing to do when the recorder was
+    never attached (the module is not even imported then)."""
+    try:
+        _quit_flush()
+    except Exception as e:  # noqa: BLE001
+        print("health quit flush:", e)
 
 
 def _quit_flush():

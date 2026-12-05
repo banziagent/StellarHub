@@ -625,6 +625,12 @@ def session_ending(api, after=SESSION_END_CANCELLED_AFTER):
         profiles.restore(reopen=False)   # (the apps it closed are not opened again while Windows signs out)
     except Exception as e:
         print("[session] profile:", e)
+    try:
+        hm = sys.modules.get("stellarhub.engine.health")   # the history keeps today's minutes (os._exit runs no atexit)
+        if hm is not None:
+            hm.quit_flush()
+    except Exception as e:
+        print("[session] health:", e)
     gen = api._session_end_gen = getattr(api, "_session_end_gen", 0) + 1
     was_on = _autopilot_alive()
     try:

@@ -3,6 +3,7 @@ the user started is followed from outside the page (taskbar button progress, tra
 import ctypes
 import json
 import re
+import sys
 import threading
 import time
 
@@ -221,6 +222,12 @@ class MainWindowApi:
             profiles.restore()
         except Exception as e:
             print("[quit] profile:", e)
+        try:
+            hm = sys.modules.get("stellarhub.engine.health")   # the history keeps today's minutes (os._exit runs no atexit)
+            if hm is not None:
+                hm.quit_flush()
+        except Exception as e:
+            print("[quit] health:", e)
         if self._sampler:
             self._sampler.stop()
         try:
