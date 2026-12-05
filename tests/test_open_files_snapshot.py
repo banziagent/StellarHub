@@ -2,6 +2,7 @@
 a file another program holds open is found (and named after that program), folders are not files, a program blocked
 on a pipe does not hold the answer up, a handle whose name never comes back is skipped without losing the others,
 and anything that breaks makes the caller fall back to psutil instead of taking a half answer."""
+import json
 import os
 import subprocess
 import sys
@@ -78,11 +79,30 @@ class OpenFilesSnapshot(unittest.TestCase):
             self.assertEqual(cleaner._user_for(self.sub, got), got[cleaner._norm(self.file)])
 
     def test_the_same_answer_as_psutil(self):
-        import psutil
+        """psutil's answer (the reference) is asked in a process of its own, given a minute. psutil gives up on a
+        handle whose name is not back in 100 ms by killing its own helper thread (TerminateThread); on a loaded PC
+        (4 busy processes on 2 cores) that happens to ordinary handles, and a process that did it can hang: asked in
+        this test process, handles.open_files right after never returned (the suite hung for over 10 minutes, round
+        6, #40); asked in a process of its own, psutil itself never returned in 2 of 4 runs. The app asks psutil only
+        when the handle table can't be read, and then in helper processes that are ended after their time."""
+        code = ("import json, sys, psutil\n"
+                "try:\n    print(json.dumps([f.path for f in psutil.Process(int(sys.argv[1])).open_files()]))\n"
+                "except psutil.Error:\n    print('null')\n")
+        ref = subprocess.Popen([sys.executable, "-c", code, str(self.child.pid)], stdout=subprocess.PIPE, text=True)
         try:
-            old = {os.path.normcase(f.path) for f in psutil.Process(self.child.pid).open_files()}
-        except psutil.Error:
+            out, _ = ref.communicate(timeout=60)
+        except subprocess.TimeoutExpired:
+            ref.kill()
+            try:
+                ref.communicate(timeout=10)
+            except subprocess.TimeoutExpired:
+                pass
+            self.skipTest("psutil gave no answer in a minute (its own process hung: see above)")
+        lines = (out or "").strip().splitlines()
+        got = json.loads(lines[-1]) if ref.returncode == 0 and lines else None
+        if got is None:
             self.skipTest("psutil can't read this process")
+        old = {os.path.normcase(p) for p in got}
         new = {os.path.normcase(p) for p in handles.open_files([self.child.pid]).get(self.child.pid, [])}
         self.assertEqual(old, new)
 
