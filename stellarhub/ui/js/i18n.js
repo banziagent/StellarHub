@@ -27,7 +27,9 @@ const AREAS = ['common', 'shell', 'home', 'sheet', 'widget', 'monitor', 'drivers
   /* 3.0.0, one area per feature: Light mode (WP1), Health over time (WP2), Profiles (WP3), Weekly report (WP4) */
   'appearance', 'health', 'profiles', 'weekly',
   /* Liquid glass (js/glassfx.js, an experiment) */
-  'glassfx'];
+  'glassfx',
+  /* 3.3: Settings that suit this PC (js/pcfit.js, Settings > Performance) */
+  'pcfit'];
 const CODES = LANGS.map(l => l[0]);
 
 function systemLang() {
