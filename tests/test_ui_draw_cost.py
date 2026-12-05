@@ -4,7 +4,7 @@
   chart stands still until the next sample, and redrawing the same picture every tick still cost a raster and a
   composite of every chart. With lighter effects the glide moves in 12 steps. Bars and rings at rest are not written again.
 - Lighter effects: the Mosaic's tiles lie flat (no tilt, no drawing floating in 3D), which made each tile three
-  composited layers.
+  composited layers, and their glow stays in the middle.
 The functions run in Node, taken from the real files, with a small stand-in for the page."""
 import json
 import os
@@ -133,7 +133,9 @@ class MosaicFlatWithLighterEffects(unittest.TestCase):
         js = read("js", "home", "bento.js")
         self.assertIn('html[data-lite="1"] .hv-bento .tilt{will-change:auto;transform-style:flat}', css)
         self.assertIn('html[data-lite="1"] .hv-bento :is(.art,.meta){transform:none}', css)
-        self.assertIn("if (!SH.state.lite) { t.rx.t = -ny * 7 * big; t.ry.t = nx * 9 * big; t.lift.t = 1; }", js)
+        # no tilt, and the glow stays in the middle (on a flat tile each move of it drew the whole tile again)
+        self.assertIn("if (SH.state.lite) { if (t.glow.style.length) t.glow.removeAttribute('style'); return; }", js)
+        self.assertLess(js.index("if (SH.state.lite) { if (t.glow"), js.index("const r = t.b.getBoundingClientRect(), cl ="))
         # a tile at rest keeps no transform (a 3D one that moves nothing kept it a layer)
         self.assertIn("t.tilt.style.transform = t.rest ? '' :", js)
         # the short tiles' drawing is centred with a 2D translate in every level

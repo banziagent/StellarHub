@@ -251,12 +251,14 @@ function mount(el, ctx) {
   tiles.forEach(t => {
     t.b.addEventListener('pointermove', e => {
       if (SH.effInt() === 'min') return;
+      /* lighter effects: the tile stays flat (bento.css) and its glow stays in the middle: on a flat tile each move of the
+         glow drew the whole tile again, drawing and text included (4 times the raster work of the tilting tiles, round 5) */
+      if (SH.state.lite) { if (t.glow.style.length) t.glow.removeAttribute('style'); return; }
       /* clamped: a tile being stretched (js/glassfx.js) keeps the pointer captured, so it may be past the edge */
       const r = t.b.getBoundingClientRect(), cl = v => Math.max(-1, Math.min(1, v));
       const nx = cl((e.clientX - r.left) / r.width * 2 - 1), ny = cl((e.clientY - r.top) / r.height * 2 - 1);
       const big = r.width > 260 ? .6 : 1;
-      /* lighter effects: the tile stays flat (bento.css), only its glow follows the pointer */
-      if (!SH.state.lite) { t.rx.t = -ny * 7 * big; t.ry.t = nx * 9 * big; t.lift.t = 1; }
+      t.rx.t = -ny * 7 * big; t.ry.t = nx * 9 * big; t.lift.t = 1;
       /* written on the glow, the only one that reads them: on the tile they restyled everything inside it at every move */
       t.glow.style.setProperty('--mx', ((nx + 1) * 50).toFixed(1) + '%'); t.glow.style.setProperty('--my', ((ny + 1) * 50).toFixed(1) + '%');
     });
