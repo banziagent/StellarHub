@@ -418,6 +418,9 @@ TRACKING = [
     {"id": "diag", "g": "diag", "name": "Optional diagnostic data", "page": "ms-settings:privacy-feedback", "w": 2,
      "desc": "Besides the required data, Windows sends Microsoft which websites you visit and how you use apps.",
      "vals": [("HKLM", r"SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\DataCollection", "AllowTelemetry", DW, 1, 3)], "default": True,
+     # a level: 0 security/off (Enterprise, Education), 1 required (default), 2 enhanced, 3 optional/full (Policy CSP
+     # System/AllowTelemetry). Sharing more than needed = above 1; 0 is already less and is never raised to 1.
+     "level": True,
      "lock": [("HKLM", r"SOFTWARE\Policies\Microsoft\Windows\DataCollection", "AllowTelemetry")]},
     {"id": "activity", "g": "diag", "name": "Activity history", "page": "ms-settings:privacy-activityhistory", "w": 1,
      "desc": "Windows keeps a history of the apps, files and websites you open on this PC.",
@@ -482,12 +485,24 @@ def tracking_state(item, read=None):
         if ex:
             if item.get("str"):
                 return str(data).strip().lower() != str(off).lower()
+            if item.get("level") and isinstance(data, int):
+                return data > off
             return data != off
     return bool(item.get("default", True))
 
 
-def tracking_writes(item, on):
-    return [(h, p, n, t, (on_v if on else off_v)) for h, p, n, t, off_v, on_v in item["vals"]]
+def tracking_writes(item, on, read=None):
+    """The values to write. Turning off a "level" never raises it: a value already below the off level (diagnostic
+    data at 0 when off is 1) is left as it is."""
+    read = read or REG.read
+    out = []
+    for h, p, n, t, off_v, on_v in item["vals"]:
+        if not on and item.get("level"):
+            ex, data, _ = read(h, p, n)
+            if ex and isinstance(data, int) and data <= off_v:
+                continue
+        out.append((h, p, n, t, (on_v if on else off_v)))
+    return out
 
 
 def tracking_findings(items):
@@ -542,6 +557,10 @@ def tracking_set(ids, on):
     else:
         label = _L("{n} privacy settings turned on" if on else "{n} privacy settings turned off", n=len(chosen))
     writes = [w for c in chosen for w in tracking_writes(c, on)]
+    if not writes:   # already as asked (e.g. diagnostic data below the off level): nothing to write or undo
+        r = tracking_read()
+        r.update(backup=None, label=_lt(label))
+        return r
     bid = apply_writes(writes, label, {"area": "tracking", "ids": [c["id"] for c in chosen], "on": on})
     r = tracking_read()
     r.update(backup=bid, label=_lt(label))

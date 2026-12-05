@@ -339,6 +339,21 @@ class NeverLessSafe(Sandbox):
         vals, _ = self._uac(1, 0, 0)
         self.assertEqual((vals["consentpromptbehavioradmin"], vals["promptonsecuredesktop"]), (5, 1))
 
+    def test_diagnostic_data_at_zero_is_not_sharing_and_is_not_raised(self):
+        diag = next(i for i in P.TRACKING if i["id"] == "diag")
+        h, path, name = diag["vals"][0][:3]
+        k = (h, path.lower(), name.lower())
+        for v, sharing in ((0, False), (1, False), (2, True), (3, True)):
+            self.assertEqual(P.tracking_state(diag, FakeReg({k: (v, winreg.REG_DWORD)}).read), sharing, v)
+        fake = FakeReg({k: (0, winreg.REG_DWORD)})
+        with mock.patch.object(P, "REG", fake), mock.patch.object(P, "_admin", return_value=True),                 mock.patch.object(P, "tracking_read", lambda: {"items": []}):
+            r = P.tracking_set(["diag"], False)
+            self.assertEqual(fake.d[k][0], 0)   # it used to become 1 (Required), sharing more
+            self.assertIsNone(r["backup"])
+            fake.d[k] = (3, winreg.REG_DWORD)
+            P.tracking_set(["diag"], False)
+            self.assertEqual(fake.d[k][0], 1)
+
 
 if __name__ == "__main__":
     unittest.main()
