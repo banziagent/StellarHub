@@ -18,7 +18,7 @@ def _cats(root):
                         "default": True, "desc": ""}}
 
 
-class RecycleBinInTheTotals(unittest.TestCase):
+class _ThreeOldFiles(unittest.TestCase):
     def setUp(self):
         self.root = tempfile.mkdtemp(prefix="sh_cleantot_")
         old = time.time() - 30 * 86400
@@ -31,6 +31,8 @@ class RecycleBinInTheTotals(unittest.TestCase):
     def tearDown(self):
         shutil.rmtree(self.root, ignore_errors=True)
 
+
+class RecycleBinInTheTotals(_ThreeOldFiles):
     def test_deleted_never_goes_past_the_total(self):
         seen = []
         emptied = []
@@ -48,6 +50,41 @@ class RecycleBinInTheTotals(unittest.TestCase):
         self.assertEqual((last["freed"], last["totalBytes"]), (5300, 5300))
         for d in seen:
             self.assertLessEqual(d["deleted"], d["total"])
+
+
+class CancelHalfway(_ThreeOldFiles):
+    def _run(self, stop_after):
+        files = [os.path.join(self.root, f"f{i}.log") for i in range(3)]
+
+        def cancel():
+            return sum(not os.path.exists(f) for f in files) >= stop_after
+        seen = []
+        with mock.patch.object(cleaner, "categories", return_value=_cats(self.root)):
+            r = cleaner.clean(["t"], on_progress=seen.append, cancel=cancel, in_use={})
+        return r, [d for d in seen if d.get("id") == "t"]
+
+    def test_a_category_stopped_halfway_is_partial(self):
+        r, cat = self._run(1)
+        self.assertEqual(r["deleted"], 1)
+        self.assertTrue(r["cancelled"])
+        self.assertEqual(r["partial"], ["t"])   # the screen used to mark it "Cleaned"
+        self.assertTrue(cat[-1]["partial"])
+
+    def test_a_category_that_finished_before_the_cancel_is_not(self):
+        r, cat = self._run(3)
+        self.assertEqual(r["deleted"], 3)
+        self.assertEqual(r["partial"], [])
+        self.assertNotIn("partial", cat[-1])
+
+    def test_the_screen_keeps_a_partial_category_as_not_cleaned(self):
+        js = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "stellarhub", "ui", "js", "modules", "optimizer.js")
+        with open(js, encoding="utf-8") as fh:
+            src = fh.read()
+        self.assertIn("finish(d.id, d.catFreed, !!d.partial)", src)
+        self.assertIn("finish(id, f, (r.partial || []).includes(id))", src)
+        body = src[src.index("const finish = (id, freedHere, partial)"):]
+        body = body[:body.index("\n    ids.forEach")]
+        self.assertLess(body.index("if (partial) { onCat && onCat(c); return; }"), body.index("t('Cleaned')"))
 
 
 if __name__ == "__main__":

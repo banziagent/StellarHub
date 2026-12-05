@@ -882,7 +882,8 @@ def _report(counter, on_progress, t0, extra=None):
 
 def clean(ids, progress=None, days=TEMP_GRACE_DAYS, exclude=(), cancel=None, on_progress=None, in_use=None):
     """Clean the chosen categories. Returns {"freed", "deleted", "skipped", "cancelled", "per": {id: bytes}}.
-    The Recycle Bin's items and bytes are part of the totals ("6,000 of 1,000 files" otherwise).
+    The Recycle Bin's items and bytes are part of the totals ("6,000 of 1,000 files" otherwise). "partial" lists
+    the categories a Cancel stopped halfway (their files were not all gone through).
 
     on_progress(dict) gets real numbers several times a second: deleted, total, freed, current folder, files per
     second and estimated seconds left. cancel() is checked between files.
@@ -948,6 +949,7 @@ def clean(ids, progress=None, days=TEMP_GRACE_DAYS, exclude=(), cancel=None, on_
     tick = threading.Thread(target=ticker, daemon=True)
     tick.start()
     cancelled = False
+    partial = []   # a Cancel stopped them halfway: neither cleaned nor untouched
     try:
         for k, found, tidy in plans:
             if cancel and cancel():
@@ -967,12 +969,20 @@ def clean(ids, progress=None, days=TEMP_GRACE_DAYS, exclude=(), cancel=None, on_
                 continue
             if progress:
                 progress(0, tr(c["label"]))
+            with counter.lock:
+                went = counter.deleted + counter.skipped
             # temp folders show the folder being emptied; other categories their name
             _delete_list(found, counter, cancel, label="" if c.get("temp") else tr(c["label"]))
             for folder, remove_root in tidy:
                 _remove_empty_dirs(folder, remove_root=remove_root)  # never through links
             per[k] = counter.freed - before
-            _report(counter, on_progress, t0, {"id": k, "catFreed": per[k]})
+            with counter.lock:
+                cut = counter.deleted + counter.skipped - went < len(found)
+            extra = {"id": k, "catFreed": per[k]}
+            if cut and cancel and cancel():
+                partial.append(k)
+                extra["partial"] = True
+            _report(counter, on_progress, t0, extra)
         if cancel and cancel():
             cancelled = True
     finally:
@@ -981,4 +991,4 @@ def clean(ids, progress=None, days=TEMP_GRACE_DAYS, exclude=(), cancel=None, on_
     if progress:
         progress(1, tr("Done"))
     return {"freed": counter.freed, "deleted": counter.deleted, "skipped": counter.skipped,
-            "cancelled": cancelled, "per": per}
+            "cancelled": cancelled, "per": per, "partial": partial}

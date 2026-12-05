@@ -193,7 +193,7 @@ def clean(job, ids, opts=None):
     cats = cleaner.categories()
     admin = _admin()
     procs = {p["name"].lower() for p in rsys.list_processes()}
-    total = {"freed": 0, "deleted": 0, "skipped": 0, "per": {}, "skippedCats": [], "busyCats": [], "cancelled": False}
+    total = {"freed": 0, "deleted": 0, "skipped": 0, "per": {}, "partial": [], "skippedCats": [], "busyCats": [], "cancelled": False}
     run = []
     for cid in ids:
         c = cats.get(cid)
@@ -218,8 +218,9 @@ def clean(job, ids, opts=None):
     for k in ("freed", "deleted", "skipped", "cancelled"):
         total[k] = r[k]
     total["per"] = r["per"]
+    total["partial"] = r.get("partial", [])
     for cid, freed in r["per"].items():
-        job.progress(None, tr(cats[cid]["label"]), id=cid, catFreed=freed, force=True)
+        job.progress(None, tr(cats[cid]["label"]), id=cid, catFreed=freed, partial=cid in total["partial"], force=True)
     return total
 
 

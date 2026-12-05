@@ -302,17 +302,20 @@ const API = {
      current, rate, eta) several times a second; ctl.cancel() is filled in so the caller can stop it */
   async clean(ids, onCat, onStatus, ctl = {}) {
     const start = {}; ids.forEach(id => { const c = DB.clean.find(x => x.id === id); if (c) start[id] = c.size; });
-    const finish = (id, freedHere) => { const c = DB.clean.find(x => x.id === id); if (!c || c._done) return; c._done = true; c.size = Math.max(0, start[id] - freedHere); c.sel = false;
+    /* partial: a Cancel stopped it halfway, so it keeps what is left and its rows are not marked "Cleaned" */
+    const finish = (id, freedHere, partial) => { const c = DB.clean.find(x => x.id === id); if (!c || c._done) return; c._done = true; c.size = Math.max(0, start[id] - freedHere);
+      if (partial) { onCat && onCat(c); return; }
+      c.sel = false;
       if (c.rows) c.rows.forEach(r => { if (r.status === 'clean' && !skipNow.has(rowKey(r))) { r.status = 'done'; r.reason = t('Cleaned'); } });
       onCat && onCat(c); };
     ids.forEach(id => { const c = DB.clean.find(x => x.id === id); if (c) delete c._done; });
     if (REAL) {
       const p = SH.job('optimizer', 'clean', [ids, cleanOpts()], { sound: 'task', onProgress: m => { const d = m.data || {}; try { onStatus && onStatus(d); } catch (e) { console.error(e); }
-        if (d.id && d.catFreed !== undefined && start[d.id] !== undefined) finish(d.id, d.catFreed); } });
+        if (d.id && d.catFreed !== undefined && start[d.id] !== undefined) finish(d.id, d.catFreed, !!d.partial); } });
       ctl.cancel = () => p.cancel();
       const r = await p;
       if (r && r.needAdmin) { SH.requireAdmin(t('to make this change in Windows.')); const e = new Error(t('Needs administrator mode')); e.needAdmin = true; throw e; }
-      Object.entries(r.per || {}).forEach(([id, f]) => finish(id, f));
+      Object.entries(r.per || {}).forEach(([id, f]) => finish(id, f, (r.partial || []).includes(id)));
       publishJunk(); return r;
     }
     /* sample mode: the same shape of numbers, slowed down so the progress can be seen */
