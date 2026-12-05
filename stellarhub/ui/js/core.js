@@ -410,15 +410,32 @@ function interrupt(mine, kf) {
    that shows nothing but makes the element a surface of its own whose every change (a vitals bar) redrew a band the
    width of the window. So a zero blur is written as no filter, when the last frame keeps a transform: the element stays
    a stacking context and the box its positioned children are placed in, as the filter made it ('none', like the blur,
-   still wins over any filter of the stylesheet). The same look; the values are the last frame's (fill 'both' holds it). */
+   still wins over any filter of the stylesheet). The same look; the values are the last frame's (fill 'both' holds it).
+   Round 5: a last frame that moves nothing in 3D (translate3d(0,0,0), a perspective() in front of it, rotateX(0deg)) is
+   written in 2D (flat2d): a 3D transform, even one that moves nothing, keeps the element a composited layer of its own for
+   good (Home idle had 94 layers, a third of them such leftovers), and every frame the page draws lays out and draws each
+   layer. The 2D one keeps what the transform made the element (a stacking context, the box its positioned children are
+   placed in) and shows the same. o.settle 'drop': the last frame is what the stylesheet already shows (opacity 1, its own
+   transform), so the animation just goes: the stylesheet's own states (a press's scale) work again. */
 const ZERO_BLUR = /^blur\(0(px)?\)$/;
+const NO3D = /^(translate3d\(\s*0(px|%)?\s*,\s*0(px|%)?\s*,\s*0(px)?\s*\)|translateZ\(\s*0(px)?\s*\)|rotate[XYZ]\(\s*0(deg|rad|turn)?\s*\)|scale3d\(\s*1\s*,\s*1\s*,\s*1\s*\)|scaleZ\(\s*1\s*\)|perspective\([^()]*\))$/;
+const IS3D = /^(translate3d|translateZ|rotate[XYZ]|rotate3d|scale3d|scaleZ|perspective|matrix3d)\(/;
+function flat2d(tr, el) {
+  const s = String(tr).trim(), fns = s.match(/[a-zA-Z0-9]+\([^()]*\)/g);
+  if (!fns || s.replace(/[a-zA-Z0-9]+\([^()]*\)/g, '').trim()) return tr;
+  const keep = fns.filter(f => !NO3D.test(f));
+  if (keep.length === fns.length || keep.some(f => IS3D.test(f))) return tr;
+  /* a perspective() moves nothing on a flat element, but on a preserve-3d one it is its children's */
+  if (fns.some(f => f.startsWith('perspective')) && getComputedStyle(el).transformStyle === 'preserve-3d') return tr;
+  return keep.length ? keep.join(' ') : 'translate(0px)';
+}
 function settle(a, end) {
   const t = a.effect && a.effect.target;
   if (a.playState !== 'finished' || !t || !t.isConnected || (end.offset != null && end.offset !== 1)) return;
   const keepsBox = !!end.transform && end.transform !== 'none';
   for (const p in end) {
     if (NOT_PROP.has(p)) continue;
-    const v = p === 'filter' && keepsBox && ZERO_BLUR.test(String(end[p]).trim()) ? 'none' : String(end[p]);
+    const v = p === 'filter' && keepsBox && ZERO_BLUR.test(String(end[p]).trim()) ? 'none' : p === 'transform' ? flat2d(end[p], t) : String(end[p]);
     if (p.startsWith('--')) t.style.setProperty(p, v); else t.style[p] = v;
   }
   a.cancel();
@@ -445,7 +462,8 @@ function anim(el, kf, o = {}) {
   const fill = o.fill || 'both';
   const a = el.animate(kf, { duration: d, delay: (o.delay || 0) * motion(), easing: o.e || EASE.out, fill });
   a._shProps = kfProps(kf); a._shHold = fill === 'both' || fill === 'forwards';
-  if (o.settle && a._shHold && Array.isArray(kf) && kf.length) { const end = kf[kf.length - 1]; a.addEventListener('finish', () => settle(a, end)); }
+  if (o.settle === 'drop' && a._shHold) a.addEventListener('finish', () => { if (a.playState === 'finished') a.cancel(); });
+  else if (o.settle && a._shHold && Array.isArray(kf) && kf.length) { const end = kf[kf.length - 1]; a.addEventListener('finish', () => settle(a, end)); }
   if (!mine) liveAnims.set(el, mine = []);
   else if (mine.length > 6) { mine = mine.filter(x => x.playState !== 'idle'); liveAnims.set(el, mine); }
   mine.push(a);

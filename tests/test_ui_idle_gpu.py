@@ -47,6 +47,7 @@ def node(code):
 STAGE = r"""
 const state = { lite: false }; const motion = () => 1; const EASE = { out: 'o' };
 globalThis.innerWidth = 1000; globalThis.innerHeight = 800;
+globalThis.getComputedStyle = el => ({ transformStyle: el.t3d || 'flat' });
 class Style { setProperty(k, v) { this[k] = v; } }
 class Anim {
   constructor(el, kf, o) { this.el = el; this.kf = kf; this.o = o; this.playState = 'running'; this.ls = {}; this.effect = { target: el }; }
@@ -75,7 +76,7 @@ class EntranceSettles(unittest.TestCase):
           const during = style(el); a.end();
           out({ during, after: style(el), state: a.playState });""")
         self.assertEqual(got["during"], {})
-        self.assertEqual(got["after"], {"opacity": "1", "transform": "translate3d(0,0,0)", "filter": "none"})
+        self.assertEqual(got["after"], {"opacity": "1", "transform": "translate(0px)", "filter": "none"})
         self.assertEqual(got["state"], "idle")
 
     def test_without_settle_the_end_is_held_as_before(self):
@@ -92,7 +93,7 @@ class EntranceSettles(unittest.TestCase):
           anim(c, [{ opacity: 0, transform: 'perspective(1000px) translate3d(0,26px,-220px) rotateX(16deg)', filter: 'blur(10px)' },
                    { opacity: 1, transform: 'perspective(1000px) translate3d(0,0,0) rotateX(0deg)', filter: 'blur(0px)' }], { settle: true }).end();
           out([style(a).filter, style(b).filter, style(c).filter, style(c).transform]);""")
-        self.assertEqual(got, ["blur(0px)", "blur(0px)", "none", "perspective(1000px) translate3d(0,0,0) rotateX(0deg)"])
+        self.assertEqual(got, ["blur(0px)", "blur(0px)", "none", "translate(0px)"])
 
     def test_one_taken_over_gone_or_not_holding_is_left_alone(self):
         got = self.run_anim(r"""
@@ -103,6 +104,32 @@ class EntranceSettles(unittest.TestCase):
           const w = anim(d, [{ transform: 'scale(1)' }, { transform: 'scale(.97)', offset: .4 }], { settle: true }); w.end();
           out([style(a), style(b), style(c), style(d)]);""")
         self.assertEqual(got, [{}, {}, {}, {}])
+
+    def test_a_3d_end_that_moves_nothing_is_written_in_2d(self):
+        """round 5: a 3D transform that moves nothing kept the element a composited layer for good; the 2D one shows the same
+        and keeps the stacking context and the box for positioned children. Anything that does move in 3D stays as it is."""
+        got = self.run_anim(r"""
+          const ends = ['translate3d(0,0,0)', 'translate3d(0px, 0px, 0px)', 'translateX(-50%) translate3d(0,0,0) scale(1)',
+            'perspective(1000px) translate3d(0,0,0) rotateX(0deg)', 'translateZ(0)', 'scale3d(1,1,1) rotate(3deg)',
+            'translate3d(0,0,4px)', 'rotateX(10deg)', 'perspective(900px) rotateY(2deg)', 'scale(1)', 'none', 'translateY(var(--y)) translate3d(0,0,0)'];
+          const r = ends.map(t => { const el = new El(); anim(el, [{ opacity: 0 }, { opacity: 1, transform: t }], { settle: true }).end(); return style(el).transform; });
+          const p = new El(); p.t3d = 'preserve-3d';
+          anim(p, [{ opacity: 0 }, { opacity: 1, transform: 'perspective(1000px) translate3d(0,0,0)' }], { settle: true }).end();
+          out([...r, style(p).transform]);""")
+        self.assertEqual(got, ["translate(0px)", "translate(0px)", "translateX(-50%) scale(1)", "translate(0px)", "translate(0px)",
+                               "rotate(3deg)", "translate3d(0,0,4px)", "rotateX(10deg)", "perspective(900px) rotateY(2deg)", "scale(1)",
+                               "none", "translateY(var(--y)) translate3d(0,0,0)", "perspective(1000px) translate3d(0,0,0)"])
+
+    def test_drop_lets_the_stylesheet_show_the_end(self):
+        """settle 'drop' (Home's rows, the top bar and the dock): the last frame is the stylesheet's own look, so the ended
+        animation just goes and nothing is written (the stylesheet's :active scale works again)."""
+        got = self.run_anim(r"""
+          const el = new El(), b = new El();
+          const a = anim(el, [{ opacity: 0, transform: 'translate3d(-12px,0,0)' }, { opacity: 1, transform: 'translate3d(0,0,0)' }], { keep: true, settle: 'drop' });
+          const during = a.playState; a.end();
+          const x = anim(b, [{ opacity: 0 }, { opacity: 1 }], { settle: 'drop', fill: 'none' }); x.end();
+          out({ during, s: style(el), state: a.playState, other: x.playState });""")
+        self.assertEqual(got, {"during": "running", "s": {}, "state": "idle", "other": "finished"})
 
     def test_a_press_after_it_settles_the_same_way(self):
         got = self.run_anim(r"""
@@ -124,6 +151,11 @@ class HomeEntrancesSettle(unittest.TestCase):
         self.assertIn("{ opacity: 1, transform: 'scale(1)', filter: 'blur(0px)' }], { d: 520, delay: 100, e: EASE.out, settle: true }", home)
         self.assertIn("e: EASE.spring, settle: true }));", bento)
         self.assertIn("{ transform: 'scale(1)' }], { d: 320, e: EASE.out, settle: true }", bento)
+        # round 5: the rows that come in after the panels, the top bar and the dock let go of their entrance too
+        self.assertEqual(home.count("e: EASE.spring, keep: true, settle: 'drop' }"), 2)
+        shell = read("js", "shell.js")
+        self.assertIn("{ opacity: 1, transform: 'none' }], { d: 600, delay: 300, settle: 'drop' });", shell)
+        self.assertIn("{ d: 800, delay: 900, e: EASE.spring, settle: 'drop' });", shell)
 
 
 TH_STAGE = r"""

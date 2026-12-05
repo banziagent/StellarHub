@@ -132,7 +132,7 @@ function renderPending() {
     return `<button class="pend${x.alt ? ' alt' : ''}" data-go="${x.go}" data-tab="${x.tab}"><b>${num}</b><span>${n === 1 ? x.one : x.many}<small>${t('checked {ago}', { ago: ago(e.at) })}</small></span>${chev}</button>`;
   }).join('');
 }
-SH.on('pending', () => { renderPending(); if (state.view === 'home') $$('#pendList .pend').forEach((el, i) => anim(el, [{ opacity: .4 }, { opacity: 1 }], { d: 400, delay: i * 40, keep: true })); });
+SH.on('pending', () => { renderPending(); if (state.view === 'home') $$('#pendList .pend').forEach((el, i) => anim(el, [{ opacity: .4 }, { opacity: 1 }], { d: 400, delay: i * 40, keep: true, settle: 'drop' })); });
 
 /* ---------- running now: what the modules are doing for the user (SH.activity), live, and what finished while the
    user was elsewhere, until it is looked at. The rows are rebuilt only when the set changes; progress only patches
@@ -161,7 +161,7 @@ function renderActs() {
   if (sig !== box.dataset.sig) {
     const had = new Set((box.dataset.sig || '').split(','));
     box.dataset.sig = sig; box.innerHTML = items.map(actRow).join('');
-    $$('.pend', box).forEach((el, i) => { if (!had.has(el.dataset.k)) anim(el, [{ opacity: 0, transform: 'translate3d(0,-6px,0)' }, { opacity: 1, transform: 'none' }], { d: 420, delay: i * 40, e: EASE.spring }); });
+    $$('.pend', box).forEach((el, i) => { if (!had.has(el.dataset.k)) anim(el, [{ opacity: 0, transform: 'translate3d(0,-6px,0)' }, { opacity: 1, transform: 'none' }], { d: 420, delay: i * 40, e: EASE.spring, settle: 'drop' }); });
     return;
   }
   for (const x of items) {
@@ -299,8 +299,8 @@ SH.on('devices', () => { if (state.view === 'home' && !document.hidden) refreshP
 function intro(back) {
   const base = back ? 140 : 0;
   $$('[data-intro]', home).forEach((el, i) => anim(el, [{ opacity: 0, transform: 'translate3d(0,14px,0)', filter: 'blur(8px)' }, { opacity: 1, transform: 'translate3d(0,0,0)', filter: 'blur(0px)' }], { d: 620, delay: base + (back ? 0 : 420) + i * 60, e: EASE.spring, settle: true }));
-  $$('.vit', home).forEach((el, i) => anim(el, [{ opacity: 0, transform: 'translate3d(-12px,0,0)' }, { opacity: 1, transform: 'translate3d(0,0,0)' }], { d: 480, delay: base + (back ? 60 : 700) + i * 40, e: EASE.spring, keep: true }));
-  $$('.pend, .nx', home).forEach((el, i) => anim(el, [{ opacity: 0, transform: 'translate3d(12px,0,0)' }, { opacity: 1, transform: 'translate3d(0,0,0)' }], { d: 480, delay: base + (back ? 60 : 760) + i * 45, e: EASE.spring, keep: true }));
+  $$('.vit', home).forEach((el, i) => anim(el, [{ opacity: 0, transform: 'translate3d(-12px,0,0)' }, { opacity: 1, transform: 'translate3d(0,0,0)' }], { d: 480, delay: base + (back ? 60 : 700) + i * 40, e: EASE.spring, keep: true, settle: 'drop' }));
+  $$('.pend, .nx', home).forEach((el, i) => anim(el, [{ opacity: 0, transform: 'translate3d(12px,0,0)' }, { opacity: 1, transform: 'translate3d(0,0,0)' }], { d: 480, delay: base + (back ? 60 : 760) + i * 45, e: EASE.spring, keep: true, settle: 'drop' }));
   if (!back) $$('[data-count]', home).forEach(el => { if (el.dataset.count !== '') setTimeout(() => SH.countUp(el, +el.dataset.count), 700 * motion()); });
   if (!back) rows.forEach(r => { r.s.set(0); r.drawn = false; });
   setTimeout(readVitals, (back ? 100 : 850) * motion());
