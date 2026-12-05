@@ -489,6 +489,10 @@ def startup_list(job):
 def startup_set(ids, enabled):
     """Enables or disables like Task Manager does (reversible). ids: those of the entry (it can be a group)."""
     done = []
+    # all-users entries need administrator mode: asked before anything changes, so a group with a per-user entry first
+    # is never left half changed (its per-user entry off, said nowhere, nothing for Undo to put back)
+    if not _admin() and any(i.startswith(("run|HKLM", "folder|HKLM")) for i in ids):
+        return _need_admin()
     for i in ids:
         if i.startswith("pkg|"):
             _, pfn, tid = i.split("|", 2)
