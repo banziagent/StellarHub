@@ -105,21 +105,40 @@ class RendererProbe(unittest.TestCase):
 
 
 class PcSheetRefresh(unittest.TestCase):
-    def test_the_saved_sheet_comes_at_once_and_is_measured_again_after_the_start(self):
+    def saved(self, ts):
         from stellarhub.engine import system
         d = tempfile.mkdtemp()
         self.addCleanup(shutil.rmtree, d, True)
         cache = os.path.join(d, "pcinfo.json")
         with open(cache, "w", encoding="utf-8") as fh:
-            json.dump({"v": system.CACHE_VERSION, "ts": time.time(), "model": "Test PC", "components": [], "facts": {}}, fh)
+            json.dump({"v": system.CACHE_VERSION, "ts": ts, "model": "Test PC", "components": [], "facts": {}}, fh)
         with mock.patch.object(system, "_CACHE", cache), mock.patch.object(system, "_mem", None), \
                 mock.patch.object(system, "_refresh_async") as ra, mock.patch.object(system.fakepc, "active", return_value=False):
             t0 = time.monotonic()
             info = system.pc_info()
             self.assertLess(time.monotonic() - t0, 0.5)
         self.assertEqual(info["model"], "Test PC")
-        ra.assert_called_once_with(system.START_REFRESH_DELAY)
+        return ra
+
+    def test_the_saved_sheet_comes_at_once_and_is_measured_again_after_the_start(self):
+        from stellarhub.engine import system
+        self.saved(time.time() - system.STALE_AFTER - 60).assert_called_once_with(system.START_REFRESH_DELAY)
         self.assertGreaterEqual(system.START_REFRESH_DELAY, 10)
+
+    def test_a_sheet_measured_minutes_ago_in_this_windows_session_is_not_measured_again(self):
+        # round 4: a start right after another (an update, a restart) no longer pays the first measurement again
+        # (~6 s, ~2.7 s of CPU on a 2-core laptop); the running app keeps the same STALE_AFTER rule
+        self.saved(time.time() - 60).assert_not_called()
+
+    def test_after_windows_restarted_or_with_an_odd_time_it_is_measured_again(self):
+        from stellarhub.engine import system
+        now = 1_000_000.0
+        self.assertTrue(system._measured_this_session(now - 60, now=now, boot=now - 3600))
+        self.assertFalse(system._measured_this_session(now - 60, now=now, boot=now - 30))       # Windows started since
+        self.assertFalse(system._measured_this_session(now - system.STALE_AFTER - 1, now=now, boot=0))  # too old
+        self.assertFalse(system._measured_this_session(now + 60, now=now, boot=0))              # in the future: clock moved
+        for odd in (None, "x", True):
+            self.assertFalse(system._measured_this_session(odd, now=now, boot=0))
 
     def test_the_delayed_refresh_waits_then_measures_once(self):
         from stellarhub.engine import system

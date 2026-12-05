@@ -803,6 +803,18 @@ def _refresh_async(delay=0.0):
     threading.Thread(target=_refresh_bg, args=(delay,), daemon=True, name="pcinfo-refresh").start()
 
 
+def _measured_this_session(ts, now=None, boot=None):
+    """True when a saved measurement time `ts` is less than STALE_AFTER old and after Windows last started."""
+    if not isinstance(ts, (int, float)) or isinstance(ts, bool):
+        return False
+    now = time.time() if now is None else now
+    try:
+        boot = psutil.boot_time() if boot is None else boot
+    except Exception:  # noqa: BLE001  unknown: measure again, as before
+        return False
+    return boot < ts <= now and now - ts < STALE_AFTER
+
+
 def pc_info():
     """What was measured last (instantly); older than STALE_AFTER it is measured again in the background, so the
     next call (the UI asks again when Home is shown after a while) has the new data. The first time it waits."""
@@ -819,7 +831,12 @@ def pc_info():
         if not isinstance(cached, dict) or cached.get("v") != CACHE_VERSION:   # damaged (not an object) or older
             return pc_info_fresh()
         _mem = cached
-        _refresh_async(START_REFRESH_DELAY)  # the saved facts now; measured again once the start is over
+        # the saved facts now; measured again once the start is over, unless they were measured since Windows started
+        # and are as fresh as the running app keeps them (STALE_AFTER): the first measurement of a process costs ~6 s
+        # and ~2.7 s of CPU on a 2-core m3-6Y30 (WMI through .NET), paid again by a start right after another (an
+        # update, a restart). After a restart of Windows (a new build, a part changed) they are always measured again
+        if not _measured_this_session(cached.get("ts")):
+            _refresh_async(START_REFRESH_DELAY)
         return _localize(_mem)
     except (OSError, ValueError):
         return pc_info_fresh()
