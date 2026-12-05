@@ -149,8 +149,9 @@ html[data-int=min] .hv-bento *{animation:none!important}
 /* Lighter effects (round 5): the tiles lie flat. Their tilt with the mouse and the drawing and text floating above the card
    (translateZ under the tile's perspective) made every tile three composited layers (about 30 on Home), which the page
    lays out and the GPU draws at every frame; bento.js does not tilt them then. The drawing sits on the card, about 3 %
-   smaller than when it floated. */
-html[data-lite="1"] .hv-bento .tilt{will-change:auto;transform-style:flat}
+   smaller than when it floated. The border lights up at once on hover: its 200 ms colour fade drew the whole flat tile again
+   at every frame of it (Home with the mouse moving over the tiles: 86 % of a core for the page instead of 51 %). */
+html[data-lite="1"] .hv-bento .tilt{will-change:auto;transform-style:flat;transition:none}
 html[data-lite="1"] .hv-bento :is(.art,.meta){transform:none}
 @container (max-height:150px){html[data-lite="1"] .hv-bento :is(.a-ram,.a-ssd,.a-bat,.a-wif,.a-aud,.a-sys) .art{transform:translate(0,-50%)}}
 

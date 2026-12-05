@@ -131,7 +131,7 @@ class MosaicFlatWithLighterEffects(unittest.TestCase):
     def test_the_tiles_lie_flat_and_do_not_tilt(self):
         css = read("css", "home", "bento.css")
         js = read("js", "home", "bento.js")
-        self.assertIn('html[data-lite="1"] .hv-bento .tilt{will-change:auto;transform-style:flat}', css)
+        self.assertIn('html[data-lite="1"] .hv-bento .tilt{will-change:auto;transform-style:flat;transition:none}', css)
         self.assertIn('html[data-lite="1"] .hv-bento :is(.art,.meta){transform:none}', css)
         # no tilt, and the glow stays in the middle (on a flat tile each move of it drew the whole tile again)
         self.assertIn("if (SH.state.lite) { if (t.glow.style.length) t.glow.removeAttribute('style'); return; }", js)
