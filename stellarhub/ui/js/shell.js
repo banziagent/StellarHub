@@ -38,9 +38,22 @@ setInterval(() => { const v = SH.isIdle() ? '1' : '0'; if (ROOT.dataset.idle !==
 const starAlpha = new Spring(0, 40, 12); starAlpha.t = 1;
 SH.on('look', () => { starDirty = true; }); SH.on('setting', () => { starDirty = true; });
 tickers.add((dt, t) => { try { drawStars(dt, t); } catch (e) { console.error(e); starDirty = true; } }); /* a throw would make the loop drop the ticker for good: the sky would stay empty */
+/* Under the loading screen (#boot in index.html, opaque) the sky is drawn once, which readies the canvas (a canvas's
+   first draw is its slow one), and then not again until the screen starts to fade (bootDone: .out): it used to redraw
+   25 times a second (and the light sky at every step of its fade-in) for nobody, on the main thread, while the app
+   waits for Python, which needs the CPU then (round 6). Both times the sky is at its full opacity, as it was by the end
+   of a loading screen: the fade-in it had under the screen could not be seen. */
+const bootSky = document.getElementById('boot');
+let skyBoot = !!bootSky, skyBootDrawn = false;
 function drawStars(dt, t) {
   if (!(innerWidth > 0 && innerHeight > 0)) { starDirty = true; return; } /* minimized or not laid out yet: nothing to draw on */
   if (innerWidth !== SW || innerHeight !== SH_ || cv.width !== Math.round(SW * DPR)) sizeStars(); /* a resize event can be missed while hidden */
+  if (skyBoot) {
+    if (bootSky.isConnected && !bootSky.classList.contains('out')) {
+      if (skyBootDrawn) { starDirty = true; return; }
+      skyBootDrawn = true; starAlpha.set(S().stars ? 1 : 0);
+    } else { skyBoot = false; starDirty = true; starAlpha.set(S().stars ? 1 : 0); }
+  }
   for (const k of ['x', 'y']) if (!Number.isFinite(mouse[k].v) || !Number.isFinite(mouse[k].t)) { mouse[k].set(0); }
   if (!Number.isFinite(warp.v)) warp.set(0);
   mouse.x.step(dt); mouse.y.step(dt); warp.step(dt); starAlpha.t = S().stars ? 1 : 0; starAlpha.step(dt);
