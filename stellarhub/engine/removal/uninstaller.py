@@ -130,6 +130,9 @@ class Watch:
     abandon:       set by the user's "Stop waiting" or "Retry with windows": run_tracked stops waiting at once
                    (nothing is closed).
     interactive:   True with abandon for "Retry with windows": uninstall() then runs the uninstaller with its windows.
+    can_retry:     True while the run is a silent one that has not been retried yet: only then can "Retry with
+                   windows" open anything (an uninstaller already showing its windows would run twice, and a second
+                   retry opened nothing and ended the wait). uninstall() sets it.
     pids:          the processes in the job at the last look (for "Show window")."""
     LINGER_S = 20
     STALL_S = 150
@@ -139,12 +142,18 @@ class Watch:
         self.gone, self.on_stall = gone, on_stall
         self.abandon = threading.Event()
         self.interactive = False
+        self.can_retry = False
         self.pids = []
         self.stalled = False
 
     def stop_waiting(self, interactive=False):
+        """Stops waiting (and with interactive, retries with windows). False, and nothing changes, for a retry the
+        run can't have (see can_retry)."""
+        if interactive and not self.can_retry:
+            return False
         self.interactive = bool(interactive)
         self.abandon.set()
+        return True
 
     def _stall(self, idle):
         self.stalled = bool(idle)
@@ -298,19 +307,26 @@ def uninstall(p, quiet=False, cancel=None, on_tick=None, watch=None):
     cmd, is_quiet = progmod.uninstall_command(p, quiet)
     if not cmd:
         return {"ok": False, "error": tr("The program has no uninstaller"), "still_registered": True}
+    if watch is not None:
+        watch.can_retry = bool(is_quiet)
     r = run_tracked(cmd, cancel=cancel, on_tick=on_tick, watch=watch)
-    if r.get("abandoned") and watch is not None and watch.interactive:
+    if r.get("abandoned") and watch is not None and watch.interactive and is_quiet:
         # "Retry with windows": the silent run is left as it is (never closed) and the uninstaller opens with its windows
         icmd, _ = progmod.uninstall_command(p, False)
         if icmd:
             watch.abandon.clear()
             watch.interactive = False
+            watch.can_retry = False
             cmd, is_quiet = icmd, False
             r = {**run_tracked(icmd, cancel=cancel, on_tick=on_tick, watch=watch), "retried": True}
+    if watch is not None:
+        watch.can_retry = False
     # Steam and other launchers hand off to a process that was already running: wait for the entry to disappear
-    if not r["cancelled"] and p.get("kind") in ("steam",):
+    # (not after "Stop waiting": the user chose not to wait any more)
+    if not r["cancelled"] and not r.get("abandoned") and p.get("kind") in ("steam",):
         t0 = time.time()
-        while still_registered(p) and time.time() - t0 < 300 and not (cancel and cancel.is_set()):
+        while still_registered(p) and time.time() - t0 < 300 and not (cancel and cancel.is_set()) \
+                and not (watch is not None and watch.abandon.is_set()):
             if on_tick:
                 on_tick(time.time() - t0, r["processes"])
             time.sleep(1)

@@ -339,22 +339,23 @@ def _watch(job, p, **data):
     """The Watch for one program's uninstaller: Windows' list is asked whether it is gone (an uninstaller that leaves
     something open is not waited for), and a stall reaches the UI as data.stalled (seconds idle, 0 when it moves)."""
     w = uninstaller.Watch(gone=lambda: not uninstaller.still_registered(p),
-                          on_stall=lambda idle: job.progress(None, None, force=True, stalled=int(idle), **data))
+                          on_stall=lambda idle: job.progress(None, None, force=True, stalled=int(idle),
+                                                             retry=bool(idle) and w.can_retry, **data))
     _watches[p["id"]] = w
     return w
 
 
 def uninstall_wait(pid, action):
     """The user's answer while an uninstaller shows no activity: 'show' brings its windows to the front, 'windows'
-    stops waiting for the silent run and opens the uninstaller with its windows, 'stop' stops waiting. Nothing is
-    closed. Returns how many windows were shown ('show') or whether an uninstaller was running."""
+    stops waiting for the silent run and opens the uninstaller with its windows (only a silent run not retried yet:
+    data.retry says so), 'stop' stops waiting. Nothing is closed. Returns how many windows were shown ('show') or
+    whether the answer was taken."""
     w = _watches.get(pid)
     if w is None:
         return 0 if action == "show" else False
     if action == "show":
         return uninstaller.show_windows(w.pids)
-    w.stop_waiting(interactive=action == "windows")
-    return True
+    return w.stop_waiting(interactive=action == "windows")
 
 
 def uninstall(job, pid, opts=None):

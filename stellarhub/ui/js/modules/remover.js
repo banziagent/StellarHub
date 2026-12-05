@@ -505,7 +505,7 @@ function openFlow(progs, opts = {}) {
           setFoot(`<span class="t">${T('<b>{mode}</b> mode.', { mode: MODE_NAME[mode] })}</span><button class="btn ghost" id="rfCancel">${T('Stop waiting')}</button>`); wireCancel();
         }
         if (d.status === 'running') { arcT = Math.min(.9, arcT + .04); const u = $('#rfUd', body); if (u && d.detail) u.textContent = d.detail; }
-        stallSay(d.status === 'running' && d.stalled > 0 ? d.stalled : 0);
+        stallSay(d.status === 'running' && d.stalled > 0 ? d.stalled : 0, !!d.retry);
         if (d.status === 'done' || d.status === 'warn') { arcT = 1; const h = $('#rfUt', body); if (h) h.textContent = d.status === 'done' ? T('Uninstaller finished') : T('The uninstaller finished with warnings'); const u = $('#rfUp', body); if (u) u.textContent = d.detail || T('Now we look for what it left behind.'); }
       }
       if (d.step === 'scan') {
@@ -522,19 +522,20 @@ function openFlow(progs, opts = {}) {
     /* no activity for a while (uninstaller.Watch, data.stalled): ask, never close anything. Stop waiting here is the
        footer's: the uninstaller is left open and nothing else is touched */
     let stallOn = false;
-    function stallSay(idle) {
+    /* retry: the engine can still open the uninstaller with its windows (a silent run not retried yet) */
+    function stallSay(idle, retry) {
       const box = $('#rfStall', body); if (!box) return;
       if (!idle) { if (stallOn) { stallOn = false; box.hidden = true; box.innerHTML = ''; } return; }
       if (stallOn) return; stallOn = true;
       box.innerHTML = `<p>${ic('alert')}<span>${esc(T("{name} has shown no activity for {time}. It may be waiting for an answer in a window you can't see.", { name: one.name, time: durTxt(idle) }))}</span></p>
-        <div class="rq-sb"><button class="btn sm sec" data-w="show">${T('Show window')}</button>${mode === 'silent' ? `<button class="btn sm sec" data-w="windows">${T('Retry with windows')}</button>` : ''}<button class="btn sm ghost" data-w="stop">${T('Stop waiting')}</button></div>`;
+        <div class="rq-sb"><button class="btn sm sec" data-w="show">${T('Show window')}</button>${retry ? `<button class="btn sm sec" data-w="windows">${T('Retry with windows')}</button>` : ''}<button class="btn sm ghost" data-w="stop">${T('Stop waiting')}</button></div>`;
       box.hidden = false; anim(box, [{ opacity: 0, transform: 'translate3d(0,6px,0)' }, { opacity: 1, transform: 'none' }], { d: 320, e: EASE.spring });
       box.onclick = async e => {
         const b = e.target.closest('[data-w]'); if (!b) return; const w = b.dataset.w;
         if (w !== 'show') $$('button', box).forEach(x => { x.disabled = true; });
         let r; try { r = await SH.engine('remover', 'uninstall_wait', one.eid, w); } catch (err) { SH.toast(jobErr(err), { kind: 'error' }); return; }
         if (w === 'show') { if (!r) SH.toast(T('The uninstaller has no window to show.')); return; }
-        if (w === 'windows') { SH.toast(T('The uninstaller opens again with its windows. Follow its steps.')); const h = $('#rfUt', body); if (h) h.textContent = T('Waiting for the uninstaller'); }
+        if (w === 'windows' && r) { SH.toast(T('The uninstaller opens again with its windows. Follow its steps.')); const h = $('#rfUt', body); if (h) h.textContent = T('Waiting for the uninstaller'); }
         stallSay(0);
       };
     }
@@ -818,11 +819,11 @@ function renderBatch(el) {
   /* an uninstaller with no activity for a while (uninstaller.Watch, data.stalled): StellarHub asks instead of waiting
      for ever, and never closes anything by itself */
   const stallBox = $('#rbStall', el); let stallFor = null;
-  function stallSay(p, idle) {
+  function stallSay(p, idle, retry) {
     if (!p) { if (stallFor) { stallFor = null; stallBox.hidden = true; stallBox.innerHTML = ''; } return; }
     if (stallFor === p) return; stallFor = p;
     stallBox.innerHTML = `<p>${ic('alert')}<span>${esc(T("{name} has shown no activity for {time}. It may be waiting for an answer in a window you can't see.", { name: p.name, time: durTxt(idle) }))}</span></p>
-      <div class="rq-sb"><button class="btn sm sec" data-w="show">${T('Show window')}</button><button class="btn sm sec" data-w="windows">${T('Retry with windows')}</button><button class="btn sm ghost" data-w="stop">${T('Stop waiting')}</button></div>`;
+      <div class="rq-sb"><button class="btn sm sec" data-w="show">${T('Show window')}</button>${retry ? `<button class="btn sm sec" data-w="windows">${T('Retry with windows')}</button>` : ''}<button class="btn sm ghost" data-w="stop">${T('Stop waiting')}</button></div>`;
     stallBox.hidden = false; anim(stallBox, [{ opacity: 0, transform: 'translate3d(0,6px,0)' }, { opacity: 1, transform: 'none' }], { d: 320, e: EASE.spring });
     const row = $(`.qi[data-p="${p.id}"]`, queue); if (row && row.scrollIntoView) row.scrollIntoView({ block: 'nearest' });  /* the queue is shorter now */
   }
@@ -832,7 +833,7 @@ function renderBatch(el) {
     if (w !== 'show') $$('button', stallBox).forEach(x => { x.disabled = true; });
     let r; try { r = await SH.engine('remover', 'uninstall_wait', p.eid, w); } catch (err) { SH.toast(jobErr(err), { kind: 'error' }); return; }
     if (w === 'show') { if (!r) SH.toast(T('The uninstaller has no window to show.')); return; }
-    if (w === 'windows') SH.toast(T('The uninstaller opens again with its windows. Follow its steps.'));
+    if (w === 'windows' && r) SH.toast(T('The uninstaller opens again with its windows. Follow its steps.'));
     stallSay(null);
   });
   list.addEventListener('click', e => { if (running || finished) return; const r = e.target.closest('.pr'); if (!r) return; const id = r.dataset.p; sel.has(id) ? sel.delete(id) : sel.add(id); const c = $('.check', r); c.classList.toggle('on', sel.has(id)); anim(c, [{ transform: 'scale(.75)' }, { transform: 'none' }], { d: 320, e: EASE.spring }); drawQueue(); });
@@ -880,7 +881,7 @@ function renderBatch(el) {
               if (st === 'scan') { setChip(p, T('Looking for leftovers'), 'acc', .85); goSay(T('Looking for leftovers: {name}', { name: p.name }), 'search'); }
               else { setChip(p, T('Uninstalling'), 'acc', .6); goSay(T('Uninstalling {name}…', { name: p.name }), 'remover'); }
             }
-            stallSay(st === 'uninstall' && d.stalled > 0 ? p : null, d.stalled);
+            stallSay(st === 'uninstall' && d.stalled > 0 ? p : null, d.stalled, !!d.retry);
           } else {
             stallSay(null); if (cur && cur.p === p) endCur();
             setChip(p, d.status === 'done' ? T('Done') : d.status === 'warn' ? T('With warnings') : T('Failed'), d.status === 'error' ? 'bad' : d.status === 'warn' ? 'warn' : 'ok', 1);
