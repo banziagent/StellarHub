@@ -88,5 +88,21 @@
   "{n}\" built-in screen": "{n}\" 内置屏幕",
   "built-in screen": "内置屏幕",
   "Controller built in": "内置手柄",
-  "None of your routines is on.": "你的例程都没有开启。"
+  "None of your routines is on.": "你的例程都没有开启。",
+  "Looks for new drivers and program updates, measures what can be cleaned and what slows down the start, and checks privacy and security. Nothing changes: you review each result.": "查找新驱动程序和程序更新，测量可清理的内容和拖慢启动的项目，并检查隐私与安全。不会更改任何内容：每个结果都由你来查看。",
+  "Check everything": "全部检查",
+  "app slows down the start": "个应用拖慢启动",
+  "apps slow down the start": "个应用拖慢启动",
+  "privacy or security warning": "条隐私或安全警告",
+  "privacy or security warnings": "条隐私或安全警告",
+  "StellarHub is still getting ready. Try again in a moment.": "StellarHub 仍在准备中。请稍后再试。",
+  "Checking everything": "正在全部检查",
+  "Checking… {n} of {total}": "正在检查… 第 {n} 项，共 {total} 项",
+  "Check-up done: 1 thing to review.": "检查完成：有 1 项需要查看。",
+  "Check-up done: {n} things to review.": "检查完成：有 {n} 项需要查看。",
+  "Check-up done: everything looks fine.": "检查完成：一切正常。",
+  "1 check could not finish.": "有 1 项检查未能完成。",
+  "{n} checks could not finish.": "有 {n} 项检查未能完成。",
+  "Check-up": "全面检查",
+  "Check everything: drivers, updates, cleanup, startup and privacy": "全部检查：驱动程序、更新、清理、启动项和隐私"
 }

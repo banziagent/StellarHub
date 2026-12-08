@@ -88,5 +88,21 @@
   "{n}\" built-in screen": "écran intégré de {n}\"",
   "built-in screen": "écran intégré",
   "Controller built in": "Manette intégrée",
-  "None of your routines is on.": "Aucune de vos routines n’est activée."
+  "None of your routines is on.": "Aucune de vos routines n’est activée.",
+  "Looks for new drivers and program updates, measures what can be cleaned and what slows down the start, and checks privacy and security. Nothing changes: you review each result.": "Recherche de nouveaux pilotes et des mises à jour de programmes, mesure ce qui peut être nettoyé et ce qui ralentit le démarrage, et vérifie la confidentialité et la sécurité. Rien n'est modifié : vous examinez chaque résultat.",
+  "Check everything": "Tout vérifier",
+  "app slows down the start": "application ralentit le démarrage",
+  "apps slow down the start": "applications ralentissent le démarrage",
+  "privacy or security warning": "alerte de confidentialité ou de sécurité",
+  "privacy or security warnings": "alertes de confidentialité ou de sécurité",
+  "StellarHub is still getting ready. Try again in a moment.": "StellarHub se prépare encore. Réessayez dans un instant.",
+  "Checking everything": "Vérification complète",
+  "Checking… {n} of {total}": "Vérification… {n} sur {total}",
+  "Check-up done: 1 thing to review.": "Vérification terminée : 1 élément à examiner.",
+  "Check-up done: {n} things to review.": "Vérification terminée : {n} éléments à examiner.",
+  "Check-up done: everything looks fine.": "Vérification terminée : tout semble en ordre.",
+  "1 check could not finish.": "1 vérification n'a pas pu aboutir.",
+  "{n} checks could not finish.": "{n} vérifications n'ont pas pu aboutir.",
+  "Check-up": "Vérification complète",
+  "Check everything: drivers, updates, cleanup, startup and privacy": "Tout vérifier : pilotes, mises à jour, nettoyage, démarrage et confidentialité"
 }

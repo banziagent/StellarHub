@@ -88,5 +88,21 @@
   "{n}\" built-in screen": "tela integrada de {n}\"",
   "built-in screen": "tela integrada",
   "Controller built in": "Controle integrado",
-  "None of your routines is on.": "Nenhuma das suas rotinas está ativada."
+  "None of your routines is on.": "Nenhuma das suas rotinas está ativada.",
+  "Looks for new drivers and program updates, measures what can be cleaned and what slows down the start, and checks privacy and security. Nothing changes: you review each result.": "Procura drivers novos e atualizações de programas, mede o que pode ser limpo e o que deixa a inicialização lenta, e verifica a privacidade e a segurança. Nada é alterado: você revisa cada resultado.",
+  "Check everything": "Verificar tudo",
+  "app slows down the start": "app deixa a inicialização lenta",
+  "apps slow down the start": "apps deixam a inicialização lenta",
+  "privacy or security warning": "aviso de privacidade ou segurança",
+  "privacy or security warnings": "avisos de privacidade ou segurança",
+  "StellarHub is still getting ready. Try again in a moment.": "O StellarHub ainda está se preparando. Tente de novo em um instante.",
+  "Checking everything": "Verificando tudo",
+  "Checking… {n} of {total}": "Verificando… {n} de {total}",
+  "Check-up done: 1 thing to review.": "Verificação concluída: 1 item para revisar.",
+  "Check-up done: {n} things to review.": "Verificação concluída: {n} itens para revisar.",
+  "Check-up done: everything looks fine.": "Verificação concluída: está tudo certo.",
+  "1 check could not finish.": "1 verificação não pôde terminar.",
+  "{n} checks could not finish.": "{n} verificações não puderam terminar.",
+  "Check-up": "Verificação completa",
+  "Check everything: drivers, updates, cleanup, startup and privacy": "Verificar tudo: drivers, atualizações, limpeza, inicialização e privacidade"
 }

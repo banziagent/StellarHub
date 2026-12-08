@@ -88,5 +88,21 @@
   "{n}\" built-in screen": "pantalla integrada de {n}\"",
   "built-in screen": "pantalla integrada",
   "Controller built in": "Mando integrado",
-  "None of your routines is on.": "Ninguna de tus rutinas está activada."
+  "None of your routines is on.": "Ninguna de tus rutinas está activada.",
+  "Looks for new drivers and program updates, measures what can be cleaned and what slows down the start, and checks privacy and security. Nothing changes: you review each result.": "Busca controladores nuevos y actualizaciones de programas, mide lo que se puede limpiar y lo que hace lento el arranque, y revisa la privacidad y la seguridad. No cambia nada: tú revisas cada resultado.",
+  "Check everything": "Revisar todo",
+  "app slows down the start": "app hace lento el arranque",
+  "apps slow down the start": "apps hacen lento el arranque",
+  "privacy or security warning": "aviso de privacidad o seguridad",
+  "privacy or security warnings": "avisos de privacidad o seguridad",
+  "StellarHub is still getting ready. Try again in a moment.": "StellarHub todavía se está preparando. Vuelve a intentarlo en un momento.",
+  "Checking everything": "Revisando todo",
+  "Checking… {n} of {total}": "Revisando… {n} de {total}",
+  "Check-up done: 1 thing to review.": "Revisión terminada: 1 cosa para revisar.",
+  "Check-up done: {n} things to review.": "Revisión terminada: {n} cosas para revisar.",
+  "Check-up done: everything looks fine.": "Revisión terminada: todo se ve bien.",
+  "1 check could not finish.": "1 revisión no pudo terminar.",
+  "{n} checks could not finish.": "{n} revisiones no pudieron terminar.",
+  "Check-up": "Revisión completa",
+  "Check everything: drivers, updates, cleanup, startup and privacy": "Revisar todo: controladores, actualizaciones, limpieza, arranque y privacidad"
 }

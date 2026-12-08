@@ -380,5 +380,17 @@
   "This controller now uses a storage controller driver ({now}), such as Intel Rapid Storage Technology. This one is the standard AHCI driver for {kind}: the disks would be run by it instead, even at the same version. Install it only if you know you need it.": "Цей контролер зараз працює з драйвером контролера сховища ({now}), наприклад Intel Rapid Storage Technology. Цей — стандартний драйвер AHCI для класу «{kind}»: диски перейдуть на нього, навіть якщо версія та сама. Встановлюйте його, лише якщо точно знаєте, що він потрібен.",
   "Windows Update files this driver under a different kind from the one in use ({now}) and doesn’t say which file or service it installs. Install it only if you know you need it.": "Центр оновлення Windows відносить цей драйвер до іншого типу, ніж той, що використовується ({now}), і не повідомляє, який файл або службу він встановлює. Встановлюйте його, лише якщо точно знаєте, що він потрібен.",
   "The device now uses a driver of the kind {from} ({now}); this one installs as {to}. Install it only if you know you need it.": "Зараз пристрій використовує драйвер типу «{from}» ({now}), а цей встановлюється як «{to}». Встановлюйте його, лише якщо точно знаєте, що він потрібен.",
-  "This device could not be identified. Nothing was changed.": "Не вдалося визначити цей пристрій. Нічого не змінено."
+  "This device could not be identified. Nothing was changed.": "Не вдалося визначити цей пристрій. Нічого не змінено.",
+  "Installs this same driver again on this device, to repair it.": "Встановлює цей самий драйвер на цей пристрій ще раз, щоб виправити його.",
+  "to reinstall a driver.": "щоб перевстановити драйвер.",
+  "Reinstall this driver": "Перевстановити цей драйвер",
+  "{name} will get its current driver, the <b>{pkg}</b> package, installed again. This repairs a driver whose files or settings broke. A restore point is created first. It may ask for a restart.": "Для {name} буде заново встановлено поточний драйвер — пакет <b>{pkg}</b>. Це виправляє драйвер, у якого пошкоджено файли чи налаштування. Спершу створюється точка відновлення. Може знадобитися перезавантаження.",
+  "Installing the driver again": "Повторне встановлення драйвера",
+  "{name}: driver installed again. Restart to finish.": "{name}: драйвер встановлено заново. Перезавантажте ПК, щоб завершити.",
+  "{name}: driver installed again.": "{name}: драйвер встановлено заново.",
+  "Driver reinstalled": "Драйвер перевстановлено",
+  "The {n} drivers from the {date} backup will be installed. Any that are already the same or newer stay as they are. A restore point is created first. It may ask for a restart.": "Буде встановлено {n} драйверів із резервної копії від {date}. Ті, що вже такі самі або новіші, залишаться як є. Спершу створюється точка відновлення. Може знадобитися перезавантаження.",
+  "StellarHub: before reinstalling drivers from a backup": "StellarHub: перед перевстановленням драйверів із резервної копії",
+  "StellarHub: before reinstalling a driver": "StellarHub: перед перевстановленням драйвера",
+  "Reinstall drivers from a backup": "Перевстановити драйвери з резервної копії"
 }

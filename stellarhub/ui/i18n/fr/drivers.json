@@ -380,5 +380,17 @@
   "This controller now uses a storage controller driver ({now}), such as Intel Rapid Storage Technology. This one is the standard AHCI driver for {kind}: the disks would be run by it instead, even at the same version. Install it only if you know you need it.": "Ce contrôleur utilise actuellement un pilote de contrôleur de stockage ({now}), comme Intel Rapid Storage Technology. Celui-ci est le pilote AHCI standard pour {kind} : les disques fonctionneraient avec lui à la place, même à version égale. Ne l'installez que si vous savez en avoir besoin.",
   "Windows Update files this driver under a different kind from the one in use ({now}) and doesn’t say which file or service it installs. Install it only if you know you need it.": "Windows Update classe ce pilote dans un autre type que celui utilisé ({now}) et n'indique pas quel fichier ou service il installe. Ne l'installez que si vous savez en avoir besoin.",
   "The device now uses a driver of the kind {from} ({now}); this one installs as {to}. Install it only if you know you need it.": "Le périphérique utilise actuellement un pilote du type {from} ({now}) ; celui-ci s'installe comme {to}. Ne l'installez que si vous savez en avoir besoin.",
-  "This device could not be identified. Nothing was changed.": "Impossible d'identifier cet appareil. Rien n'a été modifié."
+  "This device could not be identified. Nothing was changed.": "Impossible d'identifier cet appareil. Rien n'a été modifié.",
+  "Installs this same driver again on this device, to repair it.": "Réinstalle ce même pilote sur cet appareil, pour le réparer.",
+  "to reinstall a driver.": "pour réinstaller un pilote.",
+  "Reinstall this driver": "Réinstaller ce pilote",
+  "{name} will get its current driver, the <b>{pkg}</b> package, installed again. This repairs a driver whose files or settings broke. A restore point is created first. It may ask for a restart.": "{name} recevra à nouveau son pilote actuel, le paquet <b>{pkg}</b>. Cela répare un pilote dont les fichiers ou les réglages sont endommagés. Un point de restauration est créé d'abord. Un redémarrage peut être demandé.",
+  "Installing the driver again": "Réinstallation du pilote",
+  "{name}: driver installed again. Restart to finish.": "{name} : pilote réinstallé. Redémarrez pour terminer.",
+  "{name}: driver installed again.": "{name} : pilote réinstallé.",
+  "Driver reinstalled": "Pilote réinstallé",
+  "The {n} drivers from the {date} backup will be installed. Any that are already the same or newer stay as they are. A restore point is created first. It may ask for a restart.": "Les {n} pilotes de la sauvegarde du {date} seront installés. Ceux qui sont déjà identiques ou plus récents restent tels quels. Un point de restauration est créé d'abord. Un redémarrage peut être demandé.",
+  "StellarHub: before reinstalling drivers from a backup": "StellarHub : avant de réinstaller des pilotes depuis une sauvegarde",
+  "StellarHub: before reinstalling a driver": "StellarHub : avant de réinstaller un pilote",
+  "Reinstall drivers from a backup": "Réinstaller les pilotes depuis une sauvegarde"
 }

@@ -380,5 +380,17 @@
   "This controller now uses a storage controller driver ({now}), such as Intel Rapid Storage Technology. This one is the standard AHCI driver for {kind}: the disks would be run by it instead, even at the same version. Install it only if you know you need it.": "このコントローラーは現在ストレージ コントローラー ドライバー ({now}) を使っています (Intel Rapid Storage Technology など)。これは {kind} 用の標準 AHCI ドライバーで、バージョンが同じでもディスクはこのドライバーで動くようになります。必要だとわかっている場合にのみインストールしてください。",
   "Windows Update files this driver under a different kind from the one in use ({now}) and doesn’t say which file or service it installs. Install it only if you know you need it.": "Windows Update はこのドライバーを使用中のもの ({now}) とは別の種類に分類しており、どのファイルやサービスをインストールするかは示していません。必要だとわかっている場合にのみインストールしてください。",
   "The device now uses a driver of the kind {from} ({now}); this one installs as {to}. Install it only if you know you need it.": "このデバイスは現在 {from} の種類のドライバー ({now}) を使っています。このドライバーは {to} としてインストールされます。必要だとわかっている場合にのみインストールしてください。",
-  "This device could not be identified. Nothing was changed.": "このデバイスを特定できませんでした。何も変更していません。"
+  "This device could not be identified. Nothing was changed.": "このデバイスを特定できませんでした。何も変更していません。",
+  "Installs this same driver again on this device, to repair it.": "このデバイスに同じドライバーをもう一度インストールして修復します。",
+  "to reinstall a driver.": "ドライバーを再インストールするため。",
+  "Reinstall this driver": "このドライバーを再インストール",
+  "{name} will get its current driver, the <b>{pkg}</b> package, installed again. This repairs a driver whose files or settings broke. A restore point is created first. It may ask for a restart.": "{name} に現在のドライバー（<b>{pkg}</b> パッケージ）をもう一度インストールします。ファイルや設定が壊れたドライバーを修復できます。先に復元ポイントを作成します。再起動を求められる場合があります。",
+  "Installing the driver again": "ドライバーを再インストールしています",
+  "{name}: driver installed again. Restart to finish.": "{name}：ドライバーを再インストールしました。完了するには再起動してください。",
+  "{name}: driver installed again.": "{name}：ドライバーを再インストールしました。",
+  "Driver reinstalled": "ドライバーを再インストールしました",
+  "The {n} drivers from the {date} backup will be installed. Any that are already the same or newer stay as they are. A restore point is created first. It may ask for a restart.": "{date} のバックアップにある {n} 個のドライバーをインストールします。すでに同じか新しいものはそのままです。先に復元ポイントを作成します。再起動を求められる場合があります。",
+  "StellarHub: before reinstalling drivers from a backup": "StellarHub: バックアップからドライバーを再インストールする前",
+  "StellarHub: before reinstalling a driver": "StellarHub: ドライバーを再インストールする前",
+  "Reinstall drivers from a backup": "バックアップからドライバーを再インストール"
 }

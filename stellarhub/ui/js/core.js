@@ -845,6 +845,17 @@ function setPending(key, n) {
   const p = { ...(state.settings.pending || {}) }; p[key] = { n, at: Date.now() };
   state.settings.pending = undefined; setSetting('pending', p); emit('pending', p);
 }
+/* The check-up (3.4, #45: "one click that checks everything"). Each module adds its own read-only check, the same one
+   its Analyze / Search button runs, so its tabs show the results afterwards: SH.checkup.add('drivers', { order, run })
+   where run() resolves once the module published what it found (setPending). Home's "Check everything" runs them one
+   after another (a weak PC is not asked for four searches at once). Nothing here changes the PC: each row opens its
+   module, where every change is shown and confirmed as always. */
+const checkups = new Map();
+const checkup = {
+  add(key, o) { if (o && typeof o.run === 'function') checkups.set(key, { order: 9, ...o }); },
+  list: () => [...checkups.entries()].sort((a, b) => a[1].order - b[1].order).map(([k]) => k),
+  run: key => { const c = checkups.get(key); return c ? Promise.resolve().then(c.run) : Promise.resolve(null); },
+};
 
 /* ---------- activities: long work of a module, followed from anywhere ----------
    const h = SH.activity.start('storage', { key: 'scan', label: SH.t('Scanning'), go: { tab: 'map' } });
@@ -1438,7 +1449,7 @@ window.SH = Object.assign(window.SH || {}, {
   $, $$, ROOT, state, DEFAULTS, FACT, ORBIT, motion, effInt, on, emit, call, apiReady, loadSettings, sanitizeSettings, setSetting, compIcon,
   resolveMode, applyMode, tone,
   THEMES, themeName,
-  engine, job, activity, logActivity, activityText, fmtUptime, setPending, Spring, springEase, EASE, anim, assemble, tickers, fmt1, fmtInt, fmtPct, fmtLocalDate, PCT_SP, fmtBytes, countUp, rollNumber, fitText, esc,
+  engine, job, activity, logActivity, activityText, fmtUptime, setPending, checkup, Spring, springEase, EASE, anim, assemble, tickers, fmt1, fmtInt, fmtPct, fmtLocalDate, PCT_SP, fmtBytes, countUp, rollNumber, fitText, esc,
   ic, icons, emptyState, emptyArt, ago, lastRun, onScreen, autoAnalyze, chartKit, PC, MODS, modById, registry, module, homeVariant, actions,
   sortable,
   go: () => {}, toast: () => {}, openComponent: () => {}, sfScan, sound,

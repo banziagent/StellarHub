@@ -380,5 +380,17 @@
   "This controller now uses a storage controller driver ({now}), such as Intel Rapid Storage Technology. This one is the standard AHCI driver for {kind}: the disks would be run by it instead, even at the same version. Install it only if you know you need it.": "Этот контроллер сейчас работает с драйвером контроллера хранилища ({now}), например Intel Rapid Storage Technology. Этот — стандартный драйвер AHCI для класса «{kind}»: диски перейдут на него, даже если версия та же. Устанавливайте его, только если точно знаете, что он нужен.",
   "Windows Update files this driver under a different kind from the one in use ({now}) and doesn’t say which file or service it installs. Install it only if you know you need it.": "Windows Update относит этот драйвер к другому типу, чем используемый ({now}), и не сообщает, какой файл или службу он устанавливает. Устанавливайте его, только если точно знаете, что он нужен.",
   "The device now uses a driver of the kind {from} ({now}); this one installs as {to}. Install it only if you know you need it.": "Сейчас устройство использует драйвер типа «{from}» ({now}), а этот устанавливается как «{to}». Устанавливайте его, только если точно знаете, что он нужен.",
-  "This device could not be identified. Nothing was changed.": "Не удалось определить это устройство. Ничего не изменено."
+  "This device could not be identified. Nothing was changed.": "Не удалось определить это устройство. Ничего не изменено.",
+  "Installs this same driver again on this device, to repair it.": "Устанавливает этот же драйвер на это устройство заново, чтобы исправить его.",
+  "to reinstall a driver.": "чтобы переустановить драйвер.",
+  "Reinstall this driver": "Переустановить этот драйвер",
+  "{name} will get its current driver, the <b>{pkg}</b> package, installed again. This repairs a driver whose files or settings broke. A restore point is created first. It may ask for a restart.": "Для {name} будет заново установлен текущий драйвер — пакет <b>{pkg}</b>. Это исправляет драйвер, у которого повреждены файлы или настройки. Сначала создаётся точка восстановления. Может потребоваться перезагрузка.",
+  "Installing the driver again": "Повторная установка драйвера",
+  "{name}: driver installed again. Restart to finish.": "{name}: драйвер установлен заново. Перезагрузите ПК, чтобы завершить.",
+  "{name}: driver installed again.": "{name}: драйвер установлен заново.",
+  "Driver reinstalled": "Драйвер переустановлен",
+  "The {n} drivers from the {date} backup will be installed. Any that are already the same or newer stay as they are. A restore point is created first. It may ask for a restart.": "Будут установлены {n} драйверов из резервной копии от {date}. Те, что уже такие же или новее, останутся как есть. Сначала создаётся точка восстановления. Может потребоваться перезагрузка.",
+  "StellarHub: before reinstalling drivers from a backup": "StellarHub: перед переустановкой драйверов из резервной копии",
+  "StellarHub: before reinstalling a driver": "StellarHub: перед переустановкой драйвера",
+  "Reinstall drivers from a backup": "Переустановить драйверы из резервной копии"
 }

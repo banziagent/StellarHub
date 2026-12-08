@@ -380,5 +380,17 @@
   "This controller now uses a storage controller driver ({now}), such as Intel Rapid Storage Technology. This one is the standard AHCI driver for {kind}: the disks would be run by it instead, even at the same version. Install it only if you know you need it.": "Questo controller ora usa un driver per controller di archiviazione ({now}), come Intel Rapid Storage Technology. Questo è il driver AHCI standard per {kind}: i dischi passerebbero a funzionare con questo, anche alla stessa versione. Installalo solo se sai che ti serve.",
   "Windows Update files this driver under a different kind from the one in use ({now}) and doesn’t say which file or service it installs. Install it only if you know you need it.": "Windows Update classifica questo driver in un tipo diverso da quello in uso ({now}) e non dice quale file o servizio installa. Installalo solo se sai che ti serve.",
   "The device now uses a driver of the kind {from} ({now}); this one installs as {to}. Install it only if you know you need it.": "Il dispositivo ora usa un driver del tipo {from} ({now}); questo si installa come {to}. Installalo solo se sai che ti serve.",
-  "This device could not be identified. Nothing was changed.": "Impossibile identificare questo dispositivo. Non è stato modificato nulla."
+  "This device could not be identified. Nothing was changed.": "Impossibile identificare questo dispositivo. Non è stato modificato nulla.",
+  "Installs this same driver again on this device, to repair it.": "Installa di nuovo questo stesso driver su questo dispositivo, per ripararlo.",
+  "to reinstall a driver.": "per reinstallare un driver.",
+  "Reinstall this driver": "Reinstalla questo driver",
+  "{name} will get its current driver, the <b>{pkg}</b> package, installed again. This repairs a driver whose files or settings broke. A restore point is created first. It may ask for a restart.": "{name} riceverà di nuovo il driver attuale, il pacchetto <b>{pkg}</b>. Questo ripara un driver i cui file o impostazioni si sono danneggiati. Prima viene creato un punto di ripristino. Potrebbe chiedere un riavvio.",
+  "Installing the driver again": "Installazione del driver di nuovo",
+  "{name}: driver installed again. Restart to finish.": "{name}: driver installato di nuovo. Riavvia per completare.",
+  "{name}: driver installed again.": "{name}: driver installato di nuovo.",
+  "Driver reinstalled": "Driver reinstallato",
+  "The {n} drivers from the {date} backup will be installed. Any that are already the same or newer stay as they are. A restore point is created first. It may ask for a restart.": "Verranno installati i {n} driver del backup del {date}. Quelli già uguali o più recenti restano come sono. Prima viene creato un punto di ripristino. Potrebbe chiedere un riavvio.",
+  "StellarHub: before reinstalling drivers from a backup": "StellarHub: prima di reinstallare i driver da un backup",
+  "StellarHub: before reinstalling a driver": "StellarHub: prima di reinstallare un driver",
+  "Reinstall drivers from a backup": "Reinstalla i driver da un backup"
 }

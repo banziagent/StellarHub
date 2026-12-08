@@ -578,6 +578,8 @@ function renderUpdates(el, ctx) {
   /* for the administrator relaunch (SH.resume 'drivers.install'): the list as it is now, and the same selection */
   let listed = false;
   el._du = { ready: () => listed && !st.busy, has: id => st.updates.some(u => u.id === id), select(ids) { st.sel = new Set(ids); drawList(false); } };
+  /* a search made elsewhere (Home's check-up) finished: its results, unless this tab is busy with its own */
+  el._duRefresh = () => { if (st.busy || st.searching || !listed) return; DATA.lastSearch().then(r => { if (st.busy || st.searching) return; st.updates = r.updates; st.sel = preselected(r.updates); head(r.updates.length, r.when); drawList(true, REAL && !r.at); }).catch(() => {}); };
   DATA.lastSearch().then(r => { st.updates = r.updates; st.sel = preselected(r.updates); head(r.updates.length, r.when); drawList(true, REAL && !r.at); listed = true; })
     .catch(e => { $('#duTitle', el).textContent = t('Look for new drivers'); list.innerHTML = errBox(e.message); });
 }
@@ -645,7 +647,7 @@ async function renderAll(el) {
     if (!REAL || !d.instance) return;
     let vs = []; try { vs = await SH.engine('drivers', 'driver_versions', d.instance) || []; } catch { vs = []; }
     if (selected !== d) return; const box = $('#ddVers', el); if (!box) return;
-    box.innerHTML = `<div class="faint" style="border:0">${t('Versions stored on this PC')}</div>${vs.length ? vs.map(v => `<div><span>${esc(v.version || '–')}<small class="faint"> ${esc(v.inf)}${v.original ? ` (${esc(v.original)})` : ''}</small></span>${v.installed ? `<span class="chip ok">${t('Installed')}</span>` : v.older ? `<button class="btn sm sec" data-rb="${esc(v.inf)}">${ic('restore')}${t('Go back to this one')}</button>` : `<span class="faint">${t('Windows generic')}</span>`}</div>`).join('') : `<div><span class="faint">${t('Windows does not keep other versions of this driver.')}</span></div>`}`;
+    box.innerHTML = `<div class="faint" style="border:0">${t('Versions stored on this PC')}</div>${vs.length ? vs.map(v => `<div><span>${esc(v.version || '–')}<small class="faint"> ${esc(v.inf)}${v.original ? ` (${esc(v.original)})` : ''}</small></span>${v.installed ? `<span class="chip ok">${t('Installed')}</span>${/^oem\d+\.inf$/i.test(v.inf || '') ? `<button class="btn sm ghost" data-rb="${esc(v.inf)}" data-same="1" title="${esc(t('Installs this same driver again on this device, to repair it.'))}">${ic('restore')}${t('Reinstall')}</button>` : ''}` : v.older ? `<button class="btn sm sec" data-rb="${esc(v.inf)}">${ic('restore')}${t('Go back to this one')}</button>` : `<span class="faint">${t('Windows generic')}</span>`}</div>`).join('') : `<div><span class="faint">${t('Windows does not keep other versions of this driver.')}</span></div>`}`;
     stagger($$('div', box).slice(1), 0, 40);
   }
   function select(id, row) {
@@ -658,8 +660,11 @@ async function renderAll(el) {
     if (b.dataset.a === 'devmgmt') { if (await SH.call('run_tool', 'devmgmt') === undefined) SH.toast(t('This only works inside the app.'), { kind: 'unavailable' }); return; }
     if (b.dataset.rb) {
       const again = { action: 'drivers.rollback', args: { id: d.id, inst: d.instance || '', inf: b.dataset.rb } };
-      if (needsAdm()) { SH.requireAdmin(t('to go back to a previous driver version.'), { resume: again }); return; }
-      if (!await ask(t('Go back to the previous version'), t('{name} will switch to the <b>{pkg}</b> package. A restore point is created first. It may ask for a restart.', { name: esc(d.name), pkg: esc(b.dataset.rb) }), t('Go back to this one'))) return;
+      /* (3.4, #45) the installed package itself: installed again on this device, to repair a driver that broke */
+      const same = b.dataset.same === '1';
+      if (needsAdm()) { SH.requireAdmin(same ? t('to reinstall a driver.') : t('to go back to a previous driver version.'), { resume: again }); return; }
+      if (same ? !await ask(t('Reinstall this driver'), t('{name} will get its current driver, the <b>{pkg}</b> package, installed again. This repairs a driver whose files or settings broke. A restore point is created first. It may ask for a restart.', { name: esc(d.name), pkg: esc(b.dataset.rb) }), t('Reinstall'))
+        : !await ask(t('Go back to the previous version'), t('{name} will switch to the <b>{pkg}</b> package. A restore point is created first. It may ask for a restart.', { name: esc(d.name), pkg: esc(b.dataset.rb) }), t('Go back to this one'))) return;
       if (busyOp) { SH.toast(t('Another change is still running. Wait for it to finish.'), { kind: 'unavailable' }); return; } busyOp = true;
       /* a restore point (1 to 3 min), the install and reading the drivers again: a status line with the step and the time */
       const box = $('#ddVers', el); $$('[data-rb],[data-a="toggle"]', $('#daDetail', el)).forEach(x => { x.disabled = true; });
@@ -673,12 +678,13 @@ async function renderAll(el) {
       try {
         const onProgress = m => { if (m.kind === 'progress' && m.text) say(m.text); };
         let r;
-        if (REAL) r = await SH.job('drivers', 'rollback', [d.instance, b.dataset.rb, d.hw], { sound: 'task', onProgress });
-        else { await fakeJob([[t('Creating a restore point'), 2200], [t('Installing the previous version'), 1400]], onProgress); r = { ok: true }; }
-        if (needAdmin(r, t('to roll back a driver.'), again)) return;
-        SH.toast(r.ok ? (r.reboot ? t('{name}: previous version installed. Restart to finish.', { name: d.name }) : t('{name}: previous version installed.', { name: d.name })) : t('It did not work: {msg}', { msg: r.msg }), { kind: r.ok ? 'success' : 'error' });
+        if (REAL) r = await SH.job('drivers', 'rollback', [d.instance, b.dataset.rb, d.hw, same], { sound: 'task', onProgress });
+        else { await fakeJob([[t('Creating a restore point'), 2200], [same ? t('Installing the driver again') : t('Installing the previous version'), 1400]], onProgress); r = { ok: true }; }
+        if (needAdmin(r, same ? t('to reinstall a driver.') : t('to roll back a driver.'), again)) return;
+        SH.toast(r.ok ? (same ? (r.reboot ? t('{name}: driver installed again. Restart to finish.', { name: d.name }) : t('{name}: driver installed again.', { name: d.name }))
+          : r.reboot ? t('{name}: previous version installed. Restart to finish.', { name: d.name }) : t('{name}: previous version installed.', { name: d.name })) : t('It did not work: {msg}', { msg: r.msg }), { kind: r.ok ? 'success' : 'error' });
         if (r.ok) {
-          ok = true; SH.logActivity(t('Driver rolled back'), { sub: d.name, ic: 'restore', go: 'drivers', tab: 'all' });
+          ok = true; SH.logActivity(same ? t('Driver reinstalled') : t('Driver rolled back'), { sub: d.name, ic: 'restore', go: 'drivers', tab: 'all' });
           say(t('Reading drivers again')); $('#daCnt', el).textContent = t('Reading…'); drvCache = null;
           await load(true);
         }
@@ -948,7 +954,7 @@ async function renderBackup(el) {
       if (op) return;
       const again = { action: 'drivers.restoreBackup', args: { path: bk.path } };
       if (needsAdm()) { SH.requireAdmin(t('to reinstall drivers from a backup.'), { resume: again }); return; }
-      if (!await ask(t('Reinstall from the backup'), t('The {n} drivers from the {date} backup will be installed. Any that are already the same or newer stay as they are. It may ask for a restart.', { n: bk.count, date: fmtDateS(bk.date) }), t('Reinstall'))) return;
+      if (!await ask(t('Reinstall from the backup'), t('The {n} drivers from the {date} backup will be installed. Any that are already the same or newer stay as they are. A restore point is created first. It may ask for a restart.', { n: bk.count, date: fmtDateS(bk.date) }), t('Reinstall'))) return;
       if (op) return;
       /* pnputil goes through every INF in the backup (2 to 10 min): the same panel as "Create backup" shows how far it is */
       busyBtn(b, t('Reinstalling…')); lock('restore'); const pg = progress(bk.count || null);
@@ -1035,6 +1041,16 @@ SH.on('boot', async () => {
   } else n = UPDATES.filter(u => !u.installed).length;
   v.hidden = !n; v.textContent = n;
 });
+/* Home's check-up (3.4, #45): the same search as Look for new drivers, read-only. The Updates tab, if it was drawn,
+   shows the new results (unless its own search or an install is running); installing stays there, with its question. */
+let checkP = null;
+const checkSearch = () => REAL ? SH.job('drivers', 'search', [], { activity: false }).then(r => (r.updates || []).map(mapUpd)) : DATA.search(() => {});
+SH.checkup.add('drivers', { order: 1, run: () => checkP || (checkP = checkSearch().then(ups => {
+  const n = ups.filter(u => !u.installed).length; SH.setPending('drivers', n);
+  const b = $('#v-drivers .subnav [data-tab="updates"] .bd'); if (b) { b.hidden = !n; b.textContent = n; }
+  const p = $('#v-drivers .tab[data-tab="updates"]'); if (p && p._duRefresh) p._duRefresh();
+  return n;
+}).finally(() => { checkP = null; })) });
 /* ---------- after the administrator relaunch (js/admin-resume.js) ----------
    Each action finds what it acts on in the list as it is NOW (ids from the ticket are only looked up, never trusted),
    then clicks the same button, so the usual confirmation comes up again. Anything missing or changed: not run. */
@@ -1111,6 +1127,7 @@ SH.actions.add([
   { t: t('Show drivers older than 5 years'), go: 'drivers', tab: 'all', ic: 'clock' },
   { t: t('Remove devices I no longer connect'), go: 'drivers', tab: 'problems', ic: 'usb' },
   { t: t('Back up the drivers'), go: 'drivers', tab: 'backup', ic: 'download' },
+  { t: t('Reinstall drivers from a backup'), go: 'drivers', tab: 'backup', ic: 'restore' },
   { t: t('History of installed drivers'), go: 'drivers', tab: 'history', ic: 'clock' },
 ]);
 })();

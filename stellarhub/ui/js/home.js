@@ -49,7 +49,7 @@ function render() {
   </section>
 
   <aside class="h-col">
-    <div class="pan pending" data-intro><h4>${t('To review')}</h4><div id="actRows" class="act-rows"></div><div id="pendList"></div></div>
+    <div class="pan pending" data-intro><h4>${t('To review')}<button class="btn sm ghost h-check" id="hCheck" title="${t('Looks for new drivers and program updates, measures what can be cleaned and what slows down the start, and checks privacy and security. Nothing changes: you review each result.')}">${ic('sparkle')}<span>${t('Check everything')}</span></button></h4><div id="actRows" class="act-rows"></div><div id="pendList"></div></div>
     <div class="pan healthp" data-intro data-health role="button" tabindex="0" aria-label="${t('System health')}">
       <div class="hh">
         <svg class="g" viewBox="0 0 40 40"><circle cx="20" cy="20" r="16" fill="none" style="stroke:var(--raise2)" stroke-width="4"/><circle id="healthArc" cx="20" cy="20" r="16" fill="none" style="stroke:var(--accent2)" stroke-width="4" stroke-linecap="round" stroke-dasharray="100.5" stroke-dashoffset="100.5"/></svg>
@@ -134,17 +134,56 @@ const PEND = [
   { k: 'drivers', go: 'drivers', tab: 'updates', one: t('driver update available'), many: t('driver updates available'), none: t('Drivers up to date'), unk: t('Check for new drivers') },
   { k: 'apps', go: 'updater', tab: 'overview', one: t('program to update'), many: t('programs to update'), none: t('Programs up to date'), unk: t('Check for updates'), alt: true },
   { k: 'junk', go: 'optimizer', tab: 'clean', unit: 'GB', one: t('that can be freed'), many: t('that can be freed'), none: t('Nothing important to clean'), unk: t('Scan what can be cleaned') },
+  /* (3.4, #45) found by the check-up, shown only when there is something to look at */
+  { k: 'startup', go: 'optimizer', tab: 'startup', one: t('app slows down the start'), many: t('apps slow down the start'), only: true },
+  { k: 'privacy', go: 'privacy', tab: 'overview', one: t('privacy or security warning'), many: t('privacy or security warnings'), only: true, alt: true },
 ];
 function renderPending() {
   const box = $('#pendList'); if (!box) return; const p = state.settings.pending || {};
   box.innerHTML = PEND.map(x => {
     const e = p[x.k]; const n = e ? e.n : null;
+    if (x.only && !n) return '';
     if (n == null) return `<button class="pend unk" data-go="${x.go}" data-tab="${x.tab}"><b>${ic('search')}</b><span>${x.unk}<small>${t('not checked yet')}</small></span>${chev}</button>`;
     if (!n) return `<button class="pend ok" data-go="${x.go}" data-tab="${x.tab}"><b>${ic('check')}</b><span>${x.none}<small>${ago(e.at)}</small></span>${chev}</button>`;
     const num = x.unit ? `${Math.round(n * 10) % 10 ? SH.fmt1(n) : SH.fmtInt(n)}<small> ${x.unit}</small>` : n;
     return `<button class="pend${x.alt ? ' alt' : ''}" data-go="${x.go}" data-tab="${x.tab}"><b>${num}</b><span>${n === 1 ? x.one : x.many}<small>${t('checked {ago}', { ago: ago(e.at) })}</small></span>${chev}</button>`;
   }).join('');
 }
+/* ---------- Check everything (3.4, #45): one click runs every module's own read-only check (SH.checkup in core.js:
+   new drivers, program updates, what can be cleaned and what slows down the start, privacy and security), one after
+   another. The rows above fill in as each one answers; each opens its module, where every change is shown and asked
+   for as always (Optimize everything has its plan and a restore point first). Nothing is changed here. ---------- */
+let checking = false;
+function checkBtn(text, busy) {
+  const b = $('#hCheck'); if (!b) return;
+  b.disabled = !!busy; b.classList.toggle('busy', !!busy);
+  const s = $('span', b); if (s) s.textContent = text;
+}
+async function checkAll() {
+  if (checking) return;
+  checking = true; SH.sound('scan_start');
+  /* the modules' files load right after the window shows: a click before that waits for them */
+  if (SH.modulesPending) { checkBtn(t('Checking everything'), true); await SH.modulesReady(); }
+  const keys = SH.checkup.list();
+  if (!keys.length) { checking = false; checkBtn(t('Check everything'), false); SH.toast(t('StellarHub is still getting ready. Try again in a moment.'), { kind: 'unavailable' }); return; }
+  const act = SH.activity.start('home', { key: 'checkup', label: t('Checking everything'), user: false });   /* (kept in the tray meanwhile) */
+  const failed = []; let i = 0;
+  for (const k of keys) {
+    checkBtn(t('Checking… {n} of {total}', { n: ++i, total: keys.length }), true);
+    try { await SH.checkup.run(k); } catch (e) { failed.push(k); console.warn('check-up', k, e); }
+  }
+  act.end({ ok: !failed.length, quiet: true });
+  checking = false; checkBtn(t('Check everything'), false);
+  const p = state.settings.pending || {}, val = k => (p[k] && p[k].n) || 0;
+  const found = val('drivers') + val('apps') + val('startup') + val('privacy') + (val('junk') >= .1 ? 1 : 0);
+  SH.sound(failed.length ? 'error' : 'scan_complete');
+  const msg = found ? (found === 1 ? t('Check-up done: 1 thing to review.') : t('Check-up done: {n} things to review.', { n: found })) : t('Check-up done: everything looks fine.');
+  SH.toast(failed.length ? `${msg} ${failed.length === 1 ? t('1 check could not finish.') : t('{n} checks could not finish.', { n: failed.length })}` : msg,
+    { kind: failed.length ? 'warning' : 'success', ms: 9000, ...(state.view !== 'home' ? { action: { label: SH.tc('shell', 'View'), run: () => SH.go('home') } } : {}) });
+  SH.logActivity(t('Check-up'), { sub: msg, ic: 'scan', go: 'home' });
+}
+home.addEventListener('click', e => { const b = e.target.closest('#hCheck'); if (b && !b.disabled) { e.stopPropagation(); checkAll(); } }, true);
+SH.actions.add([{ t: t('Check everything: drivers, updates, cleanup, startup and privacy'), ic: 'sparkle', run: () => { SH.go('home'); checkAll(); } }]);
 SH.on('pending', () => { renderPending(); if (state.view === 'home') $$('#pendList .pend').forEach((el, i) => anim(el, [{ opacity: .4 }, { opacity: 1 }], { d: 400, delay: i * 40, keep: true, settle: 'drop' })); });
 
 /* ---------- running now: what the modules are doing for the user (SH.activity), live, and what finished while the

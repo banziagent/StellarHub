@@ -834,6 +834,10 @@ def restore_backup(job, path):
         return {"ok": False, "msg": tr("The backup folder no longer exists.")}
     total = max(1, _dir_stats(path)[0])
     done = [0]
+    # (3.4, #45) a restore point first, as for installing or rolling back a driver: a backup from another day can put
+    # back a driver that misbehaves, and System Restore is then the way out
+    job.progress(0, tr("Creating a restore point"), force=True)
+    rp = _restore_point(tr("StellarHub: before reinstalling drivers from a backup"))
 
     def on_line(line):
         if re.search(r"\.inf", line, re.I):
@@ -845,7 +849,8 @@ def restore_backup(job, path):
     _cache["at"] = 0
     if code == 3010:
         powerctl.restart_needed("drivers")
-    return {"ok": code in (0, 3010), "reboot": code == 3010, "msg": out.strip().splitlines()[-1] if out.strip() else ""}
+    return {"ok": code in (0, 3010), "reboot": code == 3010, "restorePoint": rp,
+            "msg": out.strip().splitlines()[-1] if out.strip() else ""}
 
 
 def delete_backup(job, path):
@@ -983,9 +988,10 @@ def _install_on_device(instance_id, inf_path):
         sa.SetupDiDestroyDeviceInfoList(h)
 
 
-def rollback(job, instance_id, inf, hwid=None):
+def rollback(job, instance_id, inf, hwid=None, same=False):
     """Goes back to an older version already in the driver store, on THIS device only (its instance ID). hwid is
-    kept for old callers and not used: a hardware ID is shared by identical devices."""
+    kept for old callers and not used: a hardware ID is shared by identical devices. same (3.4, #45): inf is the
+    installed package itself, installed again on the device to repair a driver that broke (only the words change)."""
     need = _need_admin()
     if need:
         return need
@@ -997,8 +1003,8 @@ def rollback(job, instance_id, inf, hwid=None):
     if not os.path.isfile(path):
         return {"ok": False, "msg": tr("That driver is no longer on this PC.")}
     job.progress(.1, tr("Creating a restore point"), force=True)
-    rp = _restore_point(tr("StellarHub: before rolling back a driver"))
-    job.progress(.4, tr("Installing the previous version"), force=True)
+    rp = _restore_point(tr("StellarHub: before reinstalling a driver") if same else tr("StellarHub: before rolling back a driver"))
+    job.progress(.4, tr("Installing the driver again") if same else tr("Installing the previous version"), force=True)
     with powerctl.guard("drivers"):
         ok, reboot, err = _install_on_device(str(instance_id), path)
     _cache["at"] = 0

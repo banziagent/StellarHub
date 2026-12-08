@@ -88,5 +88,21 @@
   "{n}\" built-in screen": "schermo integrato da {n}\"",
   "built-in screen": "schermo integrato",
   "Controller built in": "Controller integrato",
-  "None of your routines is on.": "Nessuna delle tue routine è attiva."
+  "None of your routines is on.": "Nessuna delle tue routine è attiva.",
+  "Looks for new drivers and program updates, measures what can be cleaned and what slows down the start, and checks privacy and security. Nothing changes: you review each result.": "Cerca nuovi driver e aggiornamenti dei programmi, misura cosa si può pulire e cosa rallenta l'avvio, e controlla privacy e sicurezza. Non cambia nulla: sei tu a rivedere ogni risultato.",
+  "Check everything": "Controlla tutto",
+  "app slows down the start": "app rallenta l'avvio",
+  "apps slow down the start": "app rallentano l'avvio",
+  "privacy or security warning": "avviso di privacy o sicurezza",
+  "privacy or security warnings": "avvisi di privacy o sicurezza",
+  "StellarHub is still getting ready. Try again in a moment.": "StellarHub si sta ancora preparando. Riprova tra un momento.",
+  "Checking everything": "Controllo di tutto",
+  "Checking… {n} of {total}": "Controllo… {n} di {total}",
+  "Check-up done: 1 thing to review.": "Controllo completato: 1 cosa da rivedere.",
+  "Check-up done: {n} things to review.": "Controllo completato: {n} cose da rivedere.",
+  "Check-up done: everything looks fine.": "Controllo completato: è tutto a posto.",
+  "1 check could not finish.": "1 controllo non è riuscito a terminare.",
+  "{n} checks could not finish.": "{n} controlli non sono riusciti a terminare.",
+  "Check-up": "Controllo completo",
+  "Check everything: drivers, updates, cleanup, startup and privacy": "Controlla tutto: driver, aggiornamenti, pulizia, avvio e privacy"
 }

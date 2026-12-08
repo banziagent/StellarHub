@@ -380,5 +380,17 @@
   "This controller now uses a storage controller driver ({now}), such as Intel Rapid Storage Technology. This one is the standard AHCI driver for {kind}: the disks would be run by it instead, even at the same version. Install it only if you know you need it.": "此控制器当前使用存储控制器驱动程序 ({now})，例如 Intel Rapid Storage Technology。这个是 {kind} 的标准 AHCI 驱动程序：磁盘将改由它来驱动，即使版本相同也是如此。仅在确定需要时才安装。",
   "Windows Update files this driver under a different kind from the one in use ({now}) and doesn’t say which file or service it installs. Install it only if you know you need it.": "Windows Update 将此驱动程序归为与当前使用的驱动程序 ({now}) 不同的类型，且未说明它会安装哪个文件或服务。仅在确定需要时才安装。",
   "The device now uses a driver of the kind {from} ({now}); this one installs as {to}. Install it only if you know you need it.": "此设备当前使用 {from} 类型的驱动程序 ({now})；这个会作为 {to} 安装。仅在确定需要时才安装。",
-  "This device could not be identified. Nothing was changed.": "无法识别此设备。未做任何更改。"
+  "This device could not be identified. Nothing was changed.": "无法识别此设备。未做任何更改。",
+  "Installs this same driver again on this device, to repair it.": "在此设备上重新安装同一驱动程序，以修复它。",
+  "to reinstall a driver.": "才能重新安装驱动程序。",
+  "Reinstall this driver": "重新安装此驱动程序",
+  "{name} will get its current driver, the <b>{pkg}</b> package, installed again. This repairs a driver whose files or settings broke. A restore point is created first. It may ask for a restart.": "{name} 将重新安装其当前驱动程序，即 <b>{pkg}</b> 包。这可以修复文件或设置已损坏的驱动程序。会先创建还原点。可能需要重启。",
+  "Installing the driver again": "正在重新安装驱动程序",
+  "{name}: driver installed again. Restart to finish.": "{name}：驱动程序已重新安装。重启以完成。",
+  "{name}: driver installed again.": "{name}：驱动程序已重新安装。",
+  "Driver reinstalled": "驱动程序已重新安装",
+  "The {n} drivers from the {date} backup will be installed. Any that are already the same or newer stay as they are. A restore point is created first. It may ask for a restart.": "将安装 {date} 备份中的 {n} 个驱动程序。已相同或更新的保持不变。会先创建还原点。可能需要重启。",
+  "StellarHub: before reinstalling drivers from a backup": "StellarHub：从备份重新安装驱动程序之前",
+  "StellarHub: before reinstalling a driver": "StellarHub：重新安装驱动程序之前",
+  "Reinstall drivers from a backup": "从备份重新安装驱动程序"
 }

@@ -88,5 +88,21 @@
   "{n}\" built-in screen": "{n}\" 内蔵ディスプレイ",
   "built-in screen": "内蔵ディスプレイ",
   "Controller built in": "コントローラー内蔵",
-  "None of your routines is on.": "オンになっているルーチンはありません。"
+  "None of your routines is on.": "オンになっているルーチンはありません。",
+  "Looks for new drivers and program updates, measures what can be cleaned and what slows down the start, and checks privacy and security. Nothing changes: you review each result.": "新しいドライバーとプログラムの更新を探し、クリーンアップできるものと起動を遅くしているものを測り、プライバシーとセキュリティを確認します。何も変更しません。結果はひとつずつ確認できます。",
+  "Check everything": "すべてチェック",
+  "app slows down the start": "個のアプリが起動を遅くしています",
+  "apps slow down the start": "個のアプリが起動を遅くしています",
+  "privacy or security warning": "件のプライバシーまたはセキュリティの警告",
+  "privacy or security warnings": "件のプライバシーまたはセキュリティの警告",
+  "StellarHub is still getting ready. Try again in a moment.": "StellarHub はまだ準備中です。少ししてからもう一度お試しください。",
+  "Checking everything": "すべてをチェック中",
+  "Checking… {n} of {total}": "チェック中… {n} / {total}",
+  "Check-up done: 1 thing to review.": "チェック完了：確認する項目が 1 件あります。",
+  "Check-up done: {n} things to review.": "チェック完了：確認する項目が {n} 件あります。",
+  "Check-up done: everything looks fine.": "チェック完了：問題はありません。",
+  "1 check could not finish.": "1 件のチェックを完了できませんでした。",
+  "{n} checks could not finish.": "{n} 件のチェックを完了できませんでした。",
+  "Check-up": "まとめてチェック",
+  "Check everything: drivers, updates, cleanup, startup and privacy": "すべてチェック：ドライバー、更新、クリーンアップ、スタートアップ、プライバシー"
 }

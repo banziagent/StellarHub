@@ -1140,6 +1140,15 @@ function badges() {
   const P = D.permissions; modCtx.setBadge('permissions', P ? P.caps.reduce((a, c) => a + c.apps.filter(x => x.active).length, 0) : 0);
   const S = D.persistence; modCtx.setBadge('persistence', S ? S.items.filter(e => e.risk === 'high' && e.on).length : 0);
 }
+/* Home's check-up (3.4, #45): the same read-only check as Check now; what it counts is what the Overview warns about
+   (bad and warn; notes are not counted). Each fix stays in this module, with its own button and Undo. */
+const warnings = () => findings().filter(f => f.sev === 'bad' || f.sev === 'warn').length;
+SH.checkup.add('privacy', { order: 4, run: () => realP.then(() => Promise.all(AREAS.map(load))).then(() => {
+  const bad = AREAS.find(a => ERR[a]); if (bad) throw new Error(ERR[bad]);
+  const n = warnings(); SH.setPending('privacy', n); return n;
+}) });
+/* once Home shows the row, it follows the fixes and checks made here */
+on(a => { if (AREAS.includes(a) && (SH.state.settings.pending || {}).privacy && !AREAS.some(x => BUSY[x])) { const n = warnings(); if (n !== SH.state.settings.pending.privacy.n) SH.setPending('privacy', n); } });
 on(a => { if (AREAS.includes(a)) badges(); if (AREAS.includes(a) || a === 'idle' || /:(busy|idle)$/.test(a)) idleTabs(); });
 SH.module({
   id: 'privacy', real: true,

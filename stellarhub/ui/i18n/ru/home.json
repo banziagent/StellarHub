@@ -88,5 +88,21 @@
   "{n}\" built-in screen": "Встроенный экран {n}\"",
   "built-in screen": "встроенный экран",
   "Controller built in": "Контроллер встроен",
-  "None of your routines is on.": "Ни один из ваших сценариев не включён."
+  "None of your routines is on.": "Ни один из ваших сценариев не включён.",
+  "Looks for new drivers and program updates, measures what can be cleaned and what slows down the start, and checks privacy and security. Nothing changes: you review each result.": "Ищет новые драйверы и обновления программ, оценивает, что можно очистить и что замедляет запуск, и проверяет конфиденциальность и безопасность. Ничего не меняется: каждый результат вы просматриваете сами.",
+  "Check everything": "Проверить всё",
+  "app slows down the start": "приложение замедляет запуск",
+  "apps slow down the start": "приложений замедляют запуск",
+  "privacy or security warning": "предупреждение о конфиденциальности или безопасности",
+  "privacy or security warnings": "предупреждений о конфиденциальности или безопасности",
+  "StellarHub is still getting ready. Try again in a moment.": "StellarHub ещё готовится. Попробуйте чуть позже.",
+  "Checking everything": "Проверка всего",
+  "Checking… {n} of {total}": "Проверка… {n} из {total}",
+  "Check-up done: 1 thing to review.": "Проверка завершена: 1 пункт для просмотра.",
+  "Check-up done: {n} things to review.": "Проверка завершена: пунктов для просмотра — {n}.",
+  "Check-up done: everything looks fine.": "Проверка завершена: всё в порядке.",
+  "1 check could not finish.": "1 проверку не удалось завершить.",
+  "{n} checks could not finish.": "Не удалось завершить проверок: {n}.",
+  "Check-up": "Общая проверка",
+  "Check everything: drivers, updates, cleanup, startup and privacy": "Проверить всё: драйверы, обновления, очистка, автозагрузка и конфиденциальность"
 }

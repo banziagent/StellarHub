@@ -209,7 +209,10 @@ async function startupSet(s, want) {
   const ids = want ? (s.offIds && s.offIds.length ? s.offIds : all) : (s.onIds && s.onIds.length ? s.onIds : all);
   await eng('startup_set', ids, want);
   if (want) { s.onIds = ids; s.offIds = null; } else { s.offIds = ids; s.onIds = []; }
+  s.on = !!want; publishStartup();
 }
+/* Home's "slows down the start" row (3.4, #45), once the check-up counted it: kept in step with what is turned off */
+function publishStartup() { if ((SH.state.settings.pending || {}).startup) SH.setPending('startup', recStartup().length); }
 async function engJob(fn, args = [], o = {}) {
   const r = await SH.job('optimizer', fn, args, o);
   if (r && r.needAdmin) { SH.requireAdmin(t('to make this change in Windows.')); const e = new Error(t('Needs administrator mode')); e.needAdmin = true; throw e; }
@@ -554,6 +557,7 @@ async function analyze(el, again) {
   if (!failed.length) ovCachePut();  /* an analysis with an area missing is never kept as the "Last analysis" */
   ring.classList.remove('scanning'); SH.rollNumber(sc, score); lbl.textContent = t('out of 100');
   const em = $('#optRight .pan-h em', el); if (em) em.textContent = t('just now');
+  publishStartup();
   $('#optState', el).textContent = score >= 85 ? t('Your PC is in good shape') : t('There is room to improve');
   $('#optSub', el).textContent = score >= 85 ? t('Nothing urgent. Analyze again whenever you like.') : t('“Optimize everything” would get you to about {n} points.', { n: REAL ? projected() : 91 });
   badges();
@@ -1023,7 +1027,7 @@ function renderStartup(el) {
       if (flipping.has(s.id)) return false; flipping.add(s.id);
       try { if (REAL) { try { await startupSet(s, want); } catch (err) { SH.toast(`${s.name}: ${err.message}`, { kind: 'error' }); return false; } } }
       finally { flipping.delete(s.id); }
-      s.on = want; draw(false); upd(); refresh('overview'); return true;
+      s.on = want; publishStartup(); draw(false); upd(); refresh('overview'); return true;
     };
     flip(!s.on).then(ok => {
       if (!ok) return;
@@ -1778,6 +1782,26 @@ document.addEventListener('click', e => {
   if (tabBusy[b.dataset.optAn]) return;
   SH.sound('scan_start'); analyzeTab(b.dataset.optAn);
 });
+/* Home's check-up (3.4, #45): the same read-only analysis as Analyze (cleanup, startup, services, power), so the
+   Overview then shows it and "Optimize everything" (its plan, a restore point first) is one click away. What it
+   publishes: the junk that can be freed, and the startup apps recommended to turn off (a faster start). */
+let checkP = null;
+SH.checkup.add('junk', { order: 3, run: () => checkP || (checkP = (async () => {
+  await realP;
+  if (analyzing || running || undoing) throw new Error(t('Super Optimizer is busy. Try again when it finishes.'));
+  analyzing = true;
+  let errs;
+  try { errs = await API.analyze(); } finally { analyzing = false; }
+  const failed = Object.keys(errs || {});
+  if (REAL) score = calcScore();
+  if (!failed.length) { ovFresh = true; ovCachePut(); }
+  if (!errs || !errs.clean) publishJunk();
+  SH.setPending('startup', recStartup().length);
+  badges(); AREAS.forEach(a => { if (tabEls[a.tab]) showTab(a.tab); });
+  if (ovEl && ovEl.isConnected && ovMode === 'findings' && !running && !undoing) ovFindings(ovEl);
+  if (failed.length) throw new Error(t("Couldn't measure: {error}", { error: errs[failed[0]] }));
+  return DB.clean.filter(c => c.def).reduce((a, c) => a + c.size, 0);
+})().finally(() => { checkP = null; })) });
 SH.module({
   id: 'optimizer',
   actions(el, ctx) {

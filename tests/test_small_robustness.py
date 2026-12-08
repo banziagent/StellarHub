@@ -97,12 +97,43 @@ class RollbackError(unittest.TestCase):
         self.assertFalse(r["ok"])
         self.assertEqual(log, [])
 
+    def test_reinstalling_the_installed_driver_says_so_and_makes_a_restore_point(self):
+        # (3.4, #45) the installed package itself, installed again on the device to repair it: the same path as a
+        # rollback (one device, a restore point first), only the words change
+        seen, steps = [], []
+        log = []
+        dlls = {"setupapi": _FakeDll(log, (), {"SetupDiCreateDeviceInfoList": 1234}), "newdev": _FakeDll(log)}
+        with mock.patch.object(D, "_need_admin", return_value=None), mock.patch.object(D.os.path, "isfile", return_value=True), \
+                mock.patch.object(D, "_restore_point", side_effect=lambda d: seen.append(d) or {"ok": True}), \
+                mock.patch.object(D.ctypes, "WinDLL", side_effect=lambda name, **kw: dlls[name]):
+            r = D.rollback(types.SimpleNamespace(progress=lambda p, text, **k: steps.append(text)), "PCI\\VEN_1&DEV_2\\3&A&0&08",
+                           "oem41.inf", None, True)
+        self.assertTrue(r["ok"])
+        self.assertEqual(seen, ["StellarHub: before reinstalling a driver"])
+        self.assertIn("Installing the driver again", steps)
+        self.assertIn("DiInstallDevice", [n for n, _a in log])
+
     def test_the_setupapi_structures_have_the_windows_sizes(self):
         import ctypes
         if ctypes.sizeof(ctypes.c_void_p) == 8:  # sizes from the x64 SDK headers
             self.assertEqual(ctypes.sizeof(D._SP_DEVINSTALL_PARAMS_W), 0x248)
             self.assertEqual(ctypes.sizeof(D._SP_DRVINFO_DATA_V2_W), 0x620)
             self.assertEqual(ctypes.sizeof(D._SP_DEVINFO_DATA_P), 32)
+
+
+class DriverBackupRestore(unittest.TestCase):
+    def test_a_restore_point_comes_before_pnputil(self):
+        order = []
+        folder = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, folder, ignore_errors=True)
+        with mock.patch.object(D, "_need_admin", return_value=None), \
+                mock.patch.object(D, "_restore_point", side_effect=lambda d: order.append(("rp", d)) or {"ok": True}), \
+                mock.patch.object(D, "run", side_effect=lambda cmd, **kw: order.append(("run", cmd[:2])) or (0, "Added driver packages: 3")):
+            r = D.restore_backup(types.SimpleNamespace(progress=lambda *a, **k: None), folder)
+        self.assertTrue(r["ok"])
+        self.assertEqual(order[0], ("rp", "StellarHub: before reinstalling drivers from a backup"))
+        self.assertEqual(order[1], ("run", ["pnputil", "/add-driver"]))
+        self.assertEqual(r["restorePoint"], {"ok": True})
 
 
 class WingetProgressNumbers(unittest.TestCase):

@@ -941,5 +941,6 @@
   "Analyze reads the Windows services and which ones you could set to manual. Nothing changes.": "Аналіз читає служби Windows і показує, які можна перевести на ручний запуск. Нічого не змінюється.",
   "Analyze looks for entries that point to programs and files that are gone. Nothing is fixed until you choose to.": "Аналіз шукає записи, що вказують на видалені програми та файли. Нічого не виправляється, поки ви не вирішите.",
   "These results are from then. Analyze to read them again.": "Ці результати отримано тоді. Виконайте аналіз, щоб прочитати їх знову.",
-  "It works again, so it was left as it is.": "Знову працює, тому залишено як є."
+  "It works again, so it was left as it is.": "Знову працює, тому залишено як є.",
+  "Super Optimizer is busy. Try again when it finishes.": "Super Optimizer зайнятий. Спробуйте, коли він закінчить."
 }

@@ -1085,9 +1085,15 @@ function bindCommon(el) {
       const b = $('[data-pause]', el); b.innerHTML = `${ic('pause')}${pauseLabel()}`; return; }
     if (e.target.closest('[data-pause]')) { if (await doPause(pauseWeeks, el)) SH.toast(t('Windows updates paused.'), { action: { label: t('Undo'), sound: 'undo', run: () => doPause(0, el) } }); return; }
     if (e.target.closest('[data-resume]')) { if (await doPause(0, el)) SH.toast(t('Updates resumed.')); return; }
-    const wc = e.target.closest('[data-wcheck]'); if (wc) { if (wc.disabled || S.winScanning) return; SH.sound('scan_start'); scanWindows(true, 'user').then(() => { if (!S.winTold) SH.toast(S.errs.win ? ERR_MSG.win(S.errs.win) : S.items.some(i => i.kind === 'wu' || i.id === 'kb-cu') ? t('There are pending Windows updates.') : t('Windows is up to date.'), { kind: S.errs.win ? 'error' : 'scan_complete' }); }); }
+    const wc =e.target.closest('[data-wcheck]'); if (wc) { if (wc.disabled || S.winScanning) return; SH.sound('scan_start'); scanWindows(true, 'user').then(() => { if (!S.winTold) SH.toast(S.errs.win ? ERR_MSG.win(S.errs.win) : S.items.some(i => i.kind === 'wu' || i.id === 'kb-cu') ? t('There are pending Windows updates.') : t('Windows is up to date.'), { kind: S.errs.win ? 'error' : 'scan_complete' }); }); }
   });
 }
+/* Home's check-up (3.4, #45): the same search for program updates as Check for updates, quiet here (Home shows its
+   progress); the Overview has the results, and updating stays there. */
+SH.checkup.add('apps', { order: 2, run: () => scanApps(true, 'quiet').then(() => {
+  if (S.noWinget || S.errs.apps) throw new Error(S.noWinget ? t("winget isn't available on this PC.") : ERR_MSG.apps(S.errs.apps));
+  return pending().filter(i => !i.optional).length;
+}) });
 SH.module({
   id: ID, real: true,
   actions(el, ctx) {
