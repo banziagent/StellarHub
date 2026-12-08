@@ -169,15 +169,22 @@ def main(argv=None):
         bad.append(f"the app did not quit by itself (killed after {took:.0f} s)")
     if a.shot and not a.nowindow:
         print("[smoke] picture:", a.shot if os.path.isfile(a.shot) else "none", flush=True)
-    if bad:   # the app's own log files of this start (what did not reach its output)
-        for folder, _, files in os.walk(work):
-            for f in files:
-                if f.endswith(".log"):
-                    try:
-                        with open(os.path.join(folder, f), encoding="utf-8", errors="replace") as fh:
-                            print(f"[smoke] --- {f} ---\n" + fh.read()[-8000:], flush=True)
-                    except OSError:
-                        pass
+    # the app's own log files of this start (what did not reach its output): whole on a failure, else only what it
+    # said about its window (on Linux: whether Chromium's sandbox is on, which the CI checks)
+    for folder, _, files in os.walk(work):
+        for f in files:
+            if f.endswith(".log"):
+                try:
+                    with open(os.path.join(folder, f), encoding="utf-8", errors="replace") as fh:
+                        text = fh.read()
+                except OSError:
+                    continue
+                if bad:
+                    print(f"[smoke] --- {f} ---\n" + text[-8000:], flush=True)
+                else:
+                    for line in text.splitlines():
+                        if line.startswith("[window]"):
+                            print(line, flush=True)
     if not a.keep:
         shutil.rmtree(work, ignore_errors=True)
     else:
