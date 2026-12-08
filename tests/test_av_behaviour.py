@@ -151,7 +151,15 @@ class CleanerInUse(unittest.TestCase):
                 guarded = [self.proc(-3, "lsass.exe", r"C:\Windows\System32"), self.proc(-4, "avp.exe", r"C:\Kaspersky"),
                            self.proc(-5, "MsMpEng.exe", r"C:\ProgramData\Defender")]
                 fake = mock.patch.object(handles, "open_files", side_effect=table if how == "table" else OSError("no"))
-                with mock.patch("psutil.process_iter", return_value=[tool] + guarded), fake:
+
+                def helpers(out, todo, t0, budget, on_step, n):
+                    # psutil is asked from helper processes, never in this one (#46): here, what they are given
+                    asked.extend(pid for _, pid, _, _ in todo)
+                    if any(pid == -2 for _, pid, _, _ in todo):
+                        out.setdefault(cleaner._norm(r"C:\Work\tool\open.bin"), "tool.exe")
+                    return out
+                with mock.patch("psutil.process_iter", return_value=[tool] + guarded), fake, \
+                        mock.patch.object(cleaner, "_in_use_helpers", side_effect=helpers):
                     for fn in (cleaner.in_use_paths, lambda budget: cleaner.in_use_isolated(budget, helpers=0)):
                         got = fn(budget=60)
                         self.assertIn(cleaner._norm(r"C:\Work\tool"), got)
@@ -161,10 +169,8 @@ class CleanerInUse(unittest.TestCase):
                     p.open_files.assert_not_called()
                 for pid in (-3, -4, -5):
                     self.assertNotIn(pid, asked)
-                if how == "psutil":
-                    tool.open_files.assert_called()
-                else:
-                    tool.open_files.assert_not_called()
+                self.assertIn(-2, asked)
+                tool.open_files.assert_not_called()   # never in this process
 
     def test_the_list_is_lower_case(self):
         self.assertTrue(all(n == n.lower() for n in cleaner.NOT_INSPECTED))

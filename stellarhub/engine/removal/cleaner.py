@@ -447,7 +447,7 @@ def in_use_paths(budget=IN_USE_BUDGET, on_step=None):
     """{normalized path: process name} for everything running processes are using: their working folder, their
     executable, every absolute path in their command line and (time-boxed) their open files. The open files come
     from one snapshot of the system's handle table (~0.3 s for every program); if that can't be read, psutil asks
-    each program in this process (~0.1 s each). on_step(done, total) follows the processes."""
+    each program from helper processes (~0.1 s each). on_step(done, total) follows the processes."""
     try:
         import psutil  # noqa: F401
     except ImportError:
@@ -467,21 +467,12 @@ def _add_files(out, todo, files):
     return out
 
 
-def _psutil_files(out, todo, t0, budget, on_step):
-    """The old way, in this process: psutil asks each program for its open files (~0.1 s each), within budget."""
-    for i, (_, pid, name, p) in enumerate(todo, 1):
-        if on_step:
-            try:
-                on_step(i, len(todo))
-            except Exception:
-                pass
-        if time.monotonic() - t0 < budget:
-            try:
-                for f in p.open_files():
-                    out.setdefault(_norm(f.path), name)
-            except Exception:
-                pass
-    return out
+def _psutil_files(out, todo, t0, budget, on_step, helpers=IN_USE_HELPERS):
+    """The fallback when the handle table can't be read: psutil asks each program for its open files (~0.1 s each),
+    within budget, from helper processes (_in_use_helpers), never in this one. psutil's open_files can hang on a handle
+    (#46, as the test of #40 did), and a hang here held the scan, and the interpreter lock, for good; a helper that hangs
+    is ended when the budget runs out."""
+    return _in_use_helpers(out, todo, t0, budget, on_step, max(1, helpers))
 
 
 def _in_use_child(pq, rq, deadline):
@@ -529,10 +520,12 @@ def in_use_isolated(budget=IN_USE_FAST_BUDGET, on_step=None, helpers=IN_USE_HELP
 
 
 def _in_use_helpers(out, todo, t0, budget, on_step, helpers):
-    """psutil's open files of `todo`, asked by `helpers` helper processes at once (each program costs ~0.1 s with
-    the interpreter lock held); in this process when the helpers cannot start (or none are wanted)."""
-    if helpers <= 0:
-        return _psutil_files(out, todo, t0, budget, on_step)
+    """psutil's open files of `todo`, asked by `helpers` helper processes at once (at least one; each program costs
+    ~0.1 s with the interpreter lock held). When no helper can start, no open files: never psutil in this process (it
+    can hang, #46). The working folders, executables and command lines in `out` still protect what programs use."""
+    helpers = max(1, int(helpers or 0))
+    if not todo:
+        return out
     try:
         import multiprocessing as mp
         import queue as _q
@@ -542,8 +535,11 @@ def _in_use_helpers(out, todo, t0, budget, on_step, helpers):
         procs = [ctx.Process(target=_in_use_child, args=(pq, rq, deadline), daemon=True) for _ in range(helpers)]
         for pr in procs:
             pr.start()
-    except Exception:  # noqa: BLE001
-        return _psutil_files(out, todo, t0, budget, on_step)
+    except Exception as e:  # noqa: BLE001
+        print("[cleaner] no helper for the open files:", e)
+        if on_step:
+            on_step(len(todo), len(todo))
+        return out
     try:
         for _, pid, name, _ in todo:
             pq.put((pid, name))

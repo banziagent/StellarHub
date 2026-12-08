@@ -251,5 +251,23 @@ class BracketsInFolderNames(unittest.TestCase):
         self.assertEqual([long_(t) for t in temps], [long_(temp)])
 
 
+class NoPsutilHere(unittest.TestCase):
+    """#46: when the handle table can't be read, psutil's open_files (which can hang) is asked from helper processes
+    only; when no helper can start there are no open files, and still never a call in this process."""
+
+    def test_the_fallback_never_asks_psutil_in_this_process(self):
+        p = mock.Mock()
+        p.open_files.side_effect = AssertionError("asked in this process")
+        todo = [(0, -2, "tool.exe", p)]
+        steps = []
+        with mock.patch("multiprocessing.get_context", side_effect=OSError("no helpers")):
+            out = cleaner._psutil_files({"x": "y"}, todo, time.monotonic(), 5, lambda d, n: steps.append((d, n)))
+            out2 = cleaner._in_use_helpers({}, todo, time.monotonic(), 5, None, 0)
+        self.assertEqual(out, {"x": "y"})
+        self.assertEqual(out2, {})
+        self.assertEqual(steps[-1], (1, 1))
+        p.open_files.assert_not_called()
+
+
 if __name__ == "__main__":
     unittest.main()
