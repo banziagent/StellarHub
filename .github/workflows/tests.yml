@@ -1,0 +1,92 @@
+# StellarHub 4.0 (macOS and Linux support): the test suite on macOS and Linux. Windows is tested by build.yml, which
+# runs the whole suite before it builds (packaging/build.ps1): this workflow does not touch it and never gates a
+# release. On macOS/Linux, tests/__init__.py runs the portable test modules and lists the Windows-only ones as skipped
+# (WINDOWS_ONLY, NOT_YET_PORTABLE); a second step runs those too, only to show which ones already pass there.
+# The start of the app itself (tools/smoke_start.py, under xvfb on Linux) joins at integration (plan.md, phase 1).
+name: Tests (macOS, Linux)
+
+on:
+  push:
+    branches: [main, 'v4-*']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, ubuntu-latest]   # macos-latest is Apple Silicon (arm64): decision D4
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    env:
+      PYTHONUTF8: '1'
+      PYTHONDONTWRITEBYTECODE: '1'
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+
+      # The interface tests run the real JS files in Node
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements.txt
+
+      - name: Import smoke
+        run: |
+          python - <<'PY'
+          import importlib, json
+          import stellarhub
+          from stellarhub import platform as P
+          from stellarhub.platform import base, caps
+          print("StellarHub", stellarhub.VERSION, "on", P.OS)
+          for name in P.INTERFACES:
+              m = P.get(name)
+              missing = [k.split(".")[0] for k in base.signatures(name) if not hasattr(m, k.split(".")[0])]
+              assert not missing, (name, missing)
+          for name in ("stellarhub.engine", "stellarhub.engine.jobs", "stellarhub.settings", "stellarhub.ed25519",
+                       "stellarhub.jssender", "stellarhub.i18n"):
+              importlib.import_module(name)
+          print(json.dumps(caps.current(), indent=1))
+          PY
+
+      - name: Every stellarhub module that imports here (informational)
+        continue-on-error: true
+        run: |
+          python - <<'PY'
+          import importlib, pkgutil, stellarhub
+          bad = []
+          for m in pkgutil.walk_packages(stellarhub.__path__, "stellarhub."):
+              if ".vendor" in m.name:
+                  continue
+              try:
+                  importlib.import_module(m.name)
+              except Exception as e:  # noqa: BLE001
+                  bad.append(f"{m.name}: {type(e).__name__}: {e}")
+          print(len(bad), "modules do not import:")
+          print("\n".join(bad))
+          PY
+
+      - name: Portable tests
+        run: python -m unittest discover -s tests -t . < /dev/null
+
+      - name: Windows-only test modules too (informational)
+        continue-on-error: true
+        timeout-minutes: 15
+        env:
+          STELLARHUB_TESTS_ALL: '1'
+        run: python -m unittest discover -s tests -t . < /dev/null
