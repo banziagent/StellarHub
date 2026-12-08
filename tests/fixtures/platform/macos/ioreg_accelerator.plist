@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<array>
+	<dict>
+		<key>IOClass</key>
+		<string>AMDRadeonX6000_AMDNavi10GraphicsAccelerator</string>
+		<key>model</key>
+		<string>AMD Radeon Pro 5500M</string>
+		<key>VRAM,totalMB</key>
+		<integer>8192</integer>
+		<key>PerformanceStatistics</key>
+		<dict>
+			<key>Device Utilization %</key>
+			<integer>37</integer>
+			<key>vramUsedBytes</key>
+			<integer>1610612736</integer>
+		</dict>
+	</dict>
+	<dict>
+		<key>IOClass</key>
+		<string>IntelAccelerator</string>
+		<key>PerformanceStatistics</key>
+		<dict>
+			<key>Device Utilization %</key>
+			<integer>4</integer>
+		</dict>
+	</dict>
+</array>
+</plist>

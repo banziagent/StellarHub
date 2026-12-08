@@ -255,6 +255,9 @@ def _restore_age(s, now):
     for e in s.get("activity") or []:
         if isinstance(e, dict) and isinstance(e.get("k"), list) and e["k"][:1] == ["Restore point created"]:
             return max(0.0, now - _num(e.get("at")) / 1000) / 86400
+    from .. import platform
+    if platform.POSIX:      # no System Restore on macOS / Linux (caps health.restorePoints)
+        return None
     if not config.is_admin():
         return None
     from . import wmi

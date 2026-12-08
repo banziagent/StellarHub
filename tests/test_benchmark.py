@@ -8,6 +8,7 @@ from unittest import mock
 
 from stellarhub.engine import benchmark as B
 from stellarhub.engine.jobs import Cancelled, Job
+from tests import windows_only
 
 
 class QuietJob(Job):
@@ -124,6 +125,7 @@ class History(unittest.TestCase):
 
 
 @unittest.skipUnless(os.name == "nt", "Windows only")
+@windows_only
 class DiskTempFile(unittest.TestCase):
     """The disk test writes a real (small) file in a private temp folder: it must never be left behind."""
 
@@ -169,6 +171,7 @@ class DiskTempFile(unittest.TestCase):
             B.disk(QuietJob(), self.drive, 100, 0.05)
 
 
+@windows_only
 class FullSpeed(unittest.TestCase):
     def test_the_thread_really_leaves_ecoqos(self):
         """#45: SetThreadInformation had no argtypes, so the pseudo-handle (-2) raised ArgumentError, swallowed: the

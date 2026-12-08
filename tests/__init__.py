@@ -96,15 +96,17 @@ WINDOWS_ONLY = {
 # (or marks the Windows-only tests with @windows_only): the goal of phase 1 is an empty list.
 NOT_YET_PORTABLE = {
     # WP-A: (none left: its modules run everywhere, their Windows-only tests marked @windows_only)
-    # WP-B: the engine (system, storage walker, telemetry, monitor, benchmark, health, weekly, pcfit, self-update)
-    "test_all_components": "WP-B", "test_benchmark": "WP-B", "test_disk_smart": "WP-B", "test_display_names": "WP-B",
-    "test_duplicates_keep": "WP-B", "test_duplicates_parallel": "WP-B", "test_engine_r8": "WP-B",
-    "test_engine_r9b": "WP-B", "test_engine_safety": "WP-B", "test_fakepc": "WP-B", "test_health_history": "WP-B",
-    "test_isolated_caches": "WP-B", "test_monitor_dns": "WP-B",
-    "test_monitor_warm": "WP-B", "test_pc_type": "WP-B", "test_pcfit": "WP-B", "test_release_sign": "WP-B",
+    # WP-B: the engine. Ported (their Windows-only tests marked @windows_only): all_components, benchmark, disk_smart,
+    # display_names, engine_r8, fakepc, health_history, monitor_dns, monitor_warm, pc_type, pcfit, release_sign,
+    # storage_rest, storage_types, system_name. Still here: duplicates_* (file identity on POSIX not checked on a real
+    # system yet), engine_r9b (ADL / SetupAPI / event log tests mixed in), isolated_caches (debloat, privacy, secstatus),
+    # selfupdate (Windows' updater), engine_safety / storage_autopilot / storage_compare_floor / storage_snapshots /
+    # weekly / weekly_clock_ahead (they import engine/autopilot.py or engine/updater.py: winreg at import, not WP-B's),
+    # storage_walker (the Windows walker itself).
+    "test_duplicates_keep": "WP-B", "test_duplicates_parallel": "WP-B", "test_engine_r9b": "WP-B",
+    "test_engine_safety": "WP-B", "test_isolated_caches": "WP-B",
     "test_selfupdate": "WP-B", "test_storage_autopilot": "WP-B", "test_storage_compare_floor": "WP-B",
-    "test_storage_rest": "WP-B", "test_storage_snapshots": "WP-B", "test_storage_types": "WP-B",
-    "test_storage_walker": "WP-B", "test_system_name": "WP-B", "test_weekly": "WP-B", "test_weekly_clock_ahead": "WP-B",
+    "test_storage_snapshots": "WP-B", "test_storage_walker": "WP-B", "test_weekly": "WP-B", "test_weekly_clock_ahead": "WP-B",
     # WP-C: done (test_round10c, test_start_speed, test_v3_integration, test_v3_scaffold run here; their tests of
     # Windows-only engine modules carry @windows_only)
 }

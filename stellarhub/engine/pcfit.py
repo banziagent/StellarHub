@@ -171,6 +171,14 @@ def _live():
             out["cpu"] = str(winreg.QueryValueEx(k, "ProcessorNameString")[0]).strip()
     except OSError:
         pass
+    except ImportError:     # macOS / Linux: the platform layer's processor name (sysctl / /proc/cpuinfo)
+        try:
+            from .. import platform
+            name = platform.get("hwinfo").cpu_name()
+            if name:
+                out["cpu"] = str(name).strip()
+        except Exception:  # noqa: BLE001
+            pass
     return out
 
 

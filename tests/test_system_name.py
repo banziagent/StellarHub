@@ -3,6 +3,7 @@ import unittest
 from unittest import mock
 
 from stellarhub.engine import system
+from tests import windows_only
 
 
 def build(**fields):
@@ -13,6 +14,7 @@ def build(**fields):
         return system._build()
 
 
+@windows_only
 class Names(unittest.TestCase):
     def test_placeholder_model_uses_the_motherboard(self):
         info = build(maker="ASUS", model="System Product Name", family="To be filled by O.E.M.",

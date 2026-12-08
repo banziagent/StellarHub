@@ -7,6 +7,7 @@ import unittest
 from unittest import mock
 
 from stellarhub.engine import monitor as M
+from tests import windows_only
 
 
 def fake_ps(dhcp_ip, name_server, servers):
@@ -23,6 +24,7 @@ def fake_ps(dhcp_ip, name_server, servers):
     return ps_json
 
 
+@windows_only
 class AutomaticDns(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.mkdtemp()
@@ -65,6 +67,7 @@ class AutomaticDns(unittest.TestCase):
         self.assertEqual(self.cmds, [])
 
 
+@windows_only
 class PartialDnsChange(unittest.TestCase):
     """A second netsh command that fails leaves the first one's change in place: the error still carries the backup."""
     def setUp(self):

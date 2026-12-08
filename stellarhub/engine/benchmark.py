@@ -35,6 +35,7 @@ import time
 import zlib
 from ctypes import wintypes
 
+from .. import platform as _platform
 from ..i18n import tr
 
 EXPORTS = {"info", "drives", "history", "save_run", "delete_run", "clear_history", "score_gpu", "overall"}
@@ -191,14 +192,18 @@ def clear_history():
 
 
 # ---------------------------------------------------------------- CPU topology
-k32 = ctypes.WinDLL("kernel32", use_last_error=True)
-k32.GetCurrentThread.restype = wintypes.HANDLE
-k32.SetThreadAffinityMask.argtypes = [wintypes.HANDLE, ctypes.c_size_t]
-k32.SetThreadAffinityMask.restype = ctypes.c_size_t
-# Without these the call never happened: the pseudo-handle GetCurrentThread returns (-2, as an unsigned pointer) does not
-# fit the C int ctypes assumes for an argument with no type, and the ArgumentError was swallowed below (#45)
-k32.SetThreadInformation.argtypes = [wintypes.HANDLE, ctypes.c_int, ctypes.c_void_p, wintypes.DWORD]
-k32.SetThreadInformation.restype = wintypes.BOOL
+try:
+    k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+except AttributeError:  # macOS / Linux: no kernel32; the disk test and the pinning go through the platform layer (benchio)
+    k32 = None
+if k32 is not None:
+    k32.GetCurrentThread.restype = wintypes.HANDLE
+    k32.SetThreadAffinityMask.argtypes = [wintypes.HANDLE, ctypes.c_size_t]
+    k32.SetThreadAffinityMask.restype = ctypes.c_size_t
+    # Without these the call never happened: the pseudo-handle GetCurrentThread returns (-2, as an unsigned pointer)
+    # does not fit the C int ctypes assumes for an argument with no type, and the ArgumentError was swallowed below (#45)
+    k32.SetThreadInformation.argtypes = [wintypes.HANDLE, ctypes.c_int, ctypes.c_void_p, wintypes.DWORD]
+    k32.SetThreadInformation.restype = wintypes.BOOL
 
 
 class _PowerThrottling(ctypes.Structure):
@@ -208,7 +213,10 @@ class _PowerThrottling(ctypes.Structure):
 def _full_speed():
     """Opts the calling thread out of EcoQoS. Windows throttles processes whose window is hidden or in the tray
     (efficiency cores, low clocks), which would make every result depend on whether the window was visible.
-    True when Windows took it (Windows 10 1709 and later; older ones have no such setting)."""
+    True when Windows took it (Windows 10 1709 and later; older ones have no such setting). macOS/Linux: no such
+    setting (False)."""
+    if k32 is None:
+        return False
     try:
         st = _PowerThrottling(1, 0x1, 0x0)  # THREAD_POWER_THROTTLING_EXECUTION_SPEED controlled, and turned off
         return bool(k32.SetThreadInformation(k32.GetCurrentThread(), 3, ctypes.byref(st), ctypes.sizeof(st)))  # ThreadPowerThrottling
@@ -246,12 +254,50 @@ def topology():
             return cores
     except Exception:
         pass
+    cores = _topology_sysfs()
+    if cores:
+        return cores
     n = os.cpu_count() or 1
     return [{"eff": 0, "lps": [i]} for i in range(n)]
 
 
+def _topology_sysfs(root="/sys/devices/system/cpu"):
+    """Linux: the physical cores from sysfs (each logical CPU's package and core id), with the kernel's cpu_capacity
+    (big.LITTLE / hybrid CPUs, where the kernel publishes it) as the efficiency class. [] where there is no such
+    folder (Windows, macOS)."""
+    try:
+        names = [n for n in os.listdir(root) if n.startswith("cpu") and n[3:].isdigit()]
+    except OSError:
+        return []
+
+    def num(path):
+        try:
+            with open(path, encoding="ascii") as fh:
+                return int(fh.read().strip())
+        except (OSError, ValueError):
+            return None
+    by_core, speed = {}, {}
+    for n in sorted(names, key=lambda x: int(x[3:])):
+        lp = int(n[3:])
+        top = os.path.join(root, n, "topology")
+        core, pkg = num(os.path.join(top, "core_id")), num(os.path.join(top, "physical_package_id"))
+        if core is None:
+            continue
+        by_core.setdefault((pkg or 0, core), []).append(lp)
+        speed[lp] = num(os.path.join(root, n, "cpu_capacity")) or 0
+    if not by_core:
+        return []
+    ranks = {v: i for i, v in enumerate(sorted({max(speed.get(lp, 0) for lp in lps) for lps in by_core.values()}))}
+    return [{"eff": ranks[max(speed.get(lp, 0) for lp in lps)] if len(ranks) > 1 else 0, "lps": lps}
+            for _k, lps in sorted(by_core.items(), key=lambda kv: kv[1][0])]
+
+
 def _pin(lp):
     _full_speed()
+    if k32 is None:  # macOS / Linux: the platform layer (Linux pins the thread; macOS cannot, the test runs unpinned)
+        if lp is not None:
+            _platform.get("benchio").pin(lp)
+        return
     if lp is not None and lp < 64:
         try:
             k32.SetThreadAffinityMask(k32.GetCurrentThread(), 1 << lp)
@@ -381,9 +427,12 @@ def _addr(ba):
     return ctypes.addressof((ctypes.c_char * len(ba)).from_buffer(ba))
 
 
-_memcmp = ctypes.cdll.msvcrt.memcmp
-_memcmp.argtypes = [ctypes.c_void_p, ctypes.c_void_p, ctypes.c_size_t]
-_memcmp.restype = ctypes.c_int
+if k32 is not None:
+    _memcmp = ctypes.cdll.msvcrt.memcmp
+    _memcmp.argtypes = [ctypes.c_void_p, ctypes.c_void_p, ctypes.c_size_t]
+    _memcmp.restype = ctypes.c_int
+else:  # libc's memcmp (platform/posix/benchio)
+    _memcmp = _platform.get("benchio").memcmp
 
 
 def _par(job, fn, size, nthreads, reps):
@@ -491,26 +540,27 @@ class _OVE(ctypes.Structure):
     _fields_ = [("key", ctypes.c_size_t), ("ov", ctypes.c_void_p), ("Internal", ctypes.c_size_t), ("n", wintypes.DWORD)]
 
 
-k32.CreateFileW.argtypes = [wintypes.LPCWSTR, wintypes.DWORD, wintypes.DWORD, ctypes.c_void_p, wintypes.DWORD,
-                            wintypes.DWORD, wintypes.HANDLE]
-k32.CreateFileW.restype = wintypes.HANDLE
-k32.ReadFile.argtypes = [wintypes.HANDLE, ctypes.c_void_p, wintypes.DWORD, ctypes.c_void_p, ctypes.POINTER(_OV)]
-k32.ReadFile.restype = wintypes.BOOL
-k32.WriteFile.argtypes = [wintypes.HANDLE, ctypes.c_void_p, wintypes.DWORD, ctypes.c_void_p, ctypes.POINTER(_OV)]
-k32.WriteFile.restype = wintypes.BOOL
-k32.CloseHandle.argtypes = [wintypes.HANDLE]
-k32.VirtualAlloc.argtypes = [ctypes.c_void_p, ctypes.c_size_t, wintypes.DWORD, wintypes.DWORD]
-k32.VirtualAlloc.restype = ctypes.c_void_p
-k32.VirtualFree.argtypes = [ctypes.c_void_p, ctypes.c_size_t, wintypes.DWORD]
-k32.CreateIoCompletionPort.argtypes = [wintypes.HANDLE, wintypes.HANDLE, ctypes.c_size_t, wintypes.DWORD]
-k32.CreateIoCompletionPort.restype = wintypes.HANDLE
-k32.GetQueuedCompletionStatusEx.argtypes = [wintypes.HANDLE, ctypes.POINTER(_OVE), wintypes.ULONG,
-                                            ctypes.POINTER(wintypes.ULONG), wintypes.DWORD, wintypes.BOOL]
-k32.GetQueuedCompletionStatusEx.restype = wintypes.BOOL
-k32.CancelIoEx.argtypes = [wintypes.HANDLE, ctypes.c_void_p]
-k32.CancelIoEx.restype = wintypes.BOOL
-k32.GetVolumeInformationW.argtypes = [wintypes.LPCWSTR, wintypes.LPWSTR, wintypes.DWORD, ctypes.c_void_p,
-                                      ctypes.c_void_p, ctypes.c_void_p, wintypes.LPWSTR, wintypes.DWORD]
+if k32 is not None:
+    k32.CreateFileW.argtypes = [wintypes.LPCWSTR, wintypes.DWORD, wintypes.DWORD, ctypes.c_void_p, wintypes.DWORD,
+                                wintypes.DWORD, wintypes.HANDLE]
+    k32.CreateFileW.restype = wintypes.HANDLE
+    k32.ReadFile.argtypes = [wintypes.HANDLE, ctypes.c_void_p, wintypes.DWORD, ctypes.c_void_p, ctypes.POINTER(_OV)]
+    k32.ReadFile.restype = wintypes.BOOL
+    k32.WriteFile.argtypes = [wintypes.HANDLE, ctypes.c_void_p, wintypes.DWORD, ctypes.c_void_p, ctypes.POINTER(_OV)]
+    k32.WriteFile.restype = wintypes.BOOL
+    k32.CloseHandle.argtypes = [wintypes.HANDLE]
+    k32.VirtualAlloc.argtypes = [ctypes.c_void_p, ctypes.c_size_t, wintypes.DWORD, wintypes.DWORD]
+    k32.VirtualAlloc.restype = ctypes.c_void_p
+    k32.VirtualFree.argtypes = [ctypes.c_void_p, ctypes.c_size_t, wintypes.DWORD]
+    k32.CreateIoCompletionPort.argtypes = [wintypes.HANDLE, wintypes.HANDLE, ctypes.c_size_t, wintypes.DWORD]
+    k32.CreateIoCompletionPort.restype = wintypes.HANDLE
+    k32.GetQueuedCompletionStatusEx.argtypes = [wintypes.HANDLE, ctypes.POINTER(_OVE), wintypes.ULONG,
+                                                ctypes.POINTER(wintypes.ULONG), wintypes.DWORD, wintypes.BOOL]
+    k32.GetQueuedCompletionStatusEx.restype = wintypes.BOOL
+    k32.CancelIoEx.argtypes = [wintypes.HANDLE, ctypes.c_void_p]
+    k32.CancelIoEx.restype = wintypes.BOOL
+    k32.GetVolumeInformationW.argtypes = [wintypes.LPCWSTR, wintypes.LPWSTR, wintypes.DWORD, ctypes.c_void_p,
+                                          ctypes.c_void_p, ctypes.c_void_p, wintypes.LPWSTR, wintypes.DWORD]
 
 GENERIC_RW = 0x80000000 | 0x40000000
 SHARE_ALL = 0x7
@@ -553,6 +603,8 @@ def _sweep(folder):
 
 
 def drives():
+    if k32 is None:
+        return _drives_posix()
     import psutil
     out = []
     sysd = _system_drive()
@@ -698,6 +750,8 @@ def _remove(path):
 
 
 def disk(job, drive=None, size_mb=1024, scale=1.0):
+    if k32 is None:
+        return _disk_posix(job, drive, size_mb, scale)
     import psutil
     _full_speed()  # the job thread too (latency walk, I/O submission)
     scale = max(0.1, min(3.0, float(scale or 1)))
@@ -779,6 +833,205 @@ def disk(job, drive=None, size_mb=1024, scale=1.0):
                 pass
     return {"drive": drive, "sizeMb": size_mb, "tests": results, "score": score_disk(results),
             "secs": round(time.time() - t_start, 1)}
+
+
+# ---------------------------------------------------------------- disks on macOS / Linux (platform layer: benchio)
+def _drives_posix():
+    """The drives the disk test can run on: the local ones of the Storage Checker's list (fs.drives), the system's
+    first. `letter` is the mount point: it comes back as disk(drive=...)."""
+    out = []
+    fs = _platform.get("fs")
+    for d in fs.drives():
+        if fs.drive_type(d["root"]) not in ("fixed", "removable"):
+            continue
+        out.append({"letter": d["root"], "label": d.get("label") or d.get("letter") or d["root"], "fs": d.get("fs") or "",
+                    "total": d["total"], "free": d["free"], "system": bool(d.get("system"))})
+    out.sort(key=lambda d: (not d["system"], d["letter"]))
+    return out
+
+
+def _posix_folder(mount):
+    """(folder for the test file on the drive mounted at `mount`, whether it is StellarHub's own): the temporary folder,
+    the cache folder or the home folder when one of them is on that drive (/tmp is often in memory: then it is not),
+    else a folder at the drive's root. (None, False) when StellarHub can write nowhere there."""
+    import tempfile
+    try:
+        devs = {os.stat(mount).st_dev}
+    except OSError:
+        return None, False
+    # macOS: "/" is the sealed, read-only system volume; what the user writes (the temporary and home folders) is on
+    # its Data volume, in the same APFS container (the same disk), mounted at /System/Volumes/Data
+    if mount == "/" and os.path.isdir("/System/Volumes/Data"):
+        try:
+            devs.add(os.stat("/System/Volumes/Data").st_dev)
+        except OSError:
+            pass
+    cache = os.environ.get("XDG_CACHE_HOME") or os.path.join(os.path.expanduser("~"), ".cache")
+    for f in (tempfile.gettempdir(), cache, os.path.expanduser("~")):
+        try:
+            if os.path.isdir(f) and os.stat(f).st_dev in devs and os.access(f, os.W_OK):
+                return f, False
+        except OSError:
+            continue
+    if os.access(mount, os.W_OK):
+        return os.path.join(mount, ".StellarHub benchmark"), True
+    return None, False
+
+
+def _qd_run_posix(job, bio, h, size, block, depth, rnd, write, secs, src, report):
+    """`depth` threads, each with one request in flight at a time (pread/pwrite on the shared descriptor), for secs:
+    the queue depth of the Windows test. Returns (MB/s, IOPS, average latency in µs)."""
+    nblk = size // block
+    stop = threading.Event()
+    lock = threading.Lock()
+    seq = [0]
+    counts = [0] * depth
+    lats = [0.0] * depth
+    errors = []
+
+    def worker(i):
+        rng = random.Random(1234 + depth * 100 + i)
+        mem, view = bio.aligned(block)
+        if write:
+            n = min(block, len(src))
+            view[:n] = src[:n]
+        fn = bio.pwrite if write else bio.pread
+        try:
+            while not stop.is_set():
+                if rnd:
+                    off = rng.randrange(nblk) * block
+                else:
+                    with lock:
+                        off = (seq[0] % nblk) * block
+                        seq[0] += 1
+                t = time.perf_counter()
+                fn(h, view, off)
+                lats[i] += time.perf_counter() - t
+                counts[i] += 1
+        except OSError as e:
+            errors.append(e)
+            stop.set()
+        finally:
+            view.release()
+            del mem
+
+    ths = [threading.Thread(target=worker, args=(i,), daemon=True, name=f"bench-io-{i}") for i in range(depth)]
+    t0 = time.perf_counter()
+    end = t0 + secs
+    for t in ths:
+        t.start()
+    last_t, last_n = t0, 0
+    while not stop.is_set():
+        stop.wait(0.2)
+        now = time.perf_counter()
+        n = sum(counts)
+        report((n - last_n) * block / 1e6 / max(1e-6, now - last_t), min(1.0, (now - t0) / secs))
+        last_t, last_n = now, n
+        if now >= end or job.cancelled:
+            stop.set()
+    for t in ths:
+        t.join(30)
+    dt = time.perf_counter() - t0
+    if errors:
+        raise OSError(errors[0].errno, tr("The disk returned an error during the test."))
+    job.check()
+    done = sum(counts)
+    return done * block / 1e6 / dt, done / dt, (sum(lats) / done * 1e6) if done else None
+
+
+def _disk_posix(job, drive=None, size_mb=1024, scale=1.0):
+    """The same four tests as disk() on macOS/Linux through the platform layer (base.benchio): O_DIRECT on Linux
+    (cached + dropped from the page cache when the file system refuses it: the result then says cached=True), F_NOCACHE
+    on macOS. The test file is unlinked right after it is opened: it disappears with the last descriptor, even if
+    the app is killed mid-test."""
+    import psutil
+    bio = _platform.get("benchio")
+    scale = max(0.1, min(3.0, float(scale or 1)))
+    drive = drive or "/"
+    size_mb = int(size_mb or 1024)
+    if size_mb not in SIZES_MB:
+        raise ValueError("invalid size")
+    size = size_mb * MB
+    try:
+        free = psutil.disk_usage(drive).free
+    except OSError:
+        raise RuntimeError(tr("Drive {drive} is not available.", drive=drive))
+    if free < size + 1024 * MB:
+        raise RuntimeError(tr("Drive {drive} needs at least {gb} GB free for this test.", drive=drive,
+                              gb=round((size + 1024 * MB) / 1024 ** 3, 1)))
+    folder, own = _posix_folder(drive)
+    if folder is None:
+        raise RuntimeError(tr("StellarHub cannot write on drive {drive}.", drive=drive))
+    created_dir = False
+    if own and not os.path.isdir(folder):
+        try:
+            os.makedirs(folder)
+            created_dir = True
+        except OSError:
+            raise RuntimeError(tr("StellarHub cannot write on drive {drive}.", drive=drive))
+    _sweep(folder)
+    path = os.path.join(folder, f"{TMP_PREFIX}{os.getpid()}-{int(time.time() * 1000)}.tmp")
+    t_start = time.time()
+    secs = 3.0 * scale
+    steps = 1 + len(DISK_TESTS) * 2
+    results = {}
+    h = None
+    src_mem, src = bio.aligned(MB)
+    try:
+        src[:] = random.Random(9).randbytes(MB)
+        h, direct = bio.open_direct(path, size, True)
+        try:
+            os.unlink(path)   # gone with the last descriptor, whatever happens to the app
+        except OSError:
+            pass
+        t0 = time.perf_counter()
+        nchunks = size // MB
+        for i in range(nchunks):
+            if job.cancelled:
+                job.stop()
+            bio.pwrite(h, src, i * MB)
+            if i % 16 == 0:
+                el = time.perf_counter() - t0
+                job.progress((i / nchunks) / steps, tr("Preparing a {size} test file…", size=f"{size_mb} MB"),
+                             phase="prepare", step=0, steps=steps, value=None,
+                             rate=round(i * MB / 1e6 / el, 1) if el > 0.05 else None)
+        drop = getattr(bio, "drop_cache", None)
+        step = 1
+        for key, block, depth, rnd in DISK_TESTS:
+            entry = results.setdefault(key, {})
+            for write in (False, True):
+                kind = "write" if write else "read"
+                if not direct and drop:
+                    drop(h)
+
+                def report(rate, frac, step=step, key=key, kind=kind):
+                    job.progress((step + frac) / steps, tr("Measuring the disk…"), phase=key, kind=kind,
+                                 rate=round(rate, 1), value=None, step=step, steps=steps)
+                mbs, iops, lat = _qd_run_posix(job, bio, h, size, block, depth, rnd, write, secs, src, report)
+                entry[kind] = round(mbs, 1)
+                if rnd:
+                    entry[kind + "Iops"] = int(round(iops))
+                if depth == 1 and lat:
+                    entry[kind + "Lat"] = round(lat, 1)
+                job.progress((step + 1) / steps, tr("Measuring the disk…"), phase=key, kind=kind, value=entry[kind],
+                             step=step, steps=steps, force=True)
+                step += 1
+    finally:
+        if h is not None:
+            bio.close(h)
+        src.release()
+        del src_mem
+        _remove(path)
+        if created_dir:
+            try:
+                os.rmdir(folder)
+            except OSError:
+                pass
+    out = {"drive": drive, "sizeMb": size_mb, "tests": results, "score": score_disk(results),
+           "secs": round(time.time() - t_start, 1)}
+    if h is not None and not h.direct:
+        out["cached"] = True
+    return out
 
 
 # ---------------------------------------------------------------- network
@@ -929,7 +1182,14 @@ _tz = {"pdh": None, "tried": False}
 
 def _read_cpu_temp():
     """Current CPU temperature in °C from the ACPI thermal zones (own PDH query, so it works with the window
-    hidden and no telemetry running) or a hardware monitor the user runs; None if Windows does not report one."""
+    hidden and no telemetry running) or a hardware monitor the user runs; None if Windows does not report one.
+    macOS/Linux: the platform layer's sensors (Linux hwmon; macOS has none without administrator rights)."""
+    if k32 is None:
+        try:
+            t = _platform.get("sensors").read().get("cpuTemp")
+            return round(t) if isinstance(t, (int, float)) else None
+        except Exception:  # noqa: BLE001
+            return None
     if not _tz["tried"]:
         _tz["tried"] = True
         try:

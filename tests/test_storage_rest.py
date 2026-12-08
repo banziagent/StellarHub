@@ -11,6 +11,7 @@ import unittest
 from unittest import mock
 
 from stellarhub.engine import storage
+from tests import windows_only
 
 
 class Job:
@@ -103,6 +104,7 @@ class ScanRests(unittest.TestCase):
         self.assertEqual(everything(storage._cur["scan"]), before)
         self.assertEqual(info["files"], 6 * 4 * 2 + 6)
 
+    @windows_only
     def test_the_published_root_and_a_duplicate_search_after_reading_back(self):
         s = self.scan()
         pub = storage.published()

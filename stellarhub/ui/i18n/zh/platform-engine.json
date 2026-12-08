@@ -1,0 +1,6 @@
+{
+  "Deleting for good is not available on this system: nothing was deleted.": "此系统不支持永久删除：未删除任何内容。",
+  "It can't go to the Trash (this drive has none), so it was not deleted.": "它无法移到废纸篓（此驱动器没有废纸篓），因此未被删除。",
+  "It couldn't be moved to the Trash (is it open, or does it need admin permissions?).": "无法将它移到废纸篓（它是否已打开，或需要管理员权限？）。",
+  "It's not in the Trash, or it can't be put back from here: look for it in the Trash.": "它不在废纸篓中，或无法从这里还原：请在废纸篓中查找。"
+}

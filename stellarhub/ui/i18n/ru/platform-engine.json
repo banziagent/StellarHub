@@ -1,0 +1,6 @@
+{
+  "Deleting for good is not available on this system: nothing was deleted.": "Удаление навсегда недоступно в этой системе: ничего не удалено.",
+  "It can't go to the Trash (this drive has none), so it was not deleted.": "Его нельзя отправить в Корзину (на этом диске её нет), поэтому он не удалён.",
+  "It couldn't be moved to the Trash (is it open, or does it need admin permissions?).": "Не удалось переместить в Корзину (он открыт или нужны права администратора?).",
+  "It's not in the Trash, or it can't be put back from here: look for it in the Trash.": "Его нет в Корзине, или его нельзя вернуть отсюда: поищите его в Корзине."
+}

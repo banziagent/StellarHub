@@ -561,7 +561,14 @@ _HEALTH = {0: "Healthy", 1: "Warning", 2: "Unhealthy", 5: "Unknown"}
 _SMART_BUS = ("NVMe", "SATA", "SAS", "ATA", "RAID")
 
 
+def _posix():
+    from .. import platform
+    return platform.POSIX
+
+
 def _admin():
+    if _posix():
+        return hasattr(os, "geteuid") and os.geteuid() == 0
     try:
         import ctypes
         return bool(ctypes.windll.shell32.IsUserAnAdmin())
@@ -569,11 +576,26 @@ def _admin():
         return False
 
 
+def _read_disks_posix():
+    """read_disks() on macOS / Linux: the disks the platform layer lists, with no wear (SMART needs root there)."""
+    from .. import platform
+    hw = platform.get("hwinfo")
+    rows = hw.disks() if hasattr(hw, "disks") else (hw.query().get("disks") or [])
+    out = {}
+    for r in rows or []:
+        name = str(r.get("name") or "").strip() or str(r.get("id") or "")
+        out[disk_id(None, name, r.get("size"))] = {"n": name, "bus": str(r.get("bus") or ""),
+                                                   "h": str(r.get("health") or "Unknown"), "w": None, "adm": _admin()}
+    return out
+
+
 def read_disks(rows=None, nvme=None, admin=None, counters=None, ata=None):
     """{diskId: {n, bus, h, w, sp, spm, t, me, poh, cr, adm}} from Windows' storage WMI (no administrator needed) and,
     for NVMe, the drive's own health log (monitor._with_nvme, integer % used), for SATA SSDs their Device Statistics
     (monitor._with_ata). Other drives get their wear only when elevated (reliability counters); otherwise w is None
     and the rules keep the last known wear."""
+    if rows is None and _posix():
+        return _read_disks_posix()
     from . import monitor
     if rows is None:
         from . import wmi
@@ -626,9 +648,16 @@ def read_disks(rows=None, nvme=None, admin=None, counters=None, ata=None):
 
 
 def read_volumes(parts=None, usage=None):
-    """{"C:": [total GB, free GB]} for the fixed drives."""
+    """{"C:": [total GB, free GB]} for the fixed drives (macOS / Linux: {"/": ...}, the mounted drives that are
+    not removable)."""
     import psutil
     out = {}
+    if parts is None and _posix():
+        from .. import platform
+        for d in platform.get("fs").drives():
+            if not d.get("removable") and d.get("total"):
+                out[d["root"]] = [round(d["total"] / 1e9, 1), round((d.get("free") or 0) / 1e9, 1)]
+        return out
     for p in (psutil.disk_partitions(all=False) if parts is None else parts):
         if "fixed" not in (p.opts or "") or not p.device:
             continue
@@ -681,7 +710,10 @@ def _reg(name):
 def read_boot(boot_time, admin=None):
     """This boot's startup: Windows' own measure (Diagnostics-Performance event 100, administrator only) or the
     Explorer estimate, the firmware time (FwPOSTTime) and whether Fast startup is on. None: nothing usable. (The
-    PowerShell of optimizer.boot_info is never used in the background.)"""
+    PowerShell of optimizer.boot_info is never used in the background.)
+    macOS / Linux: None (no startup measure there yet)."""
+    if _posix():
+        return None
     admin = _admin() if admin is None else admin
     rec = {"at": int(boot_time)}
     if admin:
@@ -711,7 +743,14 @@ def read_boot(boot_time, admin=None):
 
 def read_battery():
     """{dw, fw, cy, h}: design and full-charge capacity (Wh), cycles and health %, or None (no battery). The same
-    IOCTL helper as the telemetry sampler."""
+    IOCTL helper as the telemetry sampler (macOS / Linux: the platform layer's sensors)."""
+    if _posix():
+        from .. import platform
+        r = platform.get("sensors").read() or {}
+        d, f = r.get("batteryDesignWh"), r.get("batteryFullWh")
+        if not d or not f:
+            return None
+        return {"dw": d, "fw": f, "cy": r.get("batteryCycles") or None, "h": round(min(100, f / d * 100))}
     from . import telemetry
     for p in telemetry._battery_paths():
         r = telemetry._battery_read(p)
@@ -732,10 +771,14 @@ _ERR_Q = {
 
 
 def read_errors(span_h):
-    """Counts in the System log over the last span_h hours (at most 7 days), and the devices with a problem."""
-    from . import wevt
+    """Counts in the System log over the last span_h hours (at most 7 days), and the devices with a problem.
+    macOS / Linux: no System log to count (every count None, as when Windows' log cannot be read)."""
     span_h = max(1, min(168, int(round(span_h))))
     out = {"span": span_h}
+    if _posix():
+        out.update({k: None for k in _ERR_Q}, dev=None)
+        return out
+    from . import wevt
     for k, cond in _ERR_Q.items():
         try:
             out[k] = wevt.count("System", f"*[System[{cond} and {wevt.since_ms(span_h * 3600e3)}]]")
@@ -928,7 +971,7 @@ def _rows_space(recs, today, rng, enough, fired, ctx):
             if isinstance(tv, list) and len(tv) == 2 and all(isinstance(x, (int, float)) for x in tv):
                 series.setdefault(letter, []).append((r["d"], tv[0], tv[1]))
     letters = [k for k, s in series.items() if _age(s[-1][0], today) <= 30]
-    letters.sort(key=lambda k: (k != "C:", k))
+    letters.sort(key=lambda k: (k not in ("C:", "/"), k))     # the system drive first ("/" on macOS / Linux)
     rows = []
     for k in letters[:3]:
         s = series[k]

@@ -1,0 +1,8 @@
+Screen 0: minimum 320 x 200, current 4480 x 1440, maximum 16384 x 16384
+eDP-1 connected 1920x1080+2560+360 (normal left inverted right x axis y axis) 344mm x 194mm
+   1920x1080    144.00*+  60.01    59.97
+   1680x1050     59.88
+HDMI-1 disconnected (normal left inverted right x axis y axis)
+DP-1 connected primary 2560x1440+0+0 (normal left inverted right x axis y axis) 597mm x 336mm
+   2560x1440     59.95 +  164.80*  143.97
+   1920x1080     60.00    50.00

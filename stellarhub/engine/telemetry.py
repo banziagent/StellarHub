@@ -353,6 +353,13 @@ class _Nvml:
         self.missing = False
         self._lock = threading.RLock()  # shutdown (from whoever hides the window) must not cut a read short
 
+    def _load(self):
+        """The NVML library (Linux's platform/linux/sensors.py loads libnvidia-ml.so.1 instead). OSError if absent."""
+        try:
+            return ctypes.WinDLL("nvml.dll")
+        except OSError:
+            return ctypes.WinDLL(r"C:\Program Files\NVIDIA Corporation\NVSMI\nvml.dll")
+
     def init(self):
         if self.dev is not None:
             return True
@@ -360,10 +367,7 @@ class _Nvml:
             return False
         try:
             if self.lib is None:
-                try:
-                    self.lib = ctypes.WinDLL("nvml.dll")
-                except OSError:
-                    self.lib = ctypes.WinDLL(r"C:\Program Files\NVIDIA Corporation\NVSMI\nvml.dll")
+                self.lib = self._load()
             if self.lib.nvmlInit_v2() != 0:
                 return False
             dev = ctypes.c_void_p()
@@ -565,6 +569,15 @@ def _battery_read(path):
         k32.CloseHandle(hb)
 
 
+def _platform_sensors():
+    """The platform layer's sensors module (base.sensors), or None if it cannot be loaded (then: Windows' readers)."""
+    try:
+        from .. import platform
+        return platform.get("sensors")
+    except Exception:  # noqa: BLE001
+        return None
+
+
 class Sampler:
     def __init__(self, push):
         self.push = push
@@ -577,6 +590,10 @@ class Sampler:
         self._wake = threading.Event()   # set when the sampler becomes active again: no polling while nobody looks
         self._wifi_probe = (0.0, True)
         self._slow = {"wifiSignal": None, "ping": None}
+        # Windows: the readers below (PDH, NVML, ADL, LHM, the battery IOCTL, wlanapi), as always. macOS/Linux: psutil
+        # plus what the platform layer's sensors read (sysfs / hwmon / NVML / ioreg), merged into each sample
+        self._sensors = _platform_sensors()
+        self._native = self._sensors is None or self._sensors.NATIVE
         self._pdh = _Pdh({
             "perf": r"\Processor Information(_Total)\% Processor Performance",
             "eng": r"\GPU Engine(*)\Utilization Percentage",
@@ -586,7 +603,7 @@ class Sampler:
             "rx": r"\Network Interface(*)\Bytes Received/sec",
             "tx": r"\Network Interface(*)\Bytes Sent/sec",
         })
-        self._base_mhz = self._base_clock()
+        self._base_mhz = self._base_clock() if self._native else None
         self._last_io = None
         self._adapters = []
         self._adapters_at = 0
@@ -669,6 +686,9 @@ class Sampler:
                 self._wake.clear()
 
     def sample(self):
+        native = getattr(self, "_native", True)
+        if not native:
+            return self._sample_posix()
         now = time.monotonic()
         per = psutil.cpu_percent(None, percpu=True)
         cpu = sum(per) / len(per) if per else psutil.cpu_percent(None)
@@ -731,6 +751,75 @@ class Sampler:
             "uptime": int(time.time() - psutil.boot_time()), "ts": time.time(),
         }
         return fakepc.telemetry(out) if fakepc.active() else out  # developer-only: a test copy posing as a tower
+
+    # ---------- macOS / Linux: psutil + the platform layer's sensors ----------
+    _POSIX_KEYS = ("cpuFreq", "cpuTemp", "cpuTempSrc", "cpuPower", "fanCpu", "gpu", "igpu", "gpuTemp", "gpuPower",
+                   "gpuClock", "vram", "vramTotal", "fanGpu", "gpuState", "gpus", "gpuHotspot", "gpuMemTemp", "gpuVolt",
+                   "gpuMemClock", "batteryPower", "batteryHealth", "batteryCycles", "batteryDesignWh",
+                   "batteryFullWh", "wifiSignal")
+
+    def _sample_posix(self):
+        """The same sample as sample() (same keys, same units) from psutil, and from the platform layer's sensors.read()
+        for what psutil does not give: a key it has no reading for stays None, as on a Windows PC without that sensor."""
+        now = time.monotonic()
+        per = psutil.cpu_percent(None, percpu=True)
+        cpu = sum(per) / len(per) if per else psutil.cpu_percent(None)
+        vm = psutil.virtual_memory()
+        try:
+            io = psutil.disk_io_counters()
+        except Exception:  # noqa: BLE001  no disk statistics (some containers)
+            io = None
+        try:
+            net = psutil.net_io_counters()
+        except Exception:  # noqa: BLE001
+            net = None
+        d = {"read": 0.0, "write": 0.0, "down": 0.0, "up": 0.0}
+        if self._last_io:
+            lt, lio, lnet = self._last_io
+            dt = max(0.05, now - lt)
+            if io and lio:
+                d["read"] = max(0, io.read_bytes - lio.read_bytes) / dt / 1e6
+                d["write"] = max(0, io.write_bytes - lio.write_bytes) / dt / 1e6
+            if net and lnet:
+                d["down"] = max(0, net.bytes_recv - lnet.bytes_recv) / dt * 8 / 1e6
+                d["up"] = max(0, net.bytes_sent - lnet.bytes_sent) / dt * 8 / 1e6
+        self._last_io = (now, io, net)
+        root = getattr(self, "_root", None)
+        if root is None:
+            try:
+                from .. import platform
+                root = platform.get("hwinfo").sys_drive()
+            except Exception:  # noqa: BLE001
+                root = "/"
+            self._root = root
+        try:
+            du = psutil.disk_usage(root)
+        except OSError:
+            du = None
+        try:
+            bat = psutil.sensors_battery()
+        except Exception:  # noqa: BLE001
+            bat = None
+        try:
+            extra = self._sensors.read() or {} if self._sensors is not None else {}
+        except Exception:  # noqa: BLE001  a sensor that fails costs only its own values
+            extra = {}
+        cached = getattr(vm, "cached", None)
+        out = {
+            "cpu": round(cpu, 1), "threads": [round(x / 100, 3) for x in per],
+            "ram": round((vm.total - vm.available) / GB, 2), "ramTotal": round(vm.total / GB, 1),
+            "ramCache": round(cached / GB, 2) if cached else None, "ramCommit": None, "ramCommitLimit": None,
+            "procs": None, "threadsTotal": None,
+            "diskRead": round(d["read"], 2), "diskWrite": round(d["write"], 2),
+            "diskUsed": round(du.used / GB) if du else None, "diskTotal": round(du.total / GB) if du else None,
+            "down": round(d["down"], 2), "up": round(d["up"], 2), "ping": self._slow["ping"],
+            "battery": round(bat.percent) if bat else None, "charging": bool(bat.power_plugged) if bat else None,
+            "batterySecs": bat.secsleft if bat and bat.secsleft not in (psutil.POWER_TIME_UNLIMITED, psutil.POWER_TIME_UNKNOWN) else None,
+            "uptime": int(time.time() - psutil.boot_time()), "ts": time.time(),
+        }
+        for k in self._POSIX_KEYS:
+            out[k] = extra.get(k)
+        return fakepc.telemetry(out) if fakepc.active() else out
 
     # ---------- GPU: PDH for usage/VRAM (never wakes it), NVML for sensors only while awake ----------
     def _gpu(self, on_battery):
@@ -966,6 +1055,8 @@ class Sampler:
         return val
 
     def _wifi(self):
+        if not getattr(self, "_native", True):   # macOS / Linux: the signal comes with sensors.read()
+            return
         if not self._has_wifi():
             self._slow["wifiSignal"] = None
             return
@@ -981,6 +1072,6 @@ class Sampler:
             import winreg
             with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, r"HARDWARE\DESCRIPTION\System\CentralProcessor\0") as k:
                 return int(winreg.QueryValueEx(k, "~MHz")[0])
-        except OSError:
+        except (OSError, ImportError):  # ImportError: no registry (macOS / Linux)
             f = psutil.cpu_freq()
             return f.max if f else None

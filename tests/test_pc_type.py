@@ -5,6 +5,7 @@ from types import SimpleNamespace
 from unittest import mock
 
 from stellarhub.engine import fakepc, system
+from tests import windows_only
 
 
 def kind(maker="", model="", family="", board="", sku="", chassis=(), cpu="", battery=False, inches=None, pcType=None,
@@ -133,6 +134,7 @@ class BuildUsesIt(unittest.TestCase):
         with mock.patch.object(system, "_query", lambda: r), mock.patch.object(system.psutil, "sensors_battery", lambda: bat):
             return system._build()
 
+    @windows_only
     def test_small_built_in_screen_and_battery(self):
         info = self.build(True)
         self.assertEqual((info["type"], info["typeName"]), ("handheld", "Handheld"))

@@ -8,6 +8,7 @@ import unittest
 from unittest import mock
 
 from stellarhub.engine import monitor
+from tests import windows_only
 
 
 class _FakePdh:
@@ -25,6 +26,7 @@ class _FakePdh:
         pass
 
 
+@windows_only
 class FirstCall(unittest.TestCase):
     def setUp(self):
         self._old = monitor._pdh, monitor._pdh_next

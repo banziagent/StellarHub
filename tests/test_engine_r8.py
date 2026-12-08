@@ -9,6 +9,7 @@ import unittest
 from unittest import mock
 
 from stellarhub.engine import system, telemetry
+from tests import windows_only
 
 
 def _sampler():
@@ -36,6 +37,7 @@ class NvmlThatFails(unittest.TestCase):
         self.assertIsNone(nv.read())
 
 
+@windows_only
 class WindowsOnAnotherDrive(unittest.TestCase):
     def test_no_c_drive_falls_back_to_the_system_drive(self):
         seen = []

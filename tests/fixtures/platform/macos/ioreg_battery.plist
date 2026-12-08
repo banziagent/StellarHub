@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<array>
+	<dict>
+		<key>AppleRawMaxCapacity</key>
+		<integer>4382</integer>
+		<key>CycleCount</key>
+		<integer>187</integer>
+		<key>DesignCapacity</key>
+		<integer>4790</integer>
+		<key>InstantAmperage</key>
+		<integer>18446744073709550616</integer>
+		<key>MaxCapacity</key>
+		<integer>100</integer>
+		<key>Voltage</key>
+		<integer>12400</integer>
+	</dict>
+</array>
+</plist>

@@ -12,6 +12,7 @@ import unittest
 
 from stellarhub.engine import system as S
 from tests.test_ui_dialogs import js_function, read
+from tests import windows_only
 
 XIAOMI = "DISPLAY\\XMIB015\\5&2E0F3C7A&0&UID4353"
 SAMSUNG = "DISPLAY\\SAM0D20\\5&2E0F3C7A&0&UID4354"
@@ -42,6 +43,7 @@ class InstanceIds(unittest.TestCase):
         self.assertEqual(S._monitors_of("\\\\.\\DISPLAY2", fake_enum), [SAMSUNG])  # the inactive one is left out
         self.assertEqual(S._monitors_of("\\\\.\\DISPLAY9", fake_enum), [])
 
+    @windows_only
     def test_pc_info_keeps_the_monitor_ids(self):
         raw = {"maker": "Micro-Star", "model": "MS-7D75", "chassis": [3], "pcType": 1, "os": "Microsoft Windows 11 Pro",
                "cpu": {"name": "CPU"}, "gpus": [], "ram": [], "disks": [], "nets": [], "audio": [],

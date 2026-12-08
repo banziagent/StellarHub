@@ -1,0 +1,10 @@
+{
+   "blockdevices": [
+      {"name": "loop0", "model": null, "rota": false, "tran": null, "size": 4096, "type": "loop"},
+      {"name": "sda", "model": "WDC WD10EZEX-08WN4A0 ", "rota": true, "tran": "sata", "size": 1000204886016, "type": "disk"},
+      {"name": "sdb", "model": "Samsung SSD 870 EVO 500GB", "rota": "0", "tran": "sata", "size": 500107862016, "type": "disk"},
+      {"name": "nvme0n1", "model": "WD_BLACK SN770 1TB", "rota": false, "tran": "nvme", "size": 1000204886016, "type": "disk"},
+      {"name": "sr0", "model": "DVD-RW", "rota": true, "tran": "sata", "size": 1073741312, "type": "rom"},
+      {"name": "zram0", "model": null, "rota": false, "tran": null, "size": 8589934592, "type": "disk"}
+   ]
+}

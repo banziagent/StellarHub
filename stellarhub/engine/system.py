@@ -11,18 +11,40 @@ import os
 import re
 import threading
 import time
-import winreg
 from ctypes import wintypes
 
 import psutil
 
 from .. import paths as _app_paths
+from .. import platform as _platform
 from ..i18n import tc, tr
 from . import wmi
 from . import fakepc
 from .ps import ps_json, gather
 
+try:
+    import winreg
+except ImportError:  # macOS / Linux (4.0.0): the raw facts come from the platform layer (hwinfo) there
+    winreg = None
+
 EXPORTS = {"pc_info", "pc_info_fresh", "displays", "screen_thumb", "counts", "health"}
+_POSIX = _platform.POSIX
+
+
+def _hw():
+    """This system's hwinfo (base.hwinfo): on Windows it hands the call back to _query() / displays() below."""
+    return _platform.get("hwinfo")
+
+
+def _has(key):
+    """caps.has(key): always True on Windows (nothing is hidden there)."""
+    from ..platform import caps
+    return caps.has(key)
+
+
+# Home's health card where Windows' own sources (Defender, Device Manager, System Restore) do not exist
+_NO_HEALTH = {"defender": None, "sigAge": None, "antivirus": [], "deviceErrors": 0, "errorNames": [], "restore": None,
+              "restoreAccess": False}
 
 
 def health():
@@ -30,6 +52,8 @@ def health():
     process; the PowerShell script below only runs if WMI (System.Management through pythonnet) is not available."""
     if fakepc.active():
         return fakepc.health()
+    if _POSIX:
+        return dict(_NO_HEALTH, antivirus=[], errorNames=[])
     try:
         return _health_wmi()
     except Exception as e:
@@ -88,6 +112,7 @@ $av = @(Get-CimInstance -Namespace root\SecurityCenter2 AntiVirusProduct -ErrorA
 CACHE_VERSION = 8  # bump when labels or fields change, so an old cache is not shown (7: monitors[].inst; 8: gpus paired by PCI place)
 # A test copy (STELLARHUB_ISOLATED=1) keeps its own, inside its data folder (paths.isolated_cache).
 _CACHE = (_app_paths.isolated_cache("pcinfo.json")
+          or (os.path.join(_app_paths.local_dir(), "pcinfo.json") if _POSIX else None)
           or os.path.join(os.environ.get("ProgramData", r"C:\ProgramData"), "StellarHub", "pcinfo.json"))
 _lock = threading.Lock()
 _mem = None
@@ -503,8 +528,10 @@ def _drivers_count():
 
 def _sys_drive_usage():
     """Space on the Windows drive (C: on almost every PC; a Windows installed on another letter may have no C: at all,
-    and psutil then raised and Home had no PC sheet)."""
-    for root in (os.environ.get("SystemDrive", "C:").rstrip("\\") + "\\", "C:\\"):
+    and psutil then raised and Home had no PC sheet). macOS/Linux: the drive the system runs from ("/")."""
+    roots = ((_hw().sys_drive(),) if _POSIX else
+             (os.environ.get("SystemDrive", "C:").rstrip("\\") + "\\", "C:\\"))
+    for root in roots:
         try:
             return psutil.disk_usage(root)
         except OSError:
@@ -517,7 +544,9 @@ def counts():
     if fakepc.active():
         return fakepc.counts()
     du = _sys_drive_usage()
-    return {"programs": _programs_count(), "drivers": _drivers_count(), "freeC": round(du.free / GB)}
+    # macOS/Linux (phase 1): no Program Remover and no Drivers there, so no counts (None: Home shows "–")
+    return {"programs": _programs_count() if _has("remover") else None,
+            "drivers": _drivers_count() if _has("drivers") else None, "freeC": round(du.free / GB)}
 
 
 class _DISPLAY_DEVICEW(ctypes.Structure):
@@ -557,7 +586,10 @@ def _monitors_of(device, enum=None):
 
 def displays():
     """Connected displays with their real position (for screenshots), refresh rate and the monitors on them
-    ("mons": PnP instance ids, the same as pc_info's monitors[].inst, so each picture gets its own monitor's name)."""
+    ("mons": PnP instance ids, the same as pc_info's monitors[].inst, so each picture gets its own monitor's name).
+    macOS/Linux: the platform layer's (CoreGraphics / xrandr), in the same format."""
+    if _POSIX:
+        return _hw().displays()
     user32 = ctypes.windll.user32
     out = []
 
@@ -623,8 +655,23 @@ def _disk_label(d):
     return " ".join(x for x in ((d.get("name") or "").strip(), _cap(d.get("size")) if d.get("size") else "") if x)
 
 
+def _cpu_rows(cpu):
+    """The processor card's rows. macOS / Linux may not know a value (Apple silicon has no base clock to read, an L3
+    cache may not be listed): "–" there instead of "0.0 GHz" / "0 MB"; Windows exactly as before."""
+    if not _POSIX:
+        return [[N_("Cores"), str(cpu.get("cores", "–"))], [N_("Threads"), str(cpu.get("threads", "–"))],
+                [N_("Base clock"), _T("{v} GHz", v={"num": (cpu.get('maxMhz') or 0) / 1000, "d": 1})],
+                [N_("L3 cache"), f"{round((cpu.get('l3') or 0) / 1024)} MB"]]
+    v = lambda k: "–" if cpu.get(k) in (None, "", 0) else str(cpu[k])
+    return [[N_("Cores"), v("cores")], [N_("Threads"), v("threads")],
+            [N_("Base clock"), _T("{v} GHz", v={"num": cpu["maxMhz"] / 1000, "d": 1}) if cpu.get("maxMhz") else "–"],
+            [N_("L3 cache"), f"{round(cpu['l3'] / 1024)} MB" if cpu.get("l3") else "–"]]
+
+
 def _build():
-    r = _query()
+    r = _hw().query()     # Windows: _query() below, unchanged; macOS/Linux: the platform layer's reading
+    if _POSIX:            # an unknown build there is None: "" as the rows below expect (never "None.None")
+        r = dict(r, build=r.get("build") or "", ubr=r.get("ubr") or "")
     maker, model = (r.get("maker") or "").strip(), (r.get("model") or "").strip()
     family = (r.get("family") or "").strip()
     # many desktop boards leave the BIOS defaults in the system name ("System Product Name", "To be filled by
@@ -663,6 +710,8 @@ def _build():
     igpu = next((g for g in real if g is not dgpu and gpu_kind(g["name"]) == "integrated"), None)
     rams = r.get("ram") or []
     ram_total = sum(int(m.get("cap") or 0) for m in rams)
+    if _POSIX and not ram_total:      # Linux: the memory modules are root-only; the total still is known
+        ram_total = psutil.virtual_memory().total
     ram_speed = max((int(m.get("speed") or 0) for m in rams), default=0)
     ram_type = {34: "DDR5", 26: "DDR4", 24: "DDR3", 35: "LPDDR5", 30: "LPDDR4"}.get((rams[0].get("type") if rams else 0), "")
     slots = int(r.get("slots") or len(rams) or 1)
@@ -690,12 +739,12 @@ def _build():
     ptype, pname = classify(r, batt is not None, min(inside) if inside else None)  # typeName: translated in _localize
     comps = []
     comps.append({"id": "cpu", "name": "Processor", "title": _clean(cpu.get("name", "")),
-                  "rows": [[N_("Cores"), str(cpu.get("cores", "–"))], [N_("Threads"), str(cpu.get("threads", "–"))],
-                           [N_("Base clock"), _T("{v} GHz", v={"num": (cpu.get('maxMhz') or 0) / 1000, "d": 1})],
-                           [N_("L3 cache"), f"{round((cpu.get('l3') or 0) / 1024)} MB"]]})
+                  "rows": _cpu_rows(cpu)})
     if dgpu:
         loc = (place.get(id(dgpu)) or {}).get("loc")
         vr = _gpu_vram(dgpu["name"], loc)
+        if vr is None and _POSIX and dgpu.get("ram") and gpu_kind(dgpu["name"]) == "discrete":
+            vr = round(int(dgpu["ram"]) / GB) or None      # the card's own memory as the platform layer read it
         others = []
         for g in real:  # every other graphics card too, each with its own memory (issues #33 and #10)
             if g is dgpu or g is igpu:
@@ -712,13 +761,17 @@ def _build():
     comps.append({"id": "ram", "name": "Memory", "title": f"{round(ram_total / GB)} GB {ram_type}".strip(),
                   "rows": [[N_("Speed"), f"{ram_speed} MT/s" if ram_speed else "–"],
                            [N_("Manufacturer"), (rams[0].get("maker") or "–").strip() if rams else "–"],
-                           [N_("Modules"), _T("{n} of {slots} slots, free slots available" if slots > len(rams) else "{n} of {slots} slots",
-                                              n=len(rams), slots=slots)]],
+                           [N_("Modules"), "–" if _POSIX and not r.get("slots") else
+                            _T("{n} of {slots} slots, free slots available" if slots > len(rams) else "{n} of {slots} slots",
+                               n=len(rams), slots=slots)]],
                   "slots": slots, "modules": len(rams)})
     cap = _cap(sysd.get("size"))
     comps.append({"id": "ssd", "name": "Storage", "title": f"{sysd['name']} {cap}" if sysd.get("name") else _T("Disk {size}", size=cap),
                   "rows": [[N_("Type"), f"{sysd.get('media', '')} {sysd.get('bus', '')}".strip() or "–"],
-                           [N_("Used on C:"), f"{round(du.used / GB)} GB"], [N_("Free on C:"), f"{round(du.free / GB)} GB"],
+                           # the interface finds these rows by their English labels: Windows keeps "Used on C:" /
+                           # "Free on C:"; macOS/Linux, with no drive letter, have neutral "Used" / "Free"
+                           [N_("Used") if _POSIX else N_("Used on C:"), f"{round(du.used / GB)} GB"],
+                           [N_("Free") if _POSIX else N_("Free on C:"), f"{round(du.free / GB)} GB"],
                            [N_("Disks"), str(len(disks))]] +
                           # the other drives by name (issue #33: only the system drive was named)
                           [[N_("Other drive"), _disk_label(d)] for d in disks if d is not sysd and d.get("name")],
@@ -741,7 +794,8 @@ def _build():
                            [N_("Motherboard"), r.get("board") or "–"]]})
     return {"model": nice or model or _T("This PC"), "code": code, "type": ptype, "typeName": pname, "maker": maker,
             "os": os_full, "build": str(r.get("build", "")), "bios": r.get("bios", ""), "components": comps,
-            "facts": {"drivers": None, "programs": _programs_count(), "freeC": round(du.free / GB)}, "ts": time.time(), "v": CACHE_VERSION}
+            "facts": {"drivers": None, "programs": _programs_count() if _has("remover") else None, "freeC": round(du.free / GB)},
+            "ts": time.time(), "v": CACHE_VERSION}
 
 
 def _save(info):
@@ -766,6 +820,8 @@ def pc_info_fresh():
         if _mem and _mem.get("ts", 0) >= t0:  # another caller measured while this one waited for the lock
             return _localize(_mem)
         def count():
+            if not _has("drivers"):
+                return None
             try:
                 return _drivers_count()
             except Exception:

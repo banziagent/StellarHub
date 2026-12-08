@@ -9,6 +9,7 @@ import unittest
 from unittest import mock
 
 from stellarhub.engine import monitor as M
+from tests import windows_only
 
 
 def counters(**kw):
@@ -116,6 +117,7 @@ class NvmeHealthLog(unittest.TestCase):
         self.assertIsNone(M._parse_nvme_health(health_log(kelvin=0))["temp"])
 
 
+@windows_only
 class DisksEndToEnd(unittest.TestCase):
     def test_disks_tidies_every_drive(self):
         """The PowerShell way (used when WMI can't answer) gives tidy rows; WMI's own rows are in test_native_reads."""

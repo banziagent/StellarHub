@@ -12,6 +12,7 @@ from unittest import mock
 from stellarhub.engine import ntfs, storage
 from tests import test_ntfs_mft as M
 from tests.test_storage_walker import Job, new_scan
+from tests import windows_only
 
 
 def by_type(s):
@@ -19,6 +20,7 @@ def by_type(s):
         return {b["type"]: b for b in storage.types()}
 
 
+@windows_only
 class Walker(unittest.TestCase):
     def test_system_files_are_system_in_types_too(self):
         d = tempfile.mkdtemp()

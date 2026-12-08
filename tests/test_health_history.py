@@ -17,6 +17,7 @@ from unittest import mock
 
 from stellarhub import config, i18n, settings
 from stellarhub.engine import health
+from tests import windows_only
 
 TODAY = "2026-11-29"
 CPU = collections.namedtuple("scputimes", "user system idle interrupt dpc")
@@ -208,6 +209,7 @@ class Quit(Base):
         health.quit_flush()
         self.assertEqual(self.file("today.json")["act"], 6)
 
+    @windows_only
     def test_quit_and_session_end_flush_the_history(self):
         from stellarhub import startup
         from stellarhub.api.main_window import MainWindowApi

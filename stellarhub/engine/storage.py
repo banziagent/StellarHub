@@ -21,7 +21,12 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 from .. import paths as _app_paths
+from .. import platform as _platform
 from ..i18n import tr
+
+# macOS and Linux (4.0.0): the drives, the folder listing and the bin come from the platform layer (base.fs); the
+# Windows code below is unchanged and runs only on Windows (the MFT read, the batched listing, the Recycle Bin).
+_POSIX = _platform.POSIX
 
 EXPORTS = {"drives", "pick_folder", "view", "info", "published", "last_scan", "types", "largest", "compare", "reveal", "trash",
            "trash_copy", "restore", "can_delete"}
@@ -36,6 +41,7 @@ REPARSE = 0x400
 # so "Last scan" and Compare stopped moving. The old folder is still read once per target (_snap_file).
 # A test copy (STELLARHUB_ISOLATED=1) keeps its own snapshots, so its scans never move the user's "Last scan".
 DATA = (_app_paths.isolated_cache("storage")
+        or (os.path.join(_app_paths.local_dir(), "storage") if _POSIX else None)
         or os.path.join(os.environ.get("LOCALAPPDATA") or os.path.join(os.path.expanduser("~"), "AppData", "Local"),
                         "StellarHub", "storage"))
 _LEGACY = os.path.join(os.environ.get("ProgramData", r"C:\ProgramData"), "StellarHub", "storage")
@@ -139,6 +145,8 @@ def _path(d):
 
 # ---------------- drives and folder ----------------
 def drives():
+    if _POSIX:
+        return _platform.get("fs").drives()
     out = []
     k32 = ctypes.windll.kernel32
     mask = k32.GetLogicalDrives()
@@ -163,6 +171,8 @@ def drives():
 
 def pick_folder():
     """Windows dialog to pick a folder (on top of the app)."""
+    if _POSIX:
+        return _pick_folder_posix(tr("Choose the folder you want to scan"))
     title = tr("Choose the folder you want to scan").replace("'", "''")   # inside a single-quoted PowerShell string
     ps = ("Add-Type -AssemblyName System.Windows.Forms; $o=New-Object System.Windows.Forms.Form -Property @{TopMost=$true;ShowInTaskbar=$false};"
           f"$f=New-Object System.Windows.Forms.FolderBrowserDialog; $f.Description='{title}';"
@@ -172,7 +182,40 @@ def pick_folder():
     return p if p and os.path.isdir(p) else None
 
 
+def _pick_folder_posix(title):
+    """macOS: the system's folder chooser (osascript); Linux: zenity or kdialog when one is installed. None when
+    nothing was picked or there is no chooser."""
+    import shutil
+    cmds = []
+    if shutil.which("osascript"):
+        esc = title.replace("\\", "\\\\").replace('"', '\\"')
+        # the script goes on stdin (no -e switch: test_av_behaviour keeps such switches out of every command line)
+        cmds.append((["osascript"], f'POSIX path of (choose folder with prompt "{esc}")'))
+    if shutil.which("zenity"):
+        cmds.append((["zenity", "--file-selection", "--directory", f"--title={title}"], None))
+    if shutil.which("kdialog"):
+        cmds.append((["kdialog", "--getexistingdirectory", os.path.expanduser("~"), "--title", title], None))
+    for cmd, script in cmds[:1]:
+        try:
+            r = (subprocess.run(cmd, capture_output=True, input=script.encode("utf-8")) if script else
+                 subprocess.run(cmd, capture_output=True, stdin=subprocess.DEVNULL))
+        except OSError:
+            continue
+        p = r.stdout.decode("utf-8", "replace").strip()
+        if p and os.path.isdir(p):
+            return p.rstrip("/") or "/"
+    return None
+
+
 def _disk_of(target):
+    if _POSIX:
+        root = _platform.get("fs").mount_of(target)[0]
+        try:
+            import psutil
+            du = psutil.disk_usage(root)
+            return {"root": root, "total": du.total, "free": du.free, "used": du.total - du.free}
+        except OSError:
+            return {"root": root, "total": 0, "free": 0, "used": 0}
     root = os.path.splitdrive(os.path.abspath(target))[0] + "\\"
     free, total = ctypes.c_ulonglong(), ctypes.c_ulonglong()
     if ctypes.windll.kernel32.GetDiskFreeSpaceExW(root, None, ctypes.byref(total), ctypes.byref(free)):
@@ -229,11 +272,22 @@ def _scan_locked(job, target, threads):
     s = Scan(target)
     s.disk = _disk_of(target)
     whole_drive = os.path.normcase(target) == os.path.normcase(s.disk["root"])
-    root = D(target.rstrip("\\") if not whole_drive else target[:2], None)
+    if _POSIX:      # "/" stays "/", "/home/me/" is "/home/me": _path() joins the rest below it
+        root = D(target.rstrip("/") or "/", None)
+    else:
+        root = D(target.rstrip("\\") if not whole_drive else target[:2], None)
     s.root = root
     s.index[root.id] = root
     t0 = time.monotonic()
     s.method = "folders"
+    if _POSIX:
+        _scan_folders_posix(job, s, target, whole_drive, threads, t0)
+        job.progress(.995, tr("Sorting…"), force=True, files=s.files, bytes=s.bytes, method=s.method)
+        _finish(s)
+        s.secs = round(time.monotonic() - t0, 1)
+        s.when = time.time()
+        _save_snapshot(s)
+        return s
     if whole_drive and ctypes.windll.shell32.IsUserAnAdmin():
         try:
             if _scan_mft(job, s, t0):
@@ -605,6 +659,134 @@ def _scan_folders(job, s, target, whole_drive, threads, t0):
     s.files, s.bytes = state["files"], state["bytes"]
 
 
+def _scan_folders_posix(job, s, target, whole_drive, threads, t0):
+    """macOS and Linux: the same parallel walker as _scan_folders, each folder listed by the platform layer
+    (fs.scandir: os.scandir + lstat). Symbolic links are never followed: a link counts as a small file of its own size
+    (what du -b counts for it), never as the folder or file it points to. Other file systems mounted below the
+    target (/proc, /home on its own partition, a USB stick under /media) are not walked into, like du -x: their
+    space is not on this drive."""
+    fs = _platform.get("fs")
+    listing = fs.scandir
+    skip = fs.mounts_inside(target)
+    expect = s.disk["used"] if whole_drive else 0
+    root = s.root
+    work = [(root, target)]
+    cond = threading.Condition()
+    state = {"cur": target, "pending": 1, "files": 0, "bytes": 0}
+    done = threading.Event()
+    results = []
+
+    def worker():
+        exts_l, big_l, fidx_l = {}, [], {}
+        errors_t = 0
+        while True:
+            with cond:
+                while not work and state["pending"] and not done.is_set():
+                    cond.wait(0.2)
+                if not work or done.is_set():
+                    break
+                d, p = work.pop()
+            files = []
+            small_x = {}
+            n_small = 0
+            nf = nb = 0
+            newest = 0.0
+            kids = []
+            try:
+                for name, is_dir, _link, size, mtime in listing(p):
+                    if is_dir:
+                        if os.path.join(p, name) not in skip:
+                            kids.append(name)
+                        continue
+                    nf += 1
+                    nb += size
+                    if mtime > newest:
+                        newest = mtime
+                    dot = name.rfind(".")
+                    ext = name[dot + 1:].lower() if dot > 0 else ""
+                    ex = exts_l.get(ext)
+                    if ex is None:
+                        exts_l[ext] = [size, 1]
+                    else:
+                        ex[0] += size
+                        ex[1] += 1
+                    if size >= FILE_MIN:
+                        fid = _nid()
+                        ent = [fid, name, size, mtime, ext]
+                        files.append(ent)
+                        fidx_l[fid] = (d, ent)
+                        if len(big_l) < BIG_KEEP:
+                            heapq.heappush(big_l, (size, fid))
+                        elif size > big_l[0][0]:
+                            heapq.heapreplace(big_l, (size, fid))
+                    else:
+                        n_small += 1
+                        small_x[ext] = small_x.get(ext, 0) + size
+            except OSError:
+                d.err = True
+                errors_t += 1
+            small = None
+            if n_small:
+                cats = {}
+                for ext, b in small_x.items():
+                    ty = EXT_TYPE.get(ext, "cache" if not ext else "other")
+                    cats[ty] = cats.get(ty, 0) + b
+                small = [sum(small_x.values()), n_small, cats]
+            d.files = files
+            d.small = small
+            d.mtime = newest
+            d.size = nb
+            d.fc = nf
+            subs = [D(name, d) for name in kids]
+            d.kids = subs
+            with cond:
+                for c in subs:
+                    s.index[c.id] = c
+                state["files"] += nf
+                state["bytes"] += nb
+                state["cur"] = p
+                state["pending"] += len(subs) - 1
+                work.extend((c, os.path.join(p, c.name)) for c in subs)
+                if state["pending"] == 0:
+                    done.set()
+                cond.notify_all()
+        results.append((exts_l, big_l, fidx_l, errors_t))
+
+    ws = [threading.Thread(target=worker, daemon=True, name=f"scan-{i}") for i in range(max(2, threads))]
+    for w in ws:
+        w.start()
+    while not done.wait(0.12):
+        if job.cancelled:
+            done.set()
+            with cond:
+                cond.notify_all()
+            job.stop()
+        el = time.monotonic() - t0
+        frac = min(0.99, state["bytes"] / expect) if expect else None
+        job.progress(frac if frac is not None else min(0.95, 1 - 1 / (1 + el / 20)), state["cur"],
+                     files=state["files"], bytes=state["bytes"], rate=round(state["files"] / max(.1, el)),
+                     secs=round(el, 1), exact=bool(expect), method="folders", unit="files")
+    with cond:
+        cond.notify_all()
+    for w in ws:
+        w.join(timeout=2)
+    big = []
+    for exts_l, big_l, fidx_l, err in results:
+        for e, (b, c) in exts_l.items():
+            x = s.exts.get(e)
+            if x is None:
+                s.exts[e] = [b, c, ftype(e, e)]
+            else:
+                x[0] += b
+                x[1] += c
+        big.extend(big_l)
+        s.fidx.update(fidx_l)
+        s.errors += err
+    s.big = heapq.nlargest(BIG_KEEP, big)
+    heapq.heapify(s.big)
+    s.files, s.bytes = state["files"], state["bytes"]
+
+
 def _finish(s):
     """Sizes, counts and types from the bottom up (no recursion: some trees are very deep)."""
     order = []
@@ -936,11 +1118,17 @@ def view(node_id=None, depth=3, max_kids=70):
     return _node(d, int(depth), min_bytes, int(max_kids))
 
 
+def _is_admin():
+    if _POSIX:
+        return getattr(os, "geteuid", lambda: 1)() == 0
+    return bool(ctypes.windll.shell32.IsUserAnAdmin())
+
+
 def info():
     s = _get()
     return {"target": s.target, "files": s.files, "bytes": s.bytes, "dirs": s.root.dirs, "errors": s.errors,
             "when": int(s.when * 1000), "secs": s.secs, "disk": s.disk, "rootId": s.root.id,
-            "admin": bool(ctypes.windll.shell32.IsUserAnAdmin()), "method": s.method,
+            "admin": _is_admin(), "method": s.method,
             "alloc": s.alloc or None,           # space used on disk (MFT read only)
             "hardlinks": "once" if s.method == "mft" else "each"}
 
@@ -980,8 +1168,21 @@ SKIP_PROGRAMS = ("\\program files\\", "\\program files (x86)\\", "\\programdata\
                  "\\battle.net\\", "\\games\\", "\\node_modules\\", "\\site-packages\\")
 
 
+# macOS and Linux: the system's own trees, and programs, games and caches inside the home folder
+SKIP_DUP_POSIX_ROOTS = ("/usr/", "/bin/", "/sbin/", "/lib", "/opt/", "/etc/", "/var/", "/boot/", "/snap/", "/proc/",
+                        "/sys/", "/dev/", "/run/", "/system/", "/library/", "/applications/", "/private/", "/nix/")
+SKIP_DUP_POSIX = ("/.local/share/trash/", "/.trash/", "/.trash-", "/.trashes/", "/.cache/", "/.local/lib/",
+                  "/.local/share/steam/", "/.steam/", "/.var/app/", "/.wine/", "/.npm/", "/.cargo/", "/.rustup/",
+                  "/library/caches/", "/library/application support/", "/library/containers/", "/applications/",
+                  "/steamapps/", "/node_modules/", "/site-packages/", "/.git/", "/.venv/", "/venv/", "/games/")
+
+
 def _dup_skipped(path):
     """True for files in Windows folders and in program or game trees: they never show up as duplicates."""
+    if _POSIX:
+        low = path.lower() + "/"
+        return (low.startswith(SKIP_DUP_POSIX_ROOTS) or any(k in low for k in SKIP_DUP_POSIX)
+                or ".app/" in low or ".framework/" in low or ".bundle/" in low)
     low = path.lower() + "\\"
     if any(k in low for k in SKIP_DUP) or any(k in low for k in SKIP_PROGRAMS):
         return True
@@ -1096,7 +1297,15 @@ _ident_api = []
 
 def _identity(path):
     """(volume, file id, size, creation, last-write and change times) of a file, or None if it can't be asked.
-    Opened for its attributes only (no data access: nothing is read, antivirus scanners leave such opens alone)."""
+    Opened for its attributes only (no data access: nothing is read, antivirus scanners leave such opens alone).
+    macOS/Linux: the same eight values from lstat (device, 0, inode, 0, size, birth or change time, mtime, ctime)."""
+    if _POSIX:
+        try:
+            st = os.stat(path)
+        except OSError:
+            return None
+        return (st.st_dev, 0, st.st_ino, 0, st.st_size, getattr(st, "st_birthtime_ns", st.st_ctime_ns),
+                st.st_mtime_ns, st.st_ctime_ns)
     if not _ident_api:
         k32 = ctypes.WinDLL("kernel32", use_last_error=True)
         create = k32.CreateFileW
@@ -1500,6 +1709,8 @@ def _protected_extra(path):
 
 def _protected(path):
     """Why `path` must not be deleted, or None. Every comparison is on real paths (see _protected_extra)."""
+    if _POSIX:
+        return _protected_posix(path)
     try:
         from .removal import paths as rp
         forms = rp.forms(os.path.abspath(path))
@@ -1529,12 +1740,85 @@ def _protected(path):
         return tr("It's inside a folder StellarHub never touches.")
 
 
+# macOS and Linux: folders StellarHub never sends to the bin, nor anything inside them (the system's own trees)
+POSIX_NEVER = ("/bin", "/boot", "/dev", "/etc", "/lib", "/lib32", "/lib64", "/libx32", "/opt", "/proc", "/root", "/run",
+               "/sbin", "/snap", "/srv", "/sys", "/usr", "/var", "/nix", "/System", "/Library", "/Applications",
+               "/private", "/cores", "/Volumes", "/media", "/mnt", "/home", "/Users")
+# ...and, inside the home folder, the folders themselves (what is in them may go) and the trees that are never touched
+POSIX_HOME_MAIN = ("Desktop", "Documents", "Downloads", "Pictures", "Music", "Videos", "Movies", "Public", "Templates",
+                   "Library", "Applications", ".config", ".local", ".local/share", ".cache", ".ssh", ".gnupg")
+POSIX_HOME_NEVER = (".local/share/Trash", ".Trash", ".ssh", ".gnupg", "Library/Keychains", "Library/Mobile Documents")
+
+
+def _posix_forms(path):
+    """The path as written and where it really is (a link above it may point elsewhere), without a trailing slash."""
+    a = os.path.abspath(path)
+    forms = {a.rstrip("/") or "/"}
+    try:
+        forms.add(os.path.realpath(a).rstrip("/") or "/")
+        forms.add(os.path.join(os.path.realpath(os.path.dirname(a)), os.path.basename(a)).rstrip("/") or "/")
+    except (OSError, ValueError):
+        pass
+    return forms
+
+
+def _protected_posix(path):
+    """Why `path` must not go to the bin on macOS/Linux, or None. Judged under every name it has (as written and
+    where it really is), so a link cannot hide a protected folder; when something can't be checked, it is protected."""
+    def within(p, root):
+        return p == root or p.startswith(root.rstrip("/") + "/")
+    try:
+        forms = _posix_forms(path)
+        home = os.path.realpath(os.path.expanduser("~")).rstrip("/") or "/"
+        homes = {os.path.dirname(home)} if os.path.dirname(home) not in ("", "/") else set()
+        own = {str(Path(os.path.abspath(__file__)).parents[2]), _app_paths.data_dir(), _app_paths.local_dir()}
+        if getattr(sys, "frozen", False):
+            own.add(os.path.dirname(sys.executable))
+        own = {os.path.realpath(x).rstrip("/") for x in own if x}
+        try:
+            mounts = {d["root"].rstrip("/") or "/" for d in _platform.get("fs").drives()}
+        except Exception:  # noqa: BLE001
+            mounts = {"/"}
+        for p in forms:
+            if p in mounts or p == "/":
+                return tr("It's the root of a drive.")
+            if p == home or any(p == os.path.join(home, m) for m in POSIX_HOME_MAIN):
+                return tr("It's one of the main folders of your profile.")
+            if any(within(p, os.path.join(home, n)) for n in POSIX_HOME_NEVER) or any(within(p, o) for o in own):
+                return tr("It's inside a folder StellarHub never touches.")
+            if "/.Trash-" in p + "/" or "/.Trashes/" in p + "/" or "/.Trash/" in p + "/":
+                return tr("It's inside a folder StellarHub never touches.")
+            if within(p, home):
+                continue
+            if any(within(p, h) for h in homes):
+                return tr("It belongs to another user.")
+            if any(within(p, r) for r in POSIX_NEVER) and not any(within(p, m) and m != "/" for m in mounts):
+                return tr("It's inside a folder StellarHub never touches.")
+        return None
+    except Exception as e:  # noqa: BLE001  rules that can't be read block: a leftover is better than a lost file
+        print("[storage] safety rules unavailable:", e)
+        return tr("It's inside a folder StellarHub never touches.")
+
+
 def can_delete(path):
     why = _protected(path)
     return {"ok": why is None, "why": why}
 
 
 def reveal(path):
+    if _POSIX:      # Finder / the file manager, through the platform layer's shell
+        sh = _platform.get("shell")
+        try:
+            if os.path.lexists(path):
+                sh.reveal(path)
+                return True
+            d = os.path.dirname(path)
+            if os.path.isdir(d):
+                sh.open_path(d)
+                return True
+        except (OSError, NotImplementedError):
+            pass
+        return False
     if os.path.exists(path):
         subprocess.Popen(["explorer.exe", "/select,", os.path.normpath(path)], creationflags=NO_WINDOW)
         return True
@@ -1626,6 +1910,8 @@ def can_recycle(path):
     """Would Windows really keep this in the Recycle Bin? (ok, reason). SHFileOperation deletes for good, without a
     word, on removable and network drives, when the bin is set to "don't move files to the Recycle Bin", and for
     items bigger than the bin's limit, so none of that can be left to chance."""
+    if _POSIX:
+        return _platform.get("fs").can_recycle(os.path.abspath(path))
     path = os.path.abspath(path)
     root = os.path.splitdrive(path)[0] + "\\"
     if path.startswith("\\\\") or len(root) < 3 or _drive_type(root) != 3:   # not a fixed local disk
@@ -1671,12 +1957,21 @@ def trash(path, permanent=False):
     except OSError:
         pass
     permanent = permanent is True
-    if not permanent:
+    if _POSIX:      # macOS/Linux: only ever to the Trash; deleting for good is not offered there
+        if permanent:
+            return {"ok": False, "error": tr("Deleting for good is not available on this system: nothing was deleted.")}
+        ok, _why = can_recycle(path)
+        if not ok:
+            return {"ok": False, "noBin": True, "noPermanent": True,
+                    "error": tr("It can't go to the Trash (this drive has none), so it was not deleted.")}
+        if not _platform.get("fs").trash(path):
+            return {"ok": False, "error": tr("It couldn't be moved to the Trash (is it open, or does it need admin permissions?).")}
+    elif not permanent:
         ok, _why = can_recycle(path)
         if not ok:
             return {"ok": False, "noBin": True,
                     "error": tr("It can't go to the Recycle Bin (the drive has none, or it's too big for it), so it was not deleted.")}
-    if not _shell_delete(path, undo=not permanent):
+    if not _POSIX and not _shell_delete(path, undo=not permanent):
         return {"ok": False, "error": tr("Windows couldn't move it to the Recycle Bin (is it open, or does it need admin permissions?).")}
     with _lock:
         s = _cur["scan"]
@@ -1751,12 +2046,13 @@ _FORGOT_MAX = 2000
 
 def _parts_under(s, path):
     """The names that lead from the scan's root to `path` (normcase), or None when `path` is not under it."""
-    pl, rl = os.path.normcase(path).rstrip("\\"), os.path.normcase(_path(s.root)).rstrip("\\")
+    sep = os.sep   # "\\" on Windows, as always; "/" on macOS and Linux
+    pl, rl = os.path.normcase(path).rstrip(sep), os.path.normcase(_path(s.root)).rstrip(sep)
     if pl == rl:
         return []
-    if not pl.startswith(rl + "\\"):
+    if not pl.startswith(rl + sep):
         return None
-    return [x for x in pl[len(rl) + 1:].split("\\") if x]
+    return [x for x in pl[len(rl) + 1:].split(sep) if x]
 
 
 def _walk_to(s, names):
@@ -1852,6 +2148,27 @@ def _bin_root(drive):
 def restore(path):
     """Takes the latest item deleted from that original path out of the Recycle Bin and puts it back."""
     path = os.path.abspath(path)
+    if _POSIX:      # the freedesktop Trash / the macOS Trash, through the platform layer
+        if os.path.lexists(path):
+            return {"ok": False, "error": tr("There's already another file with that name in its place.")}
+        if not _platform.get("fs").restore(path):
+            return {"ok": False, "error": tr("It's not in the Trash, or it can't be put back from here: look for it in the Trash.")}
+        _back_in_scan(path)
+        return {"ok": True}
+    best = _bin_find(path)
+    if not best:
+        return {"ok": False, "error": tr("It's not in the Recycle Bin. You can look for it in the Windows Recycle Bin.")}
+    if os.path.exists(path):
+        return {"ok": False, "error": tr("There's already another file with that name in its place.")}
+    if not _bin_put_back(best, path):
+        return {"ok": False, "error": tr("Couldn't restore it from here: open it from the Windows Recycle Bin.")}
+    _back_in_scan(path)
+    return {"ok": True}
+
+
+def _bin_find(path):
+    """(deletion time, $R item, $I record) of the latest item deleted from original path `path` (absolute) that the
+    Recycle Bin of its drive holds, or None. (Also platform/windows/fs.restore.)"""
     drive = os.path.splitdrive(path)[0] or "C:"
     rb = _bin_root(drive)
     best = None
@@ -1881,10 +2198,11 @@ def restore(path):
                     best = (when, os.path.join(folder, "$R" + n[2:]), os.path.join(folder, n))
     except OSError:
         pass
-    if not best:
-        return {"ok": False, "error": tr("It's not in the Recycle Bin. You can look for it in the Windows Recycle Bin.")}
-    if os.path.exists(path):
-        return {"ok": False, "error": tr("There's already another file with that name in its place.")}
+    return best
+
+
+def _bin_put_back(best, path):
+    """Moves the item _bin_find() found back to `path` and drops its $I record. True when it is back."""
     try:
         os.makedirs(os.path.dirname(path), exist_ok=True)
         os.replace(best[1], path)
@@ -1893,9 +2211,8 @@ def restore(path):
         except OSError:
             pass
     except OSError:
-        return {"ok": False, "error": tr("Couldn't restore it from here: open it from the Windows Recycle Bin.")}
-    _back_in_scan(path)
-    return {"ok": True}
+        return False
+    return True
 
 
 def _back_in_scan(path):

@@ -15,6 +15,7 @@ from ctypes import wintypes
 
 import psutil
 
+from .. import platform as _platform
 from ..i18n import tr
 from .ps import ps_json, gather
 
@@ -25,9 +26,12 @@ NO_WINDOW = 0x08000000
 MB = 1024 ** 2
 GB = 1024 ** 3
 _lock = threading.Lock()
+_POSIX = _platform.POSIX     # macOS / Linux (4.0.0): psutil and the platform layer instead of Windows' readers
 
 
 def _admin():
+    if _POSIX:
+        return hasattr(os, "geteuid") and os.geteuid() == 0
     try:
         return bool(ctypes.windll.shell32.IsUserAnAdmin())
     except Exception:
@@ -276,7 +280,7 @@ def _read_psutil():
         if not pid:
             continue
         alive.add(pid)
-        inst.append((os.path.splitext(i["name"] or "")[0], pid))
+        inst.append(((i["name"] or "") if _POSIX else os.path.splitext(i["name"] or "")[0], pid))
         cpu[pid] = float(i["cpu_percent"] or 0.0)
         mem = i["memory_info"]
         ram[pid] = float(getattr(mem, "private", None) or getattr(mem, "rss", 0) or 0) if mem else 0.0
@@ -358,7 +362,7 @@ def processes(known=None):
                 time.sleep(0.25)
             elif age < 0.25:
                 time.sleep(0.25 - age)
-        elif _pdh is None and time.monotonic() >= _pdh_next:
+        elif _pdh is None and time.monotonic() >= _pdh_next and not _POSIX:
             # the first call: while the counters open (~0.5 s) and take their first reading (0.25 s), what the rows need
             # next is loaded on another thread (the services' program files, ~0.1 s, and the two common icons)
             warm = threading.Thread(target=_warm_rows, daemon=True, name="monitor-warm")
@@ -404,7 +408,7 @@ def processes(known=None):
                 except (psutil.Error, OSError):
                     pass
                 base = iname.split("#")[0]
-                st = _static[pid] = (os.path.basename(exe) if exe else base + ".exe", exe)
+                st = _static[pid] = (os.path.basename(exe) if exe else base + ("" if _POSIX else ".exe"), exe)
             name, exe = st
             key = name.lower()
             g = groups.get(key)
@@ -412,7 +416,7 @@ def processes(known=None):
                 system = (not exe) or exe.lower().startswith(SYS_DIRS)
                 where = exe or _find_exe(name)  # protected processes: only for the description and the icon
                 desc = _file_desc(where) if where and (where in _desc_cache or time.monotonic() - t0 < 1.0) else None
-                g = groups[key] = {"key": key, "n": desc or os.path.splitext(name)[0], "exe": name, "path": exe, "sys": bool(system),
+                g = groups[key] = {"key": key, "n": desc or (name if _POSIX else os.path.splitext(name)[0]), "exe": name, "path": exe, "sys": bool(system),
                                    "k": 0, "pids": [], "cpu": 0.0, "ram": 0.0, "gpu": 0.0, "disk": 0.0, "net": 0}
             g["k"] += 1
             g["pids"].append(pid)
@@ -478,6 +482,11 @@ def end_process(key):
 
 
 def open_location(path):
+    if _POSIX:
+        try:
+            return bool(path and os.path.exists(path) and _platform.get("shell").reveal(path) is not False)
+        except (NotImplementedError, OSError):
+            return False
     if path and os.path.exists(path):
         subprocess.Popen(["explorer.exe", "/select,", os.path.normpath(path)], creationflags=NO_WINDOW)
         return True
@@ -486,6 +495,9 @@ def open_location(path):
 
 # ======================================================================================= memory and GPU
 def memory_info():
+    if _POSIX:
+        return _memory_info_posix()
+
     class PI(ctypes.Structure):
         _fields_ = [("cb", wintypes.DWORD), ("CommitTotal", ctypes.c_size_t), ("CommitLimit", ctypes.c_size_t),
                     ("CommitPeak", ctypes.c_size_t), ("PhysicalTotal", ctypes.c_size_t), ("PhysicalAvailable", ctypes.c_size_t),
@@ -509,6 +521,18 @@ def memory_info():
             "handles": pi.HandleCount, "threads": pi.ThreadCount, "processes": pi.ProcessCount, "compressed": comp}
 
 
+def _memory_info_posix():
+    """memory_info()'s keys from psutil: macOS / Linux have no paged / non-paged pools or handle counts (None)."""
+    sw = psutil.swap_memory()
+    vm = psutil.virtual_memory()
+    threads = procs = 0
+    for p in psutil.process_iter(["num_threads"]):
+        procs += 1
+        threads += p.info["num_threads"] or 0
+    return {"paged": None, "nonpaged": None, "commitLimit": round((vm.total + sw.total) / GB, 1), "commitPeak": None,
+            "handles": None, "threads": threads or None, "processes": procs or None, "compressed": None}
+
+
 _gpu_info_cache = {}
 
 
@@ -526,6 +550,8 @@ def gpu_info():
     """Spec sheet of the NVIDIA GPU (if there is one) through NVML (in-process, ~40 ms; nvidia-smi was ~120 ms + a process).
     If the dedicated GPU is powered down (D3) it is NOT woken up just for this: the last sheet read is returned with
     asleep=True, or {"asleep": True} if there is none yet."""
+    if _POSIX:
+        return None     # phase 1: the GPU's live readings come with the telemetry; no spec sheet there yet
     from .telemetry import _Nvml, _display_power_states
     states = _display_power_states()
     nv_state = next((s for n, s in states.items() if "nvidia" in n.lower()), None)
@@ -582,6 +608,9 @@ def disks():
     """Physical disks (with SMART when running as administrator) and partitions with their space. Read inside this
     process (WMI's Storage namespace and the registry, ~0.2-0.6 s); the PowerShell scripts and fsutil (2.8 / 1.7 s, 2 s
     of CPU in child processes) only when WMI can't answer."""
+    if _POSIX:
+        return _disks_posix()
+
     def get_phys():
         try:
             return _phys_wmi()
@@ -602,6 +631,25 @@ def disks():
     phys, vols, trim = gather(get_phys, get_vols, get_trim)  # three independent reads, at the same time
     phys = [_with_ata(_with_nvme(_tidy_smart(dict(x)))) for x in (phys or []) if isinstance(x, dict)]
     return {"physical": phys, "volumes": vols, "admin": _admin(), "trim": trim}
+
+
+def _disks_posix():
+    """disks()'s format on macOS / Linux: the physical disks from the platform layer (no SMART without root) and the
+    mounted drives as volumes (the mount point where Windows has a letter)."""
+    hw = _platform.get("hwinfo")
+    try:
+        phys = hw.disks() if hasattr(hw, "disks") else (hw.query().get("disks") or [])
+    except Exception:  # noqa: BLE001
+        phys = []
+    phys = [dict(x, op="OK", fw=None, spindle=None, smart=False, noSmart=True) for x in phys or [] if isinstance(x, dict)]
+    vols = []
+    try:
+        for d in _platform.get("fs").drives():
+            vols.append({"disk": None, "letter": d.get("root"), "type": "Basic", "size": d.get("total"), "hidden": False,
+                         "label": d.get("label") or "", "fs": d.get("fs") or "", "free": d.get("free")})
+    except Exception:  # noqa: BLE001
+        pass
+    return {"physical": phys, "volumes": vols, "admin": _admin(), "trim": None}
 
 
 _SMART_KEYS = ("temp", "wear", "hours", "starts", "readErr", "writeErr")
@@ -1104,6 +1152,24 @@ def _net_adapters():
     return ps_json(_NET_PS, timeout=30, as_list=True)
 
 
+def _net_posix():
+    """_NET_PS's rows from psutil (macOS / Linux): the adapters that are up, their IPv4 addresses and MAC. No gateway
+    or DNS per adapter (DNS changes are Windows-only: caps monitor.dns)."""
+    from .system import _link_speed
+    out = []
+    stats, addrs = psutil.net_if_stats(), psutil.net_if_addrs()
+    for i, (name, st) in enumerate(sorted(stats.items())):
+        if not st.isup or name == "lo" or name.startswith("lo0"):
+            continue
+        ips = [a.address for a in addrs.get(name, []) if a.family == socket.AF_INET]
+        mac = next((a.address for a in addrs.get(name, []) if a.family == getattr(psutil, "AF_LINK", None)), "")
+        wifi = name.startswith(("wl", "wlan")) or os.path.isdir(f"/sys/class/net/{name}/wireless")
+        out.append({"alias": name, "index": i, "desc": name, "ipv4": ips, "gw": [], "dns": [], "dhcpDns": False,
+                    "mac": _mac(mac), "speed": _link_speed(st.speed * 1e6) if st.speed and st.speed > 0 else "–",
+                    "media": "Native 802.11" if wifi else "802.3"})
+    return out
+
+
 def _established_by_pid():
     apps = {}
     try:
@@ -1117,7 +1183,10 @@ def _established_by_pid():
 
 def network():
     # the adapters, the Wi-Fi API and the connection table do not depend on each other: all at once
-    cfg, wifi, apps = gather(_net_adapters, _wifi, _established_by_pid)
+    if _POSIX:
+        cfg, wifi, apps = gather(_net_posix, lambda: None, _established_by_pid)
+    else:
+        cfg, wifi, apps = gather(_net_adapters, _wifi, _established_by_pid)
     byname = {}
     for pid, n in apps.items():
         try:
@@ -1289,6 +1358,8 @@ def battery_report():
         return _bat["data"]
     if psutil.sensors_battery() is None:
         return None
+    if _POSIX:
+        return _battery_report_posix()
     path = os.path.join(tempfile.gettempdir(), f"sh_battery_{os.getpid()}.xml")
     try:
         subprocess.run(["powercfg", "/batteryreport", "/xml", "/output", path], capture_output=True, timeout=30, creationflags=NO_WINDOW)
@@ -1324,6 +1395,20 @@ def battery_report():
     data = {"name": info.get("Id"), "maker": info.get("Manufacturer"), "chemistry": info.get("Chemistry"),
             "design": num(info.get("DesignCapacity")), "full": num(info.get("FullChargeCapacity")),
             "cycles": num(info.get("CycleCount")), "usage": usage}
+    _bat.update(t=time.time(), data=data)
+    return data
+
+
+def _battery_report_posix():
+    """battery_report()'s keys from the platform layer's sensors (macOS / Linux): capacities (mWh) and cycles; no 24 h
+    usage history there (empty list)."""
+    try:
+        s = _platform.get("sensors").read() or {}
+    except Exception:  # noqa: BLE001
+        s = {}
+    mwh = lambda wh: round(wh * 1000) if wh else None
+    data = {"name": None, "maker": None, "chemistry": None, "design": mwh(s.get("batteryDesignWh")),
+            "full": mwh(s.get("batteryFullWh")), "cycles": s.get("batteryCycles"), "usage": []}
     _bat.update(t=time.time(), data=data)
     return data
 
@@ -1448,6 +1533,10 @@ def _health_data():
 
 
 def health():
+    if _POSIX:      # no Device Manager or System log there: nothing to list (Health has its own POSIX checks)
+        import datetime
+        boot = datetime.datetime.fromtimestamp(psutil.boot_time()).astimezone().isoformat()
+        return {"errors": [], "classes": [], "events": [], "boot": boot, "fastStartup": None, "admin": _admin()}
     r = _health_data()
     errs = r.get("errors") or []
     if isinstance(errs, dict):

@@ -4,6 +4,7 @@ import unittest
 from unittest import mock
 
 from stellarhub.engine import system as S
+from tests import windows_only
 
 
 def raw(gpus, disks, sysdisk="0"):
@@ -20,6 +21,7 @@ def build(r):
         return {c["id"]: c for c in S._build()["components"]}
 
 
+@windows_only
 class EveryComponent(unittest.TestCase):
     def test_every_graphics_card_is_named(self):
         c = build(raw(["AMD Radeon RX 7800 XT", "AMD Radeon(TM) Graphics", "NVIDIA GeForce GTX 1060 6GB", "Microsoft Basic Display Adapter"], []))
