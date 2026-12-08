@@ -46,8 +46,10 @@ a = Analysis(  # noqa: F821
         # them. 1.5 MB. Data files, not binaries: nothing of Python's links to them, .NET loads them from this folder.
         (os.path.join(ROOT, "stellarhub", "vendor", "lhm"), os.path.join("stellarhub", "vendor", "lhm")),
     ],
-    # engine modules are loaded by name when the UI first asks for them
-    hiddenimports=collect_submodules("stellarhub.engine") + ["pystray._win32"],
+    # engine modules are loaded by name when the UI first asks for them, and so are the platform interfaces (4.0.0:
+    # stellarhub.platform.get("paths") imports stellarhub.platform.windows.paths)
+    hiddenimports=collect_submodules("stellarhub.engine") + collect_submodules("stellarhub.platform.windows")
+    + ["pystray._win32"],
     excludes=["tkinter", "_tkinter", "test", "idlelib", "lib2to3", "pydoc_data", "ensurepip", "venv",
               "turtledemo", "PIL.ImageTk", "PIL.ImageQt", "webview.platforms.qt", "webview.platforms.gtk",
               "webview.platforms.cocoa", "webview.platforms.android", "webview.platforms.cef",

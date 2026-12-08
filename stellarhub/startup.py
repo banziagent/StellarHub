@@ -1,7 +1,11 @@
 """Everything that happens before the window exists: the command-line modes (installer, updater, uninstaller), the
 start screen, waiting for the previous copy, administrator relaunch, the single-instance lock, the staged update and
 the WebView2 check, plus the pieces that prepare the window (UI cache, port, prefetch). Heavy modules are imported
-inside the functions that need them: launch time depends on it."""
+inside the functions that need them: launch time depends on it.
+
+macOS and Linux (4.0.0): the steps that only exist on Windows (the start screen, administrator mode, the staged
+update, the WebView2 runtime, .NET's SystemEvents, WebView2's own switches and request filter) return at once without
+doing anything; what decides is the window interface (windows_desktop()) or a capability (platform/caps.py)."""
 import ctypes
 import hashlib
 import os
@@ -14,9 +18,18 @@ from pathlib import Path
 from . import VERSION, autostart, config, elevation, instance, paths, settings
 from .i18n import tr
 from .log import fatal, log_to_file, phase
+from .platform import caps
 
 UI_PORT = 47822  # the interface's local web server. pywebview's default (42001) is shared by every pywebview app
 WV2 = r"Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}"
+
+
+def windows_desktop():
+    """True where the main window is WebView2 inside a WinForms form (Windows: the window interface's GUI is
+    edgechromium). The start screen (a Win32 window), the WebView2 runtime check, .NET's SystemEvents, WebView2's
+    browser switches and its request filter exist only there; elsewhere those steps do nothing."""
+    from .platform import get
+    return get("window").GUI == "edgechromium"
 
 
 # ---------------------------------------------------------------- command-line modes
@@ -66,7 +79,7 @@ class Launch:
         if "--from-task" in argv and os.path.exists(elevation.START_HIDDEN):
             self.hidden = True
         self.handoff = "--wait-pid" in argv or "--from-task" in argv  # a copy the previous one is handing over to
-        self.splash = not self.hidden and os.environ.get("STELLARHUB_NO_SPLASH") != "1"
+        self.splash = not self.hidden and os.environ.get("STELLARHUB_NO_SPLASH") != "1" and windows_desktop()
         self.debug = "--debug" in argv
         self.splash_later = False  # another copy had its start screen up: this one shows its own once it starts
 
@@ -84,8 +97,9 @@ def prepare():
 
 def elevate_early(launch):
     """Always open as administrator, decided before the start screen and the heavy imports (elevation.elevate_early).
-    Never fails the start: an error just leaves the decision to acquire(). True when this copy must exit."""
-    if launch.handoff:
+    Never fails the start: an error just leaves the decision to acquire(). True when this copy must exit. (Nothing to
+    decide where administrator mode does not exist: caps admin.)"""
+    if launch.handoff or not caps.has("admin"):
         return False
     try:
         return elevation.elevate_early()
@@ -126,7 +140,7 @@ def acquire(launch):
             return False
         claimed = True
     if not claimed:
-        if elevation.elevate_on_start():
+        if caps.has("admin") and elevation.elevate_on_start():
             return False
         if not instance.claim_single_instance(10 if launch.handoff else 0) and not instance.take_over_running_copy():
             return False
@@ -153,9 +167,11 @@ def start_background_work(launch):
         return False
     if not config.ISOLATED:  # a test copy never takes over the user's "open with Windows" entry or administrator task
         threading.Thread(target=autostart.sync, daemon=True).start()
-    if config.PORTABLE:
+    if config.PORTABLE and caps.has("selfUpdate"):
         from .engine import selfupdate
         threading.Thread(target=selfupdate.cleanup_after_update, daemon=True).start()
+    if not caps.has("admin"):
+        return True  # (macOS, Linux: no administrator task, no taskbar identity of Windows')
     if config.is_admin() and not config.ISOLATED:
         # an all-users install makes its task again if it is missing; leftovers of earlier versions (an unsafe task,
         # an update task made the old way) are looked for once per version, not at every start (admin_maintenance)
@@ -239,7 +255,9 @@ def uninstall_cleanup():
 
 def webview2_present():
     """Microsoft's documented check for the WebView2 runtime. The installer adds it when missing; the portable
-    version can't, so it says what to do instead of failing without a word."""
+    version can't, so it says what to do instead of failing without a word. (True where the window is not WebView2.)"""
+    if not windows_desktop():
+        return True
     import winreg
     for hive, key in ((winreg.HKEY_LOCAL_MACHINE, "SOFTWARE\\WOW6432Node\\" + WV2), (winreg.HKEY_LOCAL_MACHINE, "SOFTWARE\\" + WV2),
                       (winreg.HKEY_CURRENT_USER, "SOFTWARE\\" + WV2)):
@@ -264,7 +282,7 @@ def install_staged_update(splash_on):
     """A version with new features (x.Y.0) downloaded in the background is installed here, at the start, before
     the window: the start screen says "Updating to…" and StellarHub opens again already updated. Never with
     "Install new features automatically" off, and never blocks the start if anything is off."""
-    if not config.FROZEN or config.ISOLATED and not paths.env("STELLARHUB_UPDATE_URL"):
+    if not config.FROZEN or config.ISOLATED and not paths.env("STELLARHUB_UPDATE_URL") or not caps.has("selfUpdate"):
         return False
     try:
         from .engine import selfupdate
@@ -307,8 +325,8 @@ PAGE_QUIET_CPU = 35.0      # % of the whole processor over the last PAGE_CHECK_S
 
 def defer_page(launch, s=None):
     """A start in the tray (with Windows) leaves the main window's page for later, unless the widget opens at the start
-    (the page opens it: WebView2 starts for it anyway)."""
-    if not launch.hidden:
+    (the page opens it: WebView2 starts for it anyway). Only with WebView2 (lazypage.py holds its page back)."""
+    if not launch.hidden or not windows_desktop():
         return False
     try:
         s = settings.get() if s is None else s
@@ -397,19 +415,22 @@ def page_url(page="index.html", s=None):
     than Windows' then reloaded the whole page once (~0.3 s), and a light mode or a theme Windows doesn't say drew the
     start dark or in Deep space before switching. Match Windows with an apps theme that can't be read leaves ?look= out
     (the page asks prefers-color-scheme, as before). The page takes them out of the address once the window is on
-    screen, and before any reload (i18n.js cleanUrl)."""
+    screen, and before any reload (i18n.js cleanUrl).
+    Outside WebView2 (macOS, Linux) the address also says ?app=1: there the page has no window.chrome.webview to tell
+    it that it runs inside StellarHub before pywebview's bridge is up (core.js SH.inApp)."""
     from urllib.parse import urlencode
     url = str(Path(config.UI_DIR) / page)
+    app = {} if windows_desktop() else {"app": "1"}
     try:
         s = settings.get() if s is None else s
-        q = {}
+        q = dict(app)
         lang = s.get("language") or "auto"
         if isinstance(lang, str) and (lang == "auto" or (len(lang) == 2 and lang.isascii() and lang.isalpha() and lang.islower())):
             q["lang"] = lang
         look = settings.color_mode(s)
         if look == "system":
             from . import winmgr
-            light = winmgr.apps_light()
+            light = winmgr.system_light()
             look = None if light is None else "light" if light else "dark"
         if look:
             q["look"] = look
@@ -417,7 +438,13 @@ def page_url(page="index.html", s=None):
             q["theme"] = s["theme"]
         return url + ("?" + urlencode(q) if q else "")
     except Exception:  # noqa: BLE001  the page still has its own copy and the settings
-        return url
+        return url + ("?" + urlencode(app) if app else "")
+
+
+def window_url(page):
+    """The address of another window's page (widget.html, tray.html): ?app=1 outside WebView2, as page_url()."""
+    url = str(Path(config.UI_DIR) / page)
+    return url if windows_desktop() else url + "?app=1"
 
 
 # WebView2 browser switches StellarHub needs: the interface sounds play without waiting for a click (the start sound plays
@@ -425,6 +452,7 @@ def page_url(page="index.html", s=None):
 # adds to, the arguments pywebview gives WebView2.
 BROWSER_ARGS = ("--autoplay-policy=no-user-gesture-required", "--disable-features=ElasticOverscroll")
 BROWSER_ARGS_ENV = "WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS"
+QT_ARGS_ENV = "QTWEBENGINE_CHROMIUM_FLAGS"  # Linux with Qt: QtWebEngine is Chromium too, and takes the same switches
 
 
 def merge_browser_args(existing, extra=BROWSER_ARGS):
@@ -444,8 +472,15 @@ def merge_browser_args(existing, extra=BROWSER_ARGS):
 
 
 def set_browser_args():
-    """Before webview.start: merged into whatever the variable already holds (never dropped)."""
+    """Before webview.start: merged into whatever the variable already holds (never dropped). With Qt (Linux), its
+    Chromium gets the same switches."""
     os.environ[BROWSER_ARGS_ENV] = merge_browser_args(os.environ.get(BROWSER_ARGS_ENV, ""))
+    try:
+        from .platform import get
+        if get("window").GUI == "qt":
+            os.environ[QT_ARGS_ENV] = merge_browser_args(os.environ.get(QT_ARGS_ENV, ""))
+    except Exception as e:  # noqa: BLE001
+        print("browser switches:", e)
 
 
 def refresh_ui_cache():
@@ -504,7 +539,18 @@ def start_prefetch():
 def prefetch():
     """Loads, on a second thread, what the window setup below needs anyway (pywebview and its .NET bridge, the tray
     with its icon, the engine modules), so those imports overlap with the other start work instead of queueing
-    after it. Everything here is only an import (or a cached drawing): failing just means it loads later."""
+    after it. Everything here is only an import (or a cached drawing): failing just means it loads later.
+    (macOS, Linux: pywebview only; their GUI toolkit loads on the main thread in webview.start.)"""
+    if not windows_desktop():
+        try:
+            import webview  # noqa: F401
+            from . import tray
+            tray.icon_image()
+            from .engine import jobs, telemetry  # noqa: F401
+        except Exception as e:
+            print("prefetch:", e)
+        phase("prefetched")
+        return
     try:  # pythonnet's loader reads its C declarations prebuilt instead of parsing them with pycparser (clrffi.py)
         from . import clrffi
         clrffi.install()
@@ -529,7 +575,11 @@ def let_windows_shut_down(api):
     """Closing the window normally hides it to the tray (_on_closing cancels the close). When Windows is signing out,
     restarting or shutting down, that cancel would block it ("StellarHub is preventing restart"), so on SessionEnding
     StellarHub marks itself as quitting and lets every close through. A session end that was called off (another
-    program held it up and the user chose Cancel) is undone a minute later: session_end_cancelled."""
+    program held it up and the user chose Cancel) is undone a minute later: session_end_cancelled. (Windows only: .NET's
+    SystemEvents.)"""
+    if not windows_desktop():
+        return False
+
     def hook():
         from Microsoft.Win32 import SystemEvents, SessionEndingEventHandler
 
@@ -544,7 +594,10 @@ def watch_system_theme(api):
     """Match Windows (light mode, 3.0.0): when Windows switches between light and dark, every window hears it at once
     (SH.emit('systheme', {light}); core.js applies it unless the user chose Light or Dark), with the window shown or
     hidden in the tray, without a reload. The same .NET SystemEvents as SessionEnding above; the event comes for many
-    preferences, so only a real change of the apps theme is told."""
+    preferences, so only a real change of the apps theme is told. (Windows only: elsewhere the page follows the
+    system itself, through prefers-color-scheme.)"""
+    if not windows_desktop():
+        return False
     from . import winmgr
 
     def hook():
@@ -598,6 +651,8 @@ def allow_shutdown_close(api, window):
     reaches the window before SystemEvents' SessionEnding does (or the hook is missing), StellarHub would hold up the
     sign-out, restart or shutdown. This handler comes after pywebview's: such a close always goes through, and the app
     is marked as quitting just as session_ending does (undone a minute later if the session goes on)."""
+    if not windows_desktop():
+        return False
     try:
         from System.Windows.Forms import CloseReason, FormClosingEventHandler
         form = window.native
@@ -627,6 +682,8 @@ def skip_request_events(window):
     start waited for the window's thread and the GIL. pywebview's before_show (on the window thread, the control made,
     WebView2 not ready yet): once WebView2 is ready, right after pywebview's own handler and before the first request,
     the filter and both handlers are taken off again. Anything unexpected leaves pywebview's setup as it was."""
+    if not windows_desktop():
+        return False
     try:
         if len(window.events.request_sent) or len(window.events.response_received):
             return False  # someone listens after all

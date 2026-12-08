@@ -1,4 +1,8 @@
+# Windows, macOS and Linux (4.0.0). pywebview brings its own backend's needs: pythonnet on Windows, pyobjc on macOS;
+# on Linux the Qt backend (PySide6 + QtWebEngine, decision D1) is listed here.
 pywebview>=6.2
 psutil>=7.0
-pystray>=0.19
 pillow>=11.0
+pystray>=0.19; sys_platform == "win32"
+PySide6>=6.8; sys_platform == "linux"
+QtPy>=2.4; sys_platform == "linux"

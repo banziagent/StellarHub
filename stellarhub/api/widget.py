@@ -2,9 +2,8 @@
 import ctypes
 import json
 import threading
-from pathlib import Path
 
-from .. import config, winmgr
+from .. import config, startup, winmgr
 from ..i18n import tr
 
 
@@ -32,7 +31,7 @@ class WidgetApi:
                 except Exception:
                     pass
         self._widget = webview.create_window(
-            tr("StellarHub widget"), url=str(Path(config.UI_DIR) / "widget.html"), js_api=self,
+            tr("StellarHub widget"), url=startup.window_url("widget.html"), js_api=self,
             width=w, height=h, x=x, y=y, frameless=True, easy_drag=True, on_top=True, min_size=(120, 30),
             resizable=False, background_color=config.bg(winmgr.is_light(), winmgr.theme()), focus=False,
         )

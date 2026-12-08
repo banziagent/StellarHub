@@ -1,13 +1,12 @@
 """The main window: custom frame, zoom, close/hide in the tray, quit, show, administrator relaunch, and how long work
 the user started is followed from outside the page (taskbar button progress, tray notification when it ends)."""
-import ctypes
 import json
 import re
 import sys
 import threading
 import time
 
-from .. import config, elevation, paths, settings, winmgr
+from .. import config, elevation, paths, platform, settings, winmgr
 from ..i18n import tr
 
 
@@ -51,17 +50,11 @@ class MainWindowApi:
 
     # ---------- window ----------
     def set_zoom(self, factor):
-        """Real WebView2 zoom (the same as Ctrl + wheel), not CSS scaling."""
+        """Real WebView2 zoom (the same as Ctrl + wheel), not CSS scaling. False where the web view has no zoom of its
+        own (macOS, Linux: platform window.zoom): the interface then scales itself with CSS."""
         try:
             factor = max(0.75, min(2.0, float(factor)))
-            form = self._window.native
-            from System import Action  # pythonnet, ships with pywebview
-
-            def apply():
-                form.webview.ZoomFactor = factor
-
-            form.Invoke(Action(apply))
-            return True
+            return bool(platform.get("window").zoom(self._window, factor))
         except Exception:
             return False
 
@@ -197,8 +190,9 @@ class MainWindowApi:
         try:
             if not paths.dialogs_allowed():
                 raise RuntimeError("no dialogs")  # a test copy: answer yes
-            # a native box: it works the same from the window, the tray menu and the tray panel
-            if ctypes.windll.user32.MessageBoxW(None, msg, "StellarHub", 0x04 | 0x20 | 0x00040000) != 6:  # Yes/No, ?, topmost
+            # a native box: it works the same from the window, the tray menu and the tray panel (Windows: Yes/No with
+            # the question icon, topmost: platform shell.confirm)
+            if not self._ask_yes_no(msg):
                 return False
         except Exception:
             pass
@@ -208,6 +202,16 @@ class MainWindowApi:
         while jobs.running() and time.monotonic() < end:
             time.sleep(0.1)
         return True
+
+    def _ask_yes_no(self, msg):
+        """A Yes/No question in a native box. Windows: the system's message box (shell.confirm). macOS, Linux: the
+        window's own confirmation dialog (always there with the window; shell.confirm needs osascript / zenity /
+        kdialog), the system's box when there is no window."""
+        from .. import startup
+        win = getattr(self, "_window", None)
+        if startup.windows_desktop() or win is None:
+            return platform.get("shell").confirm("StellarHub", msg)
+        return bool(win.create_confirmation_dialog("StellarHub", msg))
 
     def quit(self, force=False):
         """force: the update, the installer or the administrator relaunch asked for it: never ask."""
@@ -352,11 +356,10 @@ class MainWindowApi:
 
     def _win_state(self, *_):
         """Minimized, restored or maximized (window thread): a minimized window is not 'visible' for the UI work."""
-        try:
-            from System.Windows.Forms import FormWindowState
-            self._minimized = self._window.native.WindowState == FormWindowState.Minimized
-        except Exception:
+        minimized = platform.get("window").is_minimized(self._window)
+        if minimized is None:   # (no window yet; Wayland does not say)
             return
+        self._minimized = minimized
         # off the window thread: it reads the settings and stops the GPU session, none of which it may wait for
         threading.Thread(target=self._tele_refresh, daemon=True, name="tele-refresh").start()
         if not self._minimized:   # restored or maximized: WebView2 still fills the window (issue #44)

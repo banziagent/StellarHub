@@ -2,9 +2,9 @@
 import json
 import threading
 import time
-from pathlib import Path
 
-from .. import config, winmgr
+from .. import config, startup, winmgr
+from ..platform import caps
 
 
 class TrayPanelApi:
@@ -12,7 +12,10 @@ class TrayPanelApi:
     PANEL_W, PANEL_H = 344, 488  # CSS pixels (3.0.0: +36 for the Gaming profile row)
 
     def tray_panel_toggle(self):
-        """Shows the panel above the tray icon, or hides it if it is showing."""
+        """Shows the panel above the tray icon, or hides it if it is showing. (Nothing where the icon has no panel:
+        caps trayPanel, macOS and Linux in phase 1.)"""
+        if not caps.has("trayPanel"):
+            return False
         if self._panel_shown:
             return self.panel_hide()
         if time.time() - self._panel_hidden_at < 0.35:
@@ -27,7 +30,7 @@ class TrayPanelApi:
     def _panel_create(self):
         import webview
         self._panel = webview.create_window(
-            "StellarHub", url=str(Path(config.UI_DIR) / "tray.html"), js_api=self, width=self.PANEL_W, height=self.PANEL_H,
+            "StellarHub", url=startup.window_url("tray.html"), js_api=self, width=self.PANEL_W, height=self.PANEL_H,
             frameless=True, easy_drag=False, on_top=True, resizable=False, hidden=True, focus=True,
             background_color=config.bg(winmgr.is_light(), winmgr.theme()))
         pw = self._panel

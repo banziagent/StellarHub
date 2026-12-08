@@ -3,8 +3,9 @@ import json
 import os
 from pathlib import Path
 
-from .. import autostart, config, elevation, settings
+from .. import autostart, config, elevation, platform, settings
 from ..i18n import tr
+from ..platform import caps
 
 
 class SettingsApi:
@@ -63,7 +64,10 @@ class SettingsApi:
     def set_always_admin(self, on):
         """With this on, StellarHub always opens as administrator. An all-users install uses a scheduled task with
         highest privileges so Windows does not ask at every start (creating it does require admin); a per-user install,
-        the portable copy and the source version ask Windows each time (elevation.uses_admin_task)."""
+        the portable copy and the source version ask Windows each time (elevation.uses_admin_task). False where there
+        is no such setting (caps settings.alwaysAdmin: macOS, Linux)."""
+        if not caps.has("settings.alwaysAdmin"):
+            return False
         self.settings_set({"alwaysAdmin": bool(on)})
         if config.PORTABLE or not elevation.uses_admin_task():
             # no task: this copy asks Windows each time it opens (elevation.elevate_on_start), as the setting says.
@@ -81,7 +85,7 @@ class SettingsApi:
 
     def open_data_dir(self):
         Path(config.DATA_DIR).mkdir(parents=True, exist_ok=True)
-        os.startfile(config.DATA_DIR)
+        platform.get("shell").open_path(config.DATA_DIR)  # (Windows: os.startfile)
         return True
 
     def export_settings(self):

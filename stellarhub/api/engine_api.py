@@ -4,7 +4,7 @@ import os
 import threading
 from pathlib import Path
 
-from .. import config, winmgr
+from .. import config, platform, winmgr
 
 
 class EngineApi:
@@ -150,13 +150,16 @@ class EngineApi:
         if not exe:
             return False
         try:
-            os.startfile(exe)
+            platform.get("shell").open_path(exe)  # (Windows: os.startfile; elsewhere these tools are not there)
             return True
         except OSError:
             return False
     def open_url(self, url):
         if isinstance(url, str) and url.startswith(("https://", "http://", "ms-settings:")):
-            os.startfile(url)
+            try:
+                platform.get("shell").open_path(url)  # (Windows: os.startfile)
+            except FileNotFoundError:
+                return False  # (an ms-settings: page outside Windows: there is no such thing to open)
             return True
         return False
 

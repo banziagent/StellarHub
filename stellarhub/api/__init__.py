@@ -206,7 +206,7 @@ class Api(SettingsApi, MainWindowApi, WidgetApi, TrayPanelApi, EngineApi):
         # appsLight: Windows' apps theme for Match Windows (light mode, 3.0.0); None when it can't be read
         # platform, caps (4.0.0): the system and what exists on it (stellarhub/platform/caps.py; all True on Windows)
         return {"version": VERSION, "codename": CODENAME, "admin": config.is_admin(), "portable": config.PORTABLE,
-                "adminTask": elevation.uses_admin_task(), "appsLight": winmgr.apps_light(),
+                "adminTask": elevation.uses_admin_task(), "appsLight": winmgr.system_light(),
                 "platform": OS, "caps": caps.current()}
 
     _reveal_pending = False
@@ -313,8 +313,36 @@ class Api(SettingsApi, MainWindowApi, WidgetApi, TrayPanelApi, EngineApi):
         if tr is not None:
             tr.stop()
 
+    _smoke_done = True   # (only a STELLARHUB_SMOKE start arms it: app._smoke_arm)
+
+    def smoke_report(self, findings=None):
+        """STELLARHUB_SMOKE (tools/smoke_start.py): the page's findings. Written with the app's own (telemetry
+        samples, the page's errors; app._smoke_base) once a few samples came (10 s at most), then the app quits. In any
+        other start it does nothing."""
+        if self._smoke_done:
+            return False
+        self._smoke_done = True
+
+        def finish():
+            from .. import app
+            end = time.monotonic() + 10
+            while len(getattr(self, "_smoke_tele", [])) < 3 and time.monotonic() < end:
+                time.sleep(0.25)
+            report = app._smoke_base(self)
+            page = dict(findings) if isinstance(findings, dict) else {}
+            if page.pop("timeout", False):   # (app._smoke_arm: the page never answered in time)
+                report.update({"timeout": True, "uiReady": bool(page.pop("uiReady", False))})
+            report.update({"mode": "window", "page": page})
+            app._smoke_write(report)
+            self.quit(True)
+        threading.Thread(target=finish, daemon=True, name="smoke-report").start()
+        return True
+
     def log_js_error(self, msg):
         """UI errors go to the log (stellarhub.log), to help diagnose problems."""
         print("[ui]", str(msg)[:2000], flush=True)
+        errs = getattr(self, "_smoke_errors", None)   # (a STELLARHUB_SMOKE start reports them)
+        if errs is not None and len(errs) < 50:
+            errs.append(str(msg)[:500])
         return True
 
