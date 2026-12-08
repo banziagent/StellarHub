@@ -160,6 +160,7 @@ SH.on('setting', ({ key }) => { if (key === 'healthHistory') eng('status').then(
 /* ---------- Settings > Data: Health history ---------- */
 SH.settingsRows.add('data', {
   html() {
+    if (!SH.has('health')) return '';   /* 4.0.0: SH.caps */
     const on = SH.state.settings.healthHistory !== false;
     return `<div class="set inline hl-set"><div class="lbl"><div>${esc(t('Health history'))}<span>${esc(t('A few numbers a day about this PC’s health, kept only on this PC for about a year.'))}</span></div></div>`
       + `<div class="hl-ctl"><button class="btn sec" data-hl-clear>${ic('trash')}<span>${esc(SH.tc('health', 'Clear'))}</span></button><button class="toggle${on ? ' on' : ''}" data-key="healthHistory" aria-label="${esc(t('Health history'))}"><i></i></button></div></div>`;

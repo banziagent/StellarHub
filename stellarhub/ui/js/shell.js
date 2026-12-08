@@ -242,15 +242,23 @@ SH.mouse = mouse; SH.warp = warp;
 /* ================= dock ================= */
 const DOCK = ['home', '|', 'monitor', 'drivers', 'remover', 'updater', 'hangar', '|', 'storage', 'optimizer', 'privacy', '|', 'benchmark', 'tester', '|', 'autopilot'];
 const dock = $('#dock');
-dock.innerHTML = DOCK.map(id => id === '|' ? '<span class="sep"></span>' : (m => `<button class="dk${id === 'home' ? ' on' : ''}" data-go="${id}" aria-label="${m.name}">${ic(m.icon)}<span class="tip">${m.name}</span></button>`)(modById(id))).join('') + '<span class="dot" id="dockDot"></span>';
 const BASE = 52, GROW = .3;
 /* Magnification without layout: every button keeps its 52 px box. Each frame only two custom properties change per
    button (--dv the size factor, --dx the shift caused by the neighbours growing, see .dk in base.css), so the frame
-   costs a style update and a composite instead of a flex layout and a rect read per button. */
-const dks = $$('.dk', dock).map(el => ({ el, s: new Spring(1, 320, 24), cx: 0, dx: 0, pv: '', px: '' }));
-/* the separators move with the buttons: each one shifts by the growth of every button before it (else a grown icon
-   slides over its separator) */
-const dseps = $$('.sep', dock).map(el => ({ el, before: dks.filter(d => d.el.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING).length, px: '' }));
+   costs a style update and a composite instead of a flex layout and a rect read per button.
+   The separators move with the buttons: each one shifts by the growth of every button before it (else a grown icon
+   slides over its separator).
+   4.0.0: the dock holds the modules this system has (SH.capsList: the boot draws it again, once, if info().caps hides
+   some; on Windows never). dockIds: its ids in order, without separators (Ctrl+1..9 follow it). */
+let dks = [], dseps = [], dotEl = null, dockIds = [], dockNow = '';
+function dockBuild(list) {
+  dockNow = list.join();
+  dock.innerHTML = list.map(id => id === '|' ? '<span class="sep"></span>' : (m => `<button class="dk${id === (state.view || 'home') ? ' on' : ''}" data-go="${id}" aria-label="${m.name}">${ic(m.icon)}<span class="tip">${m.name}</span></button>`)(modById(id))).join('') + '<span class="dot" id="dockDot"></span>';
+  dks = $$('.dk', dock).map(el => ({ el, s: new Spring(1, 320, 24), cx: 0, dx: 0, pv: '', px: '' }));
+  dseps = $$('.sep', dock).map(el => ({ el, before: dks.filter(d => d.el.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING).length, px: '' }));
+  dotEl = $('#dockDot'); dockIds = list.filter(x => x !== '|');
+}
+dockBuild(DOCK);
 const dotX = new Spring(0, 260, 24); let dockMouse = null, dockCx = false, dockBusy = false, dockHot = false, dockPx = '';
 dock.addEventListener('pointermove', e => dockMouse = e.clientX);
 /* Live Monitor about to be opened: its process counters open now, not at the visit (engine monitor.prepare, on another
@@ -281,7 +289,6 @@ const prepOn = el => { if (!el || el.shPrep) return; el.shPrep = true;
   el.addEventListener('focusin', e => { if (toMonitor(e)) monPrep(); }); };
 prepOn($('#v-home')); SH.on('boot', () => prepOn($('.cs-o')));
 dock.addEventListener('pointerleave', () => { dockMouse = null; dockCx = false; });
-const dotEl = $('#dockDot');
 tickers.add(dt => {
   const hover = dockMouse !== null && S().intensity !== 'min';
   if (hover || dockBusy || dockHot) {  /* dockHot: the first frame after the pointer left still has to start the springs back */
@@ -487,7 +494,7 @@ const viewEl = n => $('#v-' + n);
 function go(name, opts = {}) {
   if (name === 'settings') { openSettings(opts.section); return; }
   if (name === 'admin') { askAdmin(); return; }
-  const m = modById(name); if (!m) return;
+  const m = modById(name); if (!m || !SH.has(name)) return;   /* 4.0.0: a module this system doesn't have (SH.caps) */
   /* its file loads right after the window shows (SH.modulesReady): a link, the dock or Ctrl+1..9 before that waits for it */
   if (SH.modulesPending && name !== 'home' && !registry.modules[name]) { SH.modulesReady().then(() => go(name, opts)); return; }
   /* asked for from outside the sheet (a module or quick action in the tray panel or menu, a notification, a toast's
@@ -627,15 +634,21 @@ const BUILTIN = [
   /* light mode (3.0.0): each shows only while it would change something */
   { t: SH.t('Switch to light mode'), ic: 'sun', run: () => setColorMode('light'), when: () => S().colorMode !== 'light' },
   { t: SH.t('Switch to dark mode'), ic: 'moon', run: () => setColorMode('dark'), when: () => S().colorMode !== 'dark' },
-  { t: SH.t('Match the light or dark setting of Windows'), ic: 'windows', run: () => setColorMode('system'), when: () => (S().colorMode || 'system') !== 'system' },
+  { t: SH.t('Match the light or dark setting of Windows'), ic: 'windows', run: () => setColorMode('system'), when: () => (S().colorMode || 'system') !== 'system', sys: true },
 ];
+/* 4.0.0: what the palette offers exists on this system (SH.caps): a module, a module's tab or action (go), a Settings
+   section (secCap), administrator mode, or an action's own capability (cap: a module id or feature key) */
+const capOk = a => (!a.cap || SH.has(a.cap)) && (!a.go || (a.go === 'settings' ? secCap(a.section) : a.go === 'admin' ? SH.has('admin') : SH.has(a.go)));
+/* the system's own name where a text says "Windows" (the Match the system color mode) */
+const sysText = a => a.sys && SH.caps.os !== 'windows' ? { ...a, t: SH.t('Match the light or dark setting of {os}', { os: SH.osName }), ic: 'sun' } : a;
 /* g is the group id (compared below); its name is translated when shown */
 const GROUP = { Modules: SH.t('Modules'), Sections: SH.t('Sections'), Actions: SH.t('Actions') };
 function paletteItems() {
   const list = [];
-  MODS.forEach(m => list.push({ t: m.name, go: m.id, ic: m.icon, g: 'Modules' }));
-  MODS.forEach(m => tabsOf(m).forEach(t => list.push({ t: t.name, path: m.name, go: m.id, tab: t.id, ic: m.icon, g: 'Sections' })));
-  [...BUILTIN, ...registry.actions].forEach(a => { if (!a.when || a.when()) list.push({ ...a, g: 'Actions' }); }); /* an action may carry `when`: hidden while it is false */
+  const mods = MODS.filter(m => SH.has(m.id));
+  mods.forEach(m => list.push({ t: m.name, go: m.id, ic: m.icon, g: 'Modules' }));
+  mods.forEach(m => tabsOf(m).forEach(t => list.push({ t: t.name, path: m.name, go: m.id, tab: t.id, ic: m.icon, g: 'Sections' })));
+  [...BUILTIN, ...registry.actions].forEach(a => { if ((!a.when || a.when()) && capOk(a)) list.push({ ...sysText(a), g: 'Actions' }); }); /* an action may carry `when`: hidden while it is false */
   return list;
 }
 /* a module that is busy (or finished while the user was elsewhere) says so in its palette row, as on the dock */
@@ -714,13 +727,18 @@ const flag = code => code === 'auto' ? `<span class="flag auto">${ic('globe')}</
 function langPicker() {
   const L = SH.i18n, cur = S().language || 'auto';
   const sys = L.LANGS.find(l => l[0] === L.systemLang()) || L.LANGS[0];
-  const tiles = [['auto', SH.t('Automatic'), SH.t('Same as Windows: {lang}', { lang: sys[1] })], ...L.LANGS.map(([c, own, eng]) => [c, own, SH.t(eng)])];
+  const tiles = [['auto', SH.t('Automatic'), isWin() ? SH.t('Same as Windows: {lang}', { lang: sys[1] }) : SH.t('Same as the system: {lang}', { lang: sys[1] })], ...L.LANGS.map(([c, own, eng]) => [c, own, SH.t(eng)])];
   return `<div class="langs">${tiles.map(([c, a, b]) => `<button class="lang${c === cur ? ' on' : ''}" data-lang="${c}">${flag(c)}<span><b>${a}</b><small>${b}</small></span>${ic('check')}</button>`).join('')}</div>`;
 }
 const SECTIONS = [['look', SH.t('Appearance'), 'palette'], ['language', SH.t('Language'), 'globe'], ['background', SH.t('Background'), 'sparkle'], ['motion', SH.t('Animation'), 'play'], ['sound', SH.t('Sound'), 'speaker'], ['perf', SH.t('Performance'), 'benchmark'], ['home', SH.t('Home'), 'home'], ['profiles', SH.t('Profiles'), 'gamepad'], ['widget', SH.t('Widget'), 'monitor'], ['general', SH.t('General'), 'sliders'], ['tools', SH.t('Tools'), 'wrench'], ['data', SH.t('Data'), 'folder'], ['backups', SH.t('Backups and restore'), 'restore'], ['privacy', SH.t('Privacy & Security'), 'privacy'], ['keys', SH.t('Shortcuts'), 'keyboard'], ['admin', SH.t('Administrator'), 'shield'], ['updates', SH.t('Updates'), 'download'], ['about', SH.t('About'), 'info']];
 /* sections drawn by a file of their own (SH.settingsSections, below) that are only listed once that file registers them:
    Profiles (3.0.0, js/profiles.js) and Performance (3.3, js/pcfit.js). Without them Settings looks as in 2.x. */
 const OWN_FILE = new Set(['profiles', 'perf']);
+/* 4.0.0: sections of things this system may not have (SH.caps); hidden there, with their palette entries. The Windows
+   tools (settings.tools) are Windows' own; that key is not in caps.py, so it exists on Windows only */
+const SEC_CAP = { profiles: 'profiles', widget: 'widget', tools: 'settings.tools', backups: 'backups', privacy: 'privacy', admin: 'admin', updates: 'selfUpdate' };
+const secCap = id => !SEC_CAP[id] || SH.has(SEC_CAP[id]);
+const isWin = () => SH.caps.os === 'windows';
 const seg = (key, opts) => `<div class="seg" data-key="${key}"><span class="ind"></span>${opts.map(([v, l]) => `<button data-v="${v}"${String(S()[key]) === v ? ' class="on"' : ''}>${l}</button>`).join('')}</div>`;
 const tog = (key, label, sub) => `<div class="set inline"><div class="lbl"><div>${label}${sub ? `<span>${sub}</span>` : ''}</div></div><button class="toggle${S()[key] ? ' on' : ''}" data-key="${key}" aria-label="${label}"><i></i></button></div>`;
 /* slider: live value, saved on release */
@@ -751,7 +769,7 @@ function sectionHTML(id) {
        and the light name (SH.themeName) and shows the one of the mode in use, and one quiet line names the other three. */
     case 'look': { const tn = (id, m) => SH.themeName(id, m), both = id => `<i class="thsw" data-th="${id}"></i><span class="dm-only">${tn(id, 'dark')}</span><span class="lm-only">${tn(id, 'light')}</span>`;
       return `<h3>${t('Appearance')}</h3><p>${t('How StellarHub looks.')}</p>
-      <div class="set"><div class="lbl"><div>${t('Mode')}<span>${t('Match Windows follows the light or dark setting in Windows, and changes with it.')}</span></div></div>${seg('colorMode', [['system', t('Match Windows')], ['light', t('Light')], ['dark', t('Dark')]])}</div>
+      <div class="set"><div class="lbl"><div>${t('Mode')}<span>${isWin() ? t('Match Windows follows the light or dark setting in Windows, and changes with it.') : t('Match {os} follows the light or dark setting of {os}, and changes with it.', { os: esc(SH.osName) })}</span></div></div>${seg('colorMode', [['system', isWin() ? t('Match Windows') : t('Match {os}', { os: esc(SH.osName) })], ['light', t('Light')], ['dark', t('Dark')]])}</div>
       <div class="set"><div class="lbl"><div>${t('Theme')}<span class="dm-only">${t('Each theme has a light and a dark version. In light mode they are {a}, {b} and {c}.', { a: tn('deep', 'light'), b: tn('dusk', 'light'), c: tn('eclipse', 'light') })}</span><span class="lm-only">${t('Each theme has a light and a dark version. In dark mode they are {a}, {b} and {c}.', { a: tn('deep', 'dark'), b: tn('dusk', 'dark'), c: tn('eclipse', 'dark') })}</span></div></div>${seg('theme', SH.THEMES.map(id => [id, both(id)]))}</div>
       <div class="set"><div class="lbl"><div>${t('Colors')}<span class="lm-only">${t('In light mode, colors are drawn a little deeper so text stays easy to read.')}</span></div></div><div class="sw-row" id="swatches">${ACCENTS.map(([a, b, n]) => `<button class="swatch${st.accent === a && st.accent2 === b ? ' on' : ''}" style="--s:${a};--s2:${b}" data-a="${a}" data-b="${b}" aria-label="${n}" title="${n}"></button>`).join('')}
         <button class="swatch custom${ACCENTS.some(([a, b]) => st.accent === a && st.accent2 === b) ? '' : ' on'}" id="swCustom" style="--s:${st.accent};--s2:${st.accent2}" aria-label="${t('Custom colors')}" title="${t('Custom colors')}"><span>${ic('plus')}</span></button></div>
@@ -809,11 +827,11 @@ function sectionHTML(id) {
     case 'language': return `<h3>${t('Language')}</h3><p>${t('The whole app, the widget and the tray menu.')}</p>
       <div class="set">${langPicker()}</div>`;
     case 'general': return `<h3>${t('General')}</h3><p>${t('How the app behaves.')}</p>
-      ${state.portable ? `<div class="set-note">${t('This is the portable version: it does not add itself to Windows startup, so it leaves nothing behind on the PC.')}</div>` : tog('startWithWindows', t('Open when Windows starts'), t('Starts hidden in the tray, with no window.'))}
+      ${!SH.has('autostart') ? '' : state.portable ? `<div class="set-note">${t('This is the portable version: it does not add itself to Windows startup, so it leaves nothing behind on the PC.')}</div>` : tog('startWithWindows', isWin() ? t('Open when Windows starts') : t('Open at sign-in'), t('Starts hidden in the tray, with no window.'))}
       ${tog('trayOnClose', t('Close to the tray'), t('The X hides the window; StellarHub keeps running in the tray. To quit: right-click the icon > Quit.'))}
       <div class="set inline"><div class="lbl"><div>${t('Controller navigation')}<span>${t('Use a game controller to move around StellarHub. Turn it off if it gets in the way.')}</span></div></div><button class="toggle${S().gamepadNav !== false ? ' on' : ''}" data-key="gamepadNav" aria-label="${t('Controller navigation')}"><i></i></button></div>
       ${tog('autoAnalyze', t('Analyze automatically when opening a module'), t('Storage Checker, Super Optimizer, Privacy & Security and Program Updater check the PC as soon as you open them. Off: they show the last results and wait for you to press Analyze.'))}
-      ${tog('registryCleaner', t('Registry cleaner'), t("Microsoft doesn't usually recommend registry cleaners: Windows doesn't need one to stay fast. You can turn it on if you'd like to use it; everything it changes is backed up and can be undone."))}
+      ${!SH.has('optimizer') ? '' : tog('registryCleaner', t('Registry cleaner'), t("Microsoft doesn't usually recommend registry cleaners: Windows doesn't need one to stay fast. You can turn it on if you'd like to use it; everything it changes is backed up and can be undone."))}
       ${tog('confirmDanger', t('Confirm anything that cannot be undone'), t('Everything else always has an undo button.'))}
       <div class="set"><div class="lbl"><div>${t('Live data refresh rate')}<span>${t('Faster is smoother; slower uses less power.')}</span></div></div>${seg('teleRate', [['500', t('Fast')], ['1000', t('Normal')], ['2000', t('Saver')]])}</div>
       ${tog('preload', t('Get ready ahead of time'), t('When the pointer heads for Live Monitor, its process list starts loading, so it opens sooner. Off: nothing is loaded until you open it.'))}
@@ -828,7 +846,7 @@ function sectionHTML(id) {
       ${extRows('data') /* WP2: Health history (healthHistory switch and Clear) */}
       <div class="set inline"><div class="lbl"><div>${t('Reset settings')}<span>${t('Puts the settings back the way they came. Your scheduled tasks, history and kits are kept. You can undo it.')}</span></div></div><button class="btn danger" data-act="reset">${t('Reset')}</button></div>`;
     case 'keys': return `<h3>${t('Shortcuts')}</h3><p>${t('To get around without the mouse.')}</p>
-      <div class="keys">${[['Ctrl K', t('Search for a tool or action')], ['Ctrl ,', t('Open settings')], [t('Ctrl 1 to 9'), t('Go to a module')], ['Alt ← / Alt →', t('Back and forward')], [t('Mouse side buttons'), t('Back and forward')], ['Esc', t('Close or go back Home')], [t('Double-click the top bar'), t('Maximize or restore')]].map(([k, d]) => `<div><kbd>${k}</kbd><span>${d}</span></div>`).join('')}</div>`;
+      <div class="keys">${[['Ctrl K', t('Search for a tool or action')], ['Ctrl ,', t('Open settings')], [t('Ctrl 1 to 9'), t('Go to a module')], ['Alt ← / Alt →', t('Back and forward')], [t('Mouse side buttons'), t('Back and forward')], ['Esc', t('Close or go back Home')], [t('Double-click the top bar'), t('Maximize or restore')]].filter(([, d], i, a) => i < a.length - 1 || SH.has('customChrome')).map(([k, d]) => `<div><kbd>${k}</kbd><span>${d}</span></div>`).join('')}</div>`;
     case 'admin': return `<h3>${t('Administrator')}</h3><p>${t('Installing drivers, cleaning system files and repairing Windows need administrator rights. Without them, StellarHub runs in limited mode.')}</p>
       <div class="set inline"><div class="lbl"><div>${t('Status')}<span>${state.admin ? t('StellarHub is running as administrator.') : t('You are in normal mode right now.')}</span></div></div>${state.admin ? `<span class="chip ok">${t('Administrator')}</span>` : `<button class="btn pri" data-act="admin">${t('Turn on')}</button>`}</div>
       ${tog('alwaysAdmin', t('Always open as administrator'), state.portable ? t('The portable version asks Windows each time it opens, because it leaves no scheduled task on the PC.')
@@ -876,13 +894,13 @@ sheet.innerHTML = `<nav><h2>${SH.t('Settings')}</h2><span class="ind" id="secInd
 /* a section of OWN_FILE shows in the list once its file registered it (its icon is drawn then: it may come from that file) */
 function syncSections() {
   for (const [id, , i] of SECTIONS) {
-    if (!OWN_FILE.has(id)) continue;
-    const b = $(`nav [data-sec="${id}"]`, sheet), on = !!SH.settingsSections[id]; if (!b) continue;
+    if (!OWN_FILE.has(id)) { if (!secCap(id)) { const b = $(`nav [data-sec="${id}"]`, sheet); if (b) b.hidden = true; } continue; }
+    const b = $(`nav [data-sec="${id}"]`, sheet), on = !!SH.settingsSections[id] && secCap(id); if (!b) continue;
     b.hidden = !on; if (on && !b.querySelector('svg')) b.insertAdjacentHTML('afterbegin', ic(i));
   }
 }
 function showSection(id, first) {
-  if (OWN_FILE.has(id) && !SH.settingsSections[id]) id = 'look';
+  if ((OWN_FILE.has(id) && !SH.settingsSections[id]) || !secCap(id)) id = 'look';
   secOn = id; $$('nav [data-sec]', sheet).forEach(b => b.classList.toggle('on', b.dataset.sec === id));
   const b = $(`nav [data-sec="${id}"]`, sheet); b.scrollIntoView({ block: 'nearest' }); secInd.t = b.offsetTop; if (first) secInd.set(secInd.t); $('#secInd').style.height = b.offsetHeight + 'px';
   const body = $('#setBody'); body.innerHTML = `<div class="sec">${sectionHTML(id)}${secResetHTML(id)}</div>`;
@@ -1198,7 +1216,7 @@ $$('.overlay').forEach(o => o.addEventListener('click', e => { if (e.target.clos
 const note = $('#adminNote'); let noteShown = false, lastHint = 0, noteTimer = 0;
 const armNote = ms => { clearTimeout(noteTimer); noteTimer = setTimeout(hideNote, ms * (S().intensity === 'min' ? 1.4 : 1)); };
 function showNote(auto) {
-  if (state.admin || noteShown) return; noteShown = true; lastHint = Date.now();
+  if (state.admin || noteShown || !SH.has('admin')) return; noteShown = true; lastHint = Date.now();
   armNote(auto ? 6000 : 10000);
   /* one sentence with its bold start, so each language places its own punctuation (Russian needs a comma before «чтобы») */
   $('#noteText').innerHTML = SH.t('<b>Turn on administrator mode</b> to install drivers, clean system files and repair Windows. Without it, StellarHub runs in limited mode.');
@@ -1230,7 +1248,7 @@ SH.relaunchAdmin = async (ticket, o = {}) => {
 /* the mode pill's note, the palette and the Turn on buttons open this session as administrator; always: the Settings
    switch "Always open as administrator" was just turned on */
 async function askAdmin(direct, always = false) {
-  if (state.admin) return; if (!direct && !noteShown) { showNote(); return; }
+  if (state.admin || !SH.has('admin')) return; if (!direct && !noteShown) { showNote(); return; }
   hideNote();
   const r = await SH.relaunchAdmin(SH.resume ? SH.resume.ticket() : null, { always });
   if (r === true) toast(SH.t('Opening StellarHub as administrator…'));
@@ -1428,7 +1446,6 @@ function bugOpen() {
 if (bugBtn) { bugBtn.innerHTML = ic('bugreport'); bugBtn.addEventListener('click', bugOpen); SH.on('view', bugClose); }
 
 /* ================= keyboard ================= */
-const ORDER = DOCK.filter(x => x !== '|');
 addEventListener('keydown', e => {
   const k = e.key.toLowerCase();
   if (e.key === 'Control' && !e.repeat && !e.altKey && !e.shiftKey && ctrlNav) monPrep();  /* Ctrl+1..9 used before: maybe 2 next */
@@ -1437,7 +1454,7 @@ addEventListener('keydown', e => {
   const dlg = SH.modal && SH.modal.open, held = !!dlg && dlg.id !== 'palO' && dlg.id !== 'setO';
   if ((e.ctrlKey || e.metaKey) && k === 'k') { e.preventDefault(); if (state.palOpen) closePal(); else if (!held) openPal(); return; }
   if ((e.ctrlKey || e.metaKey) && k === ',') { e.preventDefault(); if (state.setOpen) closeSettings(); else if (!held) openSettings(); return; }
-  if ((e.ctrlKey || e.metaKey) && /^[1-9]$/.test(k)) { e.preventDefault(); ctrlNav = true; const id = ORDER[+k - 1]; if (id) go(id); return; }
+  if ((e.ctrlKey || e.metaKey) && /^[1-9]$/.test(k)) { e.preventDefault(); ctrlNav = true; const id = dockIds[+k - 1]; if (id) go(id); return; }
   if (e.key === 'Escape') { if (state.palOpen) closePal(); else if (state.setOpen) closeSettings(); else if (noteShown) hideNote(); else if (state.view !== 'home' && !e.defaultPrevented && !(e.target && e.target.closest && e.target.closest('input:not([type=range]):not([type=checkbox]):not([type=radio]):not([type=button]),textarea,select,[contenteditable=""],[contenteditable="true"]'))) go('home'); return; }
   if (state.palOpen) {
     if (e.key === 'ArrowDown') { e.preventDefault(); setPalIdx(palIdx + 1); }
@@ -1445,6 +1462,26 @@ addEventListener('keydown', e => {
     else if (e.key === 'Enter') { e.preventDefault(); runItem(palList[palIdx]); }
   }
 });
+
+/* ================= what this system has (4.0.0) =================
+   info().caps (SH.caps, core.js) arrives with the boot's info(), before Home and the modules are drawn: the dock keeps
+   the modules this system has (no separator twice in a row), Settings and the palette their sections and actions, the
+   mode pill goes where administrator mode means nothing, and a module's tab may depend on a feature (TAB_CAP). Only
+   when the table hides something ('caps' is never emitted on Windows: nothing changes there). */
+const TAB_CAP = { monitor: { health: 'monitor.health' } };
+function applyCaps() {
+  const list = SH.capsList(DOCK);
+  if (list.join() !== dockNow) { dockBuild(list); dkAct.clear(); paintDockActs(); dotDirty = true; }
+  for (const m of MODS) {
+    const tc = TAB_CAP[m.id]; if (!tc || !m.tabs) continue;
+    m.tabs = m.tabs.map(tb => tc[tb[0]] ? [tb[0], tb[1], () => SH.has(tc[tb[0]]) && (!tb[2] || tb[2]())] : tb);
+  }
+  syncAllTabs(); syncSections();
+  const pill = $('#modePill'); if (pill) pill.hidden = !SH.has('admin'); if (!SH.has('admin')) hideNote();
+  const wb = $('#widgetBtn'); if (wb) wb.hidden = !SH.has('widget');
+}
+SH.on('caps', applyCaps);
+if (SH.caps.os !== 'windows') applyCaps();   /* a table that came before this file (a test page's SH_TEST_CAPS) */
 
 /* ================= startup ================= */
 /* the loading screen (index.html): says what is happening while it waits, and leaves once the app is ready.
@@ -1472,8 +1509,9 @@ const modMeta = document.querySelector('meta[name="sh-modules"]');
 let modulesP = null;
 SH.modulesPending = !!modMeta;
 SH.modulesReady = () => modulesP || (modulesP = !modMeta ? Promise.resolve() : new Promise(done => {
-  const ids = modMeta.content.split(/\s+/).filter(Boolean);
+  const ids = modMeta.content.split(/\s+/).filter(id => id && SH.has(id));   /* 4.0.0: not the files of modules this system doesn't have */
   let left = ids.length * 2;
+  if (!left) { SH.modulesPending = false; SH.emit('modules:loaded'); done(); return; }
   const one = () => { if (--left) return; SH.modulesPending = false; SH.emit('modules:loaded'); done(); };
   for (const id of ids) {
     const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = `css/modules/${id}.css`; l.onload = l.onerror = one;
@@ -1491,6 +1529,7 @@ SH.boot = async () => {
   SH.call('phase', 'settings loaded');
   const [info, pc] = await Promise.all([infoP, pcP]);
   SH.call('phase', 'info + pc_info loaded');
+  if (info && info.caps) SH.setCaps(info.caps);   /* 4.0.0: what this system has (applyCaps, if it hides anything) */
   if (pc && pc.components) { Object.assign(SH.PC, pc); SH.PC.real = true; }
   if (info) { state.version = info.version; state.codename = info.codename || ''; state.portable = !!info.portable; state.adminTask = info.adminTask !== false; const ver = $('#sheet nav .ver'); if (ver) ver.textContent = `StellarHub ${info.version}${state.codename ? ' · ' + state.codename : ''}`;
     /* the version in a corner of every view, small: support screenshots always say which one it is */
@@ -1500,8 +1539,8 @@ SH.boot = async () => {
   /* opened as administrator from the prompt: back to where the user was (and what they asked for) */
   const resumeT = SH.resume && state.admin ? await SH.resume.take() : null;
   applyLook(); applyZoom();
-  MODS.filter(m => m.id !== 'home').forEach(buildModule);
-  SH.on('module:registered', def => { if (def.id !== 'home' && modById(def.id)) buildModule(modById(def.id)); });
+  MODS.filter(m => m.id !== 'home' && SH.has(m.id)).forEach(buildModule);
+  SH.on('module:registered', def => { if (def.id !== 'home' && modById(def.id) && SH.has(def.id)) buildModule(modById(def.id)); });
   anim($('.top'), [{ opacity: 0, transform: 'translate3d(0,-10px,0)' }, { opacity: 1, transform: 'none' }], { d: 600, delay: 300, settle: 'drop' });
   anim(dock, [{ opacity: 0, transform: 'translateX(-50%) translate3d(0,30px,0) scale(.9)' }, { opacity: 1, transform: 'translateX(-50%) translate3d(0,0,0) scale(1)' }], { d: 800, delay: 900, e: EASE.spring, settle: 'drop' });
   /* once per session: reloading for a language change does not bring it back */
@@ -1541,7 +1580,7 @@ SH.boot = async () => {
   const sv = S().startView === 'last' ? S().lastView : S().startView;
   if (!h && sv && sv !== 'home' && modById(sv)) setTimeout(() => go(sv, { silent: true }), 700);
   const hm = h.match(/^(\w+)(?:\/([\w*]+))?$/);
-  if (hm && modById(hm[1]) && hm[1] !== 'home') setTimeout(() => {
+  if (hm && modById(hm[1]) && hm[1] !== 'home' && SH.has(hm[1])) setTimeout(() => {
     if (hm[2] === '*') { go(hm[1], { silent: true }); tabsOf(modById(hm[1])).forEach((t, i) => setTimeout(() => setTab(hm[1], t.id), 300 * i)); }
     else go(hm[1], { tab: hm[2], silent: true });
   }, 100);

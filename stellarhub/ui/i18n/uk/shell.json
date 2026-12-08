@@ -475,5 +475,11 @@
   "Graphics card on Home": "Відеокарта на головній",
   "The card Home shows. You can also switch it from the Graphics tile.": "Карта, яку показує головна. Її також можна перемкнути на плитці «Відеокарта».",
   "Show every graphics card": "Показувати всі відеокарти",
-  "Home shows all of them at once, each with its usage and temperature.": "Головна показує їх усі одразу, кожну із завантаженням і температурою."
+  "Home shows all of them at once, each with its usage and temperature.": "Головна показує їх усі одразу, кожну із завантаженням і температурою.",
+  "Not available on this system": "Недоступно в цій системі",
+  "Match {os}": "Як у {os}",
+  "Match {os} follows the light or dark setting of {os}, and changes with it.": "«Як у {os}» використовує світлий або темний режим {os} і змінюється разом із ним.",
+  "Match the light or dark setting of {os}": "Світлий або темний режим, як у {os}",
+  "Same as the system: {lang}": "Як у системі: {lang}",
+  "Open at sign-in": "Запускати під час входу в систему"
 }

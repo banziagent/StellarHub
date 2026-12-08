@@ -15,6 +15,8 @@ function setMax(max) {
   anim($('svg', b), [{ transform: 'scale(.6)', opacity: 0 }, { transform: 'scale(1)', opacity: 1 }], { d: 260, e: EASE.spring });
 }
 SH.on('win', d => setMax(d && d.max));
+/* the table came after the window's state: no title bar buttons of StellarHub's own there */
+SH.on('caps', () => { if (!SH.has('customChrome')) document.body.classList.remove('frameless', 'win-max'); });
 SH.apiReady.then(async a => {
   if (!a) return;
   /* right after an elevated relaunch the API can answer late: ask again instead of giving up, and since the
@@ -22,10 +24,12 @@ SH.apiReady.then(async a => {
   let st = null;
   for (let i = 0; i < 12 && !st; i++) { st = await SH.call('win_state').catch(() => null); if (!st) await new Promise(r => setTimeout(r, 250)); }
   st = st || { frameless: true, max: false };
-  if (!st.frameless) return;
+  /* 4.0.0: on a system where the window keeps its own frame (SH.caps customChrome false: macOS, Linux) the system draws
+     the buttons and the dragging, whatever the window says */
+  if (!st.frameless || !SH.has('customChrome')) return;
   document.body.classList.add('frameless'); setMax(st.max);
-  top.addEventListener('mousedown', e => { if (e.button !== 0 || e.detail > 1 || e.target.closest(NOT_DRAG)) return; SH.call('win_drag'); });
-  top.addEventListener('dblclick', e => { if (e.target.closest(NOT_DRAG)) return; SH.call('win_toggle_max'); });
+  top.addEventListener('mousedown', e => { if (!SH.has('customChrome') || e.button !== 0 || e.detail > 1 || e.target.closest(NOT_DRAG)) return; SH.call('win_drag'); });
+  top.addEventListener('dblclick', e => { if (!SH.has('customChrome') || e.target.closest(NOT_DRAG)) return; SH.call('win_toggle_max'); });
   $$('.rz').forEach(h => h.addEventListener('mousedown', e => { if (e.button === 0) { e.preventDefault(); SH.call('win_resize', h.dataset.edge); } }));
   $('#winMin').addEventListener('click', () => SH.call('win_min'));
   $('#winMax').addEventListener('click', () => SH.call('win_toggle_max'));

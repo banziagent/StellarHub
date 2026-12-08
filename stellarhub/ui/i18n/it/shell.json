@@ -475,5 +475,11 @@
   "Graphics card on Home": "Scheda video nella Home",
   "The card Home shows. You can also switch it from the Graphics tile.": "Quella mostrata nella Home. Puoi cambiarla anche dal riquadro Grafica.",
   "Show every graphics card": "Mostra tutte le schede video",
-  "Home shows all of them at once, each with its usage and temperature.": "La Home le mostra tutte insieme, ognuna con il suo utilizzo e la sua temperatura."
+  "Home shows all of them at once, each with its usage and temperature.": "La Home le mostra tutte insieme, ognuna con il suo utilizzo e la sua temperatura.",
+  "Not available on this system": "Non disponibile su questo sistema",
+  "Match {os}": "Come {os}",
+  "Match {os} follows the light or dark setting of {os}, and changes with it.": "Come {os} segue l’impostazione chiara o scura di {os} e cambia insieme a essa.",
+  "Match the light or dark setting of {os}": "Segui l’impostazione chiara o scura di {os}",
+  "Same as the system: {lang}": "Come il sistema: {lang}",
+  "Open at sign-in": "Apri all’accesso"
 }

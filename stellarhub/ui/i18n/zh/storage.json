@@ -221,5 +221,7 @@
   "The copy you keep is no longer there, so the other copies were not deleted.": "你要保留的副本已不在原处，因此其他副本未被删除。",
   "The copy you keep could not be checked, so the other copies were not deleted.": "无法检查你要保留的副本，因此其他副本未被删除。",
   "That copy is the same file as the one you keep, so it was not deleted.": "该副本与你保留的是同一个文件，因此未被删除。",
-  "It changed since the search: it is no longer the same as the copy you keep.": "自搜索后它已更改：与你保留的副本不再相同。"
+  "It changed since the search: it is no longer the same as the copy you keep.": "自搜索后它已更改：与你保留的副本不再相同。",
+  "Show in Finder": "在访达中显示",
+  "Show in the folder": "在文件夹中显示"
 }

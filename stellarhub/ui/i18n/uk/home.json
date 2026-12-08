@@ -106,5 +106,6 @@
   "Check-up": "Загальна перевірка",
   "Check everything: drivers, updates, cleanup, startup and privacy": "Перевірити все: драйвери, оновлення, очищення, автозавантаження та конфіденційність",
   "Show the next graphics card": "Показати наступну відеокарту",
-  "{n} graphics cards": "Відеокарт: {n}"
+  "{n} graphics cards": "Відеокарт: {n}",
+  "GB free": "GB вільно"
 }

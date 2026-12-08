@@ -475,5 +475,11 @@
   "Graphics card on Home": "主页显示的显卡",
   "The card Home shows. You can also switch it from the Graphics tile.": "主页显示的显卡。也可以在主页的显卡磁贴上切换。",
   "Show every graphics card": "显示所有显卡",
-  "Home shows all of them at once, each with its usage and temperature.": "主页同时显示所有显卡及各自的占用率和温度。"
+  "Home shows all of them at once, each with its usage and temperature.": "主页同时显示所有显卡及各自的占用率和温度。",
+  "Not available on this system": "此系统不支持",
+  "Match {os}": "跟随 {os}",
+  "Match {os} follows the light or dark setting of {os}, and changes with it.": "跟随 {os} 会使用 {os} 的浅色或深色设置，并随之切换。",
+  "Match the light or dark setting of {os}": "跟随 {os} 的浅色或深色设置",
+  "Same as the system: {lang}": "跟随系统：{lang}",
+  "Open at sign-in": "登录时启动"
 }

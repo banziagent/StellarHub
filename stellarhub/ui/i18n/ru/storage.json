@@ -221,5 +221,7 @@
   "The copy you keep is no longer there, so the other copies were not deleted.": "Копии, которую вы оставляете, больше нет, поэтому остальные копии не удалены.",
   "The copy you keep could not be checked, so the other copies were not deleted.": "Не удалось проверить копию, которую вы оставляете, поэтому остальные копии не удалены.",
   "That copy is the same file as the one you keep, so it was not deleted.": "Эта копия — тот же файл, что и оставляемый, поэтому она не удалена.",
-  "It changed since the search: it is no longer the same as the copy you keep.": "Файл изменился после поиска: он больше не совпадает с оставляемой копией."
+  "It changed since the search: it is no longer the same as the copy you keep.": "Файл изменился после поиска: он больше не совпадает с оставляемой копией.",
+  "Show in Finder": "Показать в Finder",
+  "Show in the folder": "Показать в папке"
 }

@@ -52,14 +52,14 @@ SH.on('setting', ({ key }) => {
 
 let rows = [], built = false;
 function render() {
-  const vit = vitals();
+  const vit = vitals(), ap = SH.has('autopilot');   /* 4.0.0: Coming up lists Scheduled Tasks' routines (SH.caps) */
   home.innerHTML = `<div class="home-grid">
   <header class="h-head" data-intro>
     <div class="h-id"><div class="model" id="hModel">${esc(PC.model)}</div><div class="sub">${subLine()}</div></div>
     <div class="facts">
-      <div><b data-count="${PC.facts.drivers ?? ''}">${PC.facts.drivers == null ? dash : 0}</b><span>${t('drivers')}</span></div>
-      <div><b data-count="${PC.facts.programs ?? ''}">${PC.facts.programs == null ? dash : 0}</b><span>${t('programs')}</span></div>
-      <div><b data-count="${PC.facts.freeC ?? ''}">${PC.facts.freeC == null ? dash : 0}</b><span>${t('GB free on C:')}</span></div>
+      ${SH.has('drivers') ? `<div><b data-count="${PC.facts.drivers ?? ''}">${PC.facts.drivers == null ? dash : 0}</b><span>${t('drivers')}</span></div>` : ''}
+      ${SH.has('remover') ? `<div><b data-count="${PC.facts.programs ?? ''}">${PC.facts.programs == null ? dash : 0}</b><span>${t('programs')}</span></div>` : ''}
+      <div><b data-count="${PC.facts.freeC ?? ''}">${PC.facts.freeC == null ? dash : 0}</b><span>${SH.caps.os === 'windows' ? t('GB free on C:') : t('GB free')}</span></div>
     </div>
     <div class="h-quick"><button class="btn sec wbtn" data-widget-btn title="${t('Always-on-top widget')}"><span class="wdot"></span><span class="lbl">${t('Widget')}</span></button></div>
   </header>
@@ -76,7 +76,7 @@ function render() {
   </section>
 
   <aside class="h-col">
-    <div class="pan pending" data-intro><h4>${t('To review')}<button class="btn sm ghost h-check" id="hCheck" title="${t('Looks for new drivers and program updates, measures what can be cleaned and what slows down the start, and checks privacy and security. Nothing changes: you review each result.')}">${ic('sparkle')}<span>${t('Check everything')}</span></button></h4><div id="actRows" class="act-rows"></div><div id="pendList"></div></div>
+    <div class="pan pending" data-intro${pendRows().length ? '' : ' hidden'}><h4>${t('To review')}<button class="btn sm ghost h-check" id="hCheck" title="${t('Looks for new drivers and program updates, measures what can be cleaned and what slows down the start, and checks privacy and security. Nothing changes: you review each result.')}">${ic('sparkle')}<span>${t('Check everything')}</span></button></h4><div id="actRows" class="act-rows"></div><div id="pendList"></div></div>
     <div class="pan healthp" data-intro data-health role="button" tabindex="0" aria-label="${t('System health')}">
       <div class="hh">
         <svg class="g" viewBox="0 0 40 40"><circle cx="20" cy="20" r="16" fill="none" style="stroke:var(--raise2)" stroke-width="4"/><circle id="healthArc" cx="20" cy="20" r="16" fill="none" style="stroke:var(--accent2)" stroke-width="4" stroke-linecap="round" stroke-dasharray="100.5" stroke-dashoffset="100.5"/></svg>
@@ -85,13 +85,13 @@ function render() {
       <div class="hs">
         <div>${t('Temperatures')}<b id="hTemp">${dash}</b></div>
         <div>${t('Uptime')}<b id="hUp">${dash}</b></div>
-        <div>${t('Antivirus')}<b id="hAv">${dash}</b></div>
-        <div>${t('Restore point')}<b id="hRp">${dash}</b></div>
+        <div${SH.has('health.antivirus') ? '' : ' hidden'}>${t('Antivirus')}<b id="hAv">${dash}</b></div>
+        <div${SH.has('health.restorePoints') ? '' : ' hidden'}>${t('Restore point')}<b id="hRp">${dash}</b></div>
       </div>
     </div>
     <div class="pan nextp" data-intro>
-      <div class="nx-head"><div class="seg" id="nxSeg"><span class="ind"></span><button data-v="next" class="on">${t('Coming up')}</button><button data-v="recent">${t('Recently')}</button></div></div>
-      <div class="nx-pages"><div class="nx-page on" data-p="next" id="nxNext"></div><div class="nx-page" data-p="recent" id="nxRecent"></div></div>
+      <div class="nx-head"><div class="seg" id="nxSeg"${ap ? '' : ' hidden'}><span class="ind"></span><button data-v="next"${ap ? ' class="on"' : ''}>${t('Coming up')}</button><button data-v="recent"${ap ? '' : ' class="on"'}>${t('Recently')}</button></div></div>
+      <div class="nx-pages"><div class="nx-page${ap ? ' on' : ''}" data-p="next" id="nxNext"></div><div class="nx-page${ap ? '' : ' on'}" data-p="recent" id="nxRecent"></div></div>
     </div>
   </aside>
 </div>`;
@@ -165,9 +165,11 @@ const PEND = [
   { k: 'startup', go: 'optimizer', tab: 'startup', one: t('app slows down the start'), many: t('apps slow down the start'), only: true },
   { k: 'privacy', go: 'privacy', tab: 'overview', one: t('privacy or security warning'), many: t('privacy or security warnings'), only: true, alt: true },
 ];
+/* 4.0.0: the rows of modules this system has (SH.caps); with none, To review is not shown at all */
+const pendRows = () => PEND.filter(x => SH.has(x.go));
 function renderPending() {
   const box = $('#pendList'); if (!box) return; const p = state.settings.pending || {};
-  box.innerHTML = PEND.map(x => {
+  box.innerHTML = pendRows().map(x => {
     const e = p[x.k]; const n = e ? e.n : null;
     if (x.only && !n) return '';
     if (n == null) return `<button class="pend unk" data-go="${x.go}" data-tab="${x.tab}"><b>${ic('search')}</b><span>${x.unk}<small>${t('not checked yet')}</small></span>${chev}</button>`;
@@ -210,7 +212,7 @@ async function checkAll() {
   SH.logActivity(t('Check-up'), { sub: msg, ic: 'scan', go: 'home' });
 }
 home.addEventListener('click', e => { const b = e.target.closest('#hCheck'); if (b && !b.disabled) { e.stopPropagation(); checkAll(); } }, true);
-SH.actions.add([{ t: t('Check everything: drivers, updates, cleanup, startup and privacy'), ic: 'sparkle', run: () => { SH.go('home'); checkAll(); } }]);
+SH.actions.add([{ t: t('Check everything: drivers, updates, cleanup, startup and privacy'), ic: 'sparkle', when: () => pendRows().length > 0, run: () => { SH.go('home'); checkAll(); } }]);
 SH.on('pending', () => { renderPending(); if (state.view === 'home') $$('#pendList .pend').forEach((el, i) => anim(el, [{ opacity: .4 }, { opacity: 1 }], { d: 400, delay: i * 40, keep: true, settle: 'drop' })); });
 
 /* ---------- running now: what the modules are doing for the user (SH.activity), live, and what finished while the
@@ -260,7 +262,8 @@ async function loadHealth() {
   if (SH.health) setTimeout(SH.health.card);   /* the trend chip and the card's label (js/health.js) */
   if (!h) { $('#hTitle').textContent = t('System health'); $('#hSub').textContent = t('Only checked inside the app'); return; }
   const errs = h.deviceErrors || 0; const av = (h.antivirus || []).find(a => !/defender/i.test(a)) || (h.defender ? t('Defender on') : (h.antivirus || [])[0]);
-  const ok = errs === 0 && (av || h.defender);
+  const needAv = SH.has('health.antivirus');   /* 4.0.0: Windows Security's antivirus is Windows' (SH.caps) */
+  const ok = errs === 0 && (av || h.defender || !needAv);
   $('.healthp').dataset.status = ok ? 'good' : errs ? 'look' : 'noav';
   $('#hTitle').textContent = ok ? t('System health: good') : errs ? t('System health: needs a look') : t('System health: no antivirus');
   $('#hSub').textContent = errs ? (errs > 1 ? t('{n} devices with errors', { n: errs }) : t('{n} device with errors', { n: errs })) : t('No device errors');

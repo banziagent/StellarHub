@@ -31,7 +31,9 @@ const AREAS = ['common', 'shell', 'home', 'sheet', 'widget', 'monitor', 'drivers
   /* 3.3: Settings that suit this PC (js/pcfit.js, Settings > Performance) */
   'pcfit',
   /* 3.4: shutting down and restarting (js/power.js, engine/powerctl.py) */
-  'power'];
+  'power',
+  /* 4.0: macOS and Linux, the texts of the start and window (WP-A) and of the engine (WP-B); missing files are skipped */
+  'platform-app', 'platform-engine'];
 const CODES = LANGS.map(l => l[0]);
 
 function systemLang() {

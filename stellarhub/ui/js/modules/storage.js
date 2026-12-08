@@ -5,6 +5,8 @@
 (() => {
 const { $, $$, state, Spring, EASE, anim, tickers, ic, esc, fmt1, fmtInt } = SH;
 const T = SH.t; // translations (t is used for other things in this file)
+/* 4.0.0: the system's file manager, by name (SH.caps.os) */
+const showIn = () => SH.caps.os === 'macos' ? T('Show in Finder') : SH.caps.os === 'linux' ? T('Show in the folder') : T('Show in Explorer');
 const ID = 'storage';
 const wp = s => esc(s).replace(/\\/g, '\\<wbr>'); // paths: only break after each backslash
 const MB = 1024 ** 2, GB = 1024 ** 3;
@@ -695,7 +697,7 @@ function renderInfo() {
       <div class="st-ib"><div class="big">${fmtB(n.size).replace(/ (\w+)$/, '<small>$1</small>')}</div><span class="muted">${base !== n && !(base === TM.root && disk.whole) ? T('{pct} of {name}, {dpct} of the drive', { pct: pct(n.size / base.size), name: esc(base === TM.root ? targetName() : base.name), dpct: pct(n.size / disk.total) }) : T('{pct} of the drive', { pct: pct(n.size / disk.total) })}</span></div>
       <div class="bar" style="margin:10px 0 2px"><span style="transform:scaleX(${Math.max(.004, n.size / base.size).toFixed(4)});background:${T_(t).c}"></span></div>
       <dl class="st-dl">${n.dir || n.group ? `<dt>${T('Files')}</dt><dd>${fmtInt(n.fc)}</dd><dt>${T('Mostly')}</dt><dd>${T_(n.dir ? n.dom : t).n}</dd>` : `<dt>${T('Type')}</dt><dd>${T_(t).n}</dd>`}<dt>${T('Modified')}</dt><dd>${n.mtime ? fmtDate(n.mtime) : '—'}</dd></dl>
-      <div class="st-ia">${n.dir && n !== TM.cur ? `<button class="btn sm sec" data-info="enter">${ic('zoom')}${T('Zoom in')}</button>` : ''}<button class="btn sm ghost" data-info="open">${ic('folder')}${T('Show in Explorer')}</button>${n.dir ? `<button class="btn sm ghost" data-info="tree">${ic('list')}${T('View in Folders')}</button>` : ''}</div>`;
+      <div class="st-ia">${n.dir && n !== TM.cur ? `<button class="btn sm sec" data-info="enter">${ic('zoom')}${T('Zoom in')}</button>` : ''}<button class="btn sm ghost" data-info="open">${ic('folder')}${showIn()}</button>${n.dir ? `<button class="btn sm ghost" data-info="tree">${ic('list')}${T('View in Folders')}</button>` : ''}</div>`;
     TM.infoNode = n;
   }
   anim(box.children[1] || box, [{ opacity: .4, transform: 'translate3d(0,3px,0)' }, { opacity: 1, transform: 'none' }], { d: 200 });
@@ -987,7 +989,7 @@ function bigRow(n) {
   return `<div class="st-br" data-big="${n.id}">${badge(n.name, fullPath(n), T_(t).c)}
     <div class="st-bn"><b>${esc(n.name)}</b><span class="faint">${wp(folderOf(n))}</span></div>
     <span class="st-bs">${fmtB(n.size)}</span><span class="st-bd faint">${n.mtime ? fmtDate(n.mtime) : ''}</span>
-    <span class="st-ba"><button class="iconbtn" data-bopen="${n.id}" title="${T('Show in Explorer')}">${ic('folder')}</button><button class="iconbtn" data-btrash="${n.id}" title="${T('Send to the Recycle Bin')}">${ic('trash')}</button></span></div>`;
+    <span class="st-ba"><button class="iconbtn" data-bopen="${n.id}" title="${showIn()}">${ic('folder')}</button><button class="iconbtn" data-btrash="${n.id}" title="${T('Send to the Recycle Bin')}">${ic('trash')}</button></span></div>`;
 }
 /* confirmation inside the row itself: no browser dialogs */
 function askInRow(row, text, yesLabel) {

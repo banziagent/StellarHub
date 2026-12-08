@@ -177,11 +177,12 @@ SH.on('opensheet', d => {
 
 SH.power = { restartPrompt, openPlan, button, refresh, get state() { return S; } };
 SH.actions && SH.actions.add && SH.actions.add([
-  { t: t('Shut down or restart the PC at a time'), run: () => refresh().then(openPlan), ic: 'power' },
+  { t: t('Shut down or restart the PC at a time'), run: () => refresh().then(openPlan), ic: 'power', cap: 'power' },
 ]);
 
 /* a page reloaded (language change) while a countdown runs: it shows again */
-if (IN_APP) setTimeout(() => refresh().then(() => { if (S.count) openCount(S.count); }), 800);
+/* 4.0.0: 'power' is not a key of caps.py (engine/powerctl.py is Windows' for now): SH.has says yes on Windows only */
+if (IN_APP) setTimeout(() => SH.capsReady.then(() => { if (SH.has('power')) refresh().then(() => { if (S.count) openCount(S.count); }); }), 800);
 else {
   const q = (() => { try { return new URLSearchParams(location.search).get('power') || ''; } catch { return ''; } })();
   if (q) setTimeout(() => {

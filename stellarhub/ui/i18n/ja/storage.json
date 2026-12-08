@@ -221,5 +221,7 @@
   "The copy you keep is no longer there, so the other copies were not deleted.": "残すコピーが見つからないため、ほかのコピーは削除しませんでした。",
   "The copy you keep could not be checked, so the other copies were not deleted.": "残すコピーを確認できなかったため、ほかのコピーは削除しませんでした。",
   "That copy is the same file as the one you keep, so it was not deleted.": "このコピーは残すファイルと同じファイルのため、削除しませんでした。",
-  "It changed since the search: it is no longer the same as the copy you keep.": "検索後に変更されたため、残すコピーと同じではなくなりました。"
+  "It changed since the search: it is no longer the same as the copy you keep.": "検索後に変更されたため、残すコピーと同じではなくなりました。",
+  "Show in Finder": "Finder で表示",
+  "Show in the folder": "フォルダーで表示"
 }

@@ -146,7 +146,7 @@ class MonitorPrepare(unittest.TestCase):
         pal = pal[:pal.index("\n}\n")]
         self.assertIn("it.go === 'monitor' && MON_PROC_TABS.has(it.tab || 'overview')", pal)
         self.assertIn("e.key === 'Control' && !e.repeat && !e.altKey && !e.shiftKey && ctrlNav", s)
-        self.assertIn("ctrlNav = true; const id = ORDER[+k - 1]", s)
+        self.assertIn("ctrlNav = true; const id = dockIds[+k - 1]", s)
         self.assertIn("prepOn($('#v-home')); SH.on('boot', () => prepOn($('.cs-o')));", s)
 
     def test_no_hover_or_focus_listener_on_the_whole_window(self):

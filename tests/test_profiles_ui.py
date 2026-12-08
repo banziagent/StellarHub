@@ -31,7 +31,7 @@ on('profile', d => { state.profile = ['gaming', 'quiet'].includes(d.active) ? d.
   if ('lite' in d) state.profileLite = !!d.lite; if (state.profile === 'normal') { state.fxPaused = false; state.profileLite = false; } });
 const actions = [];
 globalThis.innerWidth = 1280; globalThis.innerHeight = 720;
-Object.assign(SH, { $, $$: (s, r) => [...$$(s, r)], anim, EASE, ic, esc, state, on, emit, effInt: () => 'max', motion: () => 1, assemble: noop,
+Object.assign(SH, { has: () => true, $, $$: (s, r) => [...$$(s, r)], anim, EASE, ic, esc, state, on, emit, effInt: () => 'max', motion: () => 1, assemble: noop,
   modal: { open: null }, tc: (c, s, v) => t(s, v), icons: { add: noop }, settingsSections: {}, actions: { add: l => actions.push(...l) },
   go: (m, o) => went.push([m, o || null]), toast: (text, o = {}) => toasts.push({ text, ...o }), fmtBytes: b => Math.round(b / 1048576) + ' MB',
   setSetting: (k, v) => { state.settings[k] = v; saved.push([k, JSON.parse(JSON.stringify(v))]); emit('setting', { key: k, val: v }); } });

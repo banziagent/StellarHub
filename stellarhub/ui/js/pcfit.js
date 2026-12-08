@@ -331,7 +331,7 @@ function sectionHTML() {
     <div class="fit-body">${bodyHTML()}</div>
     ${kit().tog('autoTune', t('Adjust automatically'), t('At the first start, and when this PC’s parts change, the recommended settings are applied. A setting you change yourself is never touched.'))}
     ${kit().tog('tuneHints', t('Suggest lighter settings'), t('If StellarHub stutters for a while, it suggests lighter settings. It never changes them on its own.'))}
-    ${kit().seg ? `<div class="set"><div class="lbl"><div>${esc(t('Free memory in the tray'))}<span>${esc(t('When the window has been hidden in the tray this long, StellarHub lets its interface go and keeps working in the background. Opening it again takes a moment longer and brings you back to where you were. Never while something is running.'))}</span></div></div>${kit().seg('trayFree', [['10', esc(t('After {n} min', { n: 10 }))], ['30', esc(t('After {n} min', { n: 30 }))], ['60', esc(t('After 1 hour'))], ['0', esc(t('Never'))]])}</div>` : ''}`;
+    ${kit().seg && SH.has('trayFree') /* 4.0.0: WebView2's (stellarhub/pagefree.py): Windows only */ ? `<div class="set"><div class="lbl"><div>${esc(t('Free memory in the tray'))}<span>${esc(t('When the window has been hidden in the tray this long, StellarHub lets its interface go and keeps working in the background. Opening it again takes a moment longer and brings you back to where you were. Never while something is running.'))}</span></div></div>${kit().seg('trayFree', [['10', esc(t('After {n} min', { n: 10 }))], ['30', esc(t('After {n} min', { n: 30 }))], ['60', esc(t('After 1 hour'))], ['0', esc(t('Never'))]])}</div>` : ''}`;
 }
 function paintSection() {
   const box = secEl && secEl.isConnected && $('.fit-body', secEl); if (!box) return;

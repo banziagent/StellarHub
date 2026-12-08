@@ -211,7 +211,7 @@ const openSettings = s => log.push('open ' + s), askAdmin = () => log.push('admi
 const closeSettings = q => { state.setOpen = false; log.push('closeSettings ' + q); };
 const closePal = q => { state.palOpen = false; log.push('closePal ' + q); };
 const modById = id => ['home', 'monitor', 'drivers'].includes(id) ? { id } : null;
-const setTab = (m, t) => log.push('tab ' + t); const viewEl = () => null; const SH = { booted: true }; let pendingGo = null;
+const setTab = (m, t) => log.push('tab ' + t); const viewEl = () => null; const SH = { booted: true, has: () => true }; let pendingGo = null;
 """ + js_function(shell, "go") + r"""
 go('""" + name + r"""', { tab: 'disks' });
 console.log(JSON.stringify(log));

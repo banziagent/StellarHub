@@ -475,5 +475,11 @@
   "Graphics card on Home": "Tarjeta gráfica en Inicio",
   "The card Home shows. You can also switch it from the Graphics tile.": "La que muestra Inicio. También puedes cambiarla desde el recuadro de Gráficos.",
   "Show every graphics card": "Mostrar todas las tarjetas gráficas",
-  "Home shows all of them at once, each with its usage and temperature.": "Inicio las muestra todas a la vez, cada una con su uso y su temperatura."
+  "Home shows all of them at once, each with its usage and temperature.": "Inicio las muestra todas a la vez, cada una con su uso y su temperatura.",
+  "Not available on this system": "No disponible en este sistema",
+  "Match {os}": "Como {os}",
+  "Match {os} follows the light or dark setting of {os}, and changes with it.": "Como {os} sigue el modo claro u oscuro de {os} y cambia con él.",
+  "Match the light or dark setting of {os}": "Seguir el modo claro u oscuro de {os}",
+  "Same as the system: {lang}": "Igual que el sistema: {lang}",
+  "Open at sign-in": "Abrir al iniciar sesión"
 }

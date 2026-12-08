@@ -475,5 +475,11 @@
   "Graphics card on Home": "Видеокарта на главной",
   "The card Home shows. You can also switch it from the Graphics tile.": "Карта, которую показывает главная. Её также можно переключить на плитке «Видеокарта».",
   "Show every graphics card": "Показывать все видеокарты",
-  "Home shows all of them at once, each with its usage and temperature.": "Главная показывает их все сразу, каждую с загрузкой и температурой."
+  "Home shows all of them at once, each with its usage and temperature.": "Главная показывает их все сразу, каждую с загрузкой и температурой.",
+  "Not available on this system": "Недоступно в этой системе",
+  "Match {os}": "Как в {os}",
+  "Match {os} follows the light or dark setting of {os}, and changes with it.": "«Как в {os}» следует светлому или тёмному режиму {os} и меняется вместе с ним.",
+  "Match the light or dark setting of {os}": "Светлый или тёмный режим, как в {os}",
+  "Same as the system: {lang}": "Как в системе: {lang}",
+  "Open at sign-in": "Запускать при входе в систему"
 }

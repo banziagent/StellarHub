@@ -475,5 +475,11 @@
   "Graphics card on Home": "ホームに表示するグラフィックス カード",
   "The card Home shows. You can also switch it from the Graphics tile.": "ホームに表示するカードです。ホームのグラフィックス タイルからも切り替えられます。",
   "Show every graphics card": "すべてのグラフィックス カードを表示",
-  "Home shows all of them at once, each with its usage and temperature.": "ホームにすべてのカードを同時に表示し、それぞれの使用率と温度を示します。"
+  "Home shows all of them at once, each with its usage and temperature.": "ホームにすべてのカードを同時に表示し、それぞれの使用率と温度を示します。",
+  "Not available on this system": "このシステムでは利用できません",
+  "Match {os}": "{os} に合わせる",
+  "Match {os} follows the light or dark setting of {os}, and changes with it.": "「{os} に合わせる」では、{os} のライトまたはダークの設定に従い、変更にも追従します。",
+  "Match the light or dark setting of {os}": "{os} のライトまたはダークの設定に合わせる",
+  "Same as the system: {lang}": "システムと同じ: {lang}",
+  "Open at sign-in": "サインイン時に開く"
 }

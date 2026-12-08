@@ -20,7 +20,7 @@ SETUP = r"""
 const went = [], calls = [], toasts = [], listeners = {};
 let E = {};
 globalThis.requestAnimationFrame = f => setTimeout(f, 0);
-Object.assign(SH, { $, $$: (s, r) => $$(s, r), anim, EASE, ic, esc, assemble: noop, effInt: () => 'max', motion: () => 0,
+Object.assign(SH, { has: () => true, $, $$: (s, r) => $$(s, r), anim, EASE, ic, esc, assemble: noop, effInt: () => 'max', motion: () => 0,
   go: (m, o) => went.push([m, o || null]), modal: { open: null }, placeSeg: noop,
   tc: (c, s, v) => t(s, v), fmtPct: v => v + '%', fmtInt: v => String(v), fmt1: v => String(v),
   emptyState: o => `<div class="empty es es-${o.art}${o.cls ? ' ' + o.cls : ''}"><b>${o.title}</b><p>${o.text}</p></div>`,

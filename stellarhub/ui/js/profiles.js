@@ -355,6 +355,8 @@ function picker(name, origin) {
 /* ---------- start ---------- */
 paintPill();
 SH.on('boot', () => {
+  /* 4.0.0: a system without Profiles (SH.caps): no pill, nothing asked */
+  if (!SH.has('profiles')) { const pp = $('.pf-pill'); if (pp) pp.hidden = true; return; }
   /* the engine is the truth: the profile that is on, and (once) whether one was undone when StellarHub closed */
   getState(false, true).then(s => {
     if (!s) return;

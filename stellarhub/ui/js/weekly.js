@@ -147,7 +147,7 @@ document.addEventListener('click', e => {
 
 /* ---------- Settings > General, the palette ---------- */
 SH.settingsRows.add('general', {
-  html: () => SH.settingsKit.tog('weeklyReport', t('Weekly report'), t('Once a week, a short summary of what StellarHub did and how your PC’s health is trending.')),
+  html: () => !SH.has('weekly') ? '' : SH.settingsKit.tog('weeklyReport', t('Weekly report'), t('Once a week, a short summary of what StellarHub did and how your PC’s health is trending.')),
 });
 SH.actions.add([{ t: t('Open the last weekly report'), ic: 'calendar', when: () => !!last, run: () => openLatest() }]);
 

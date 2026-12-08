@@ -29,6 +29,7 @@ import tempfile
 import unittest
 from unittest import mock
 
+from tests import windows_only
 from tests.test_ui_dialogs import DOM, js_function, read
 
 
@@ -144,7 +145,7 @@ class Flows(unittest.TestCase):
 
     def test_home_free_space_unknown_is_a_dash(self):
         home = read("js", "home.js")
-        self.assertIn("${PC.facts.freeC == null ? dash : 0}</b><span>${t('GB free on C:')}", home)
+        self.assertIn("${PC.facts.freeC == null ? dash : 0}</b><span>${SH.caps.os === 'windows' ? t('GB free on C:') : t('GB free')}", home)
 
     def history_click(self, delete_ok):
         src = read("js", "modules", "benchmark.js")
@@ -232,6 +233,7 @@ class Flows(unittest.TestCase):
         self.assertIn("const rt = e.target.closest('[data-retry]');", src)
 
 
+@windows_only   # 4.0.0: Scheduled Tasks (engine/autopilot.py) is Windows' for now
 class QuarantineStepTests(unittest.TestCase):
     class Job:
         def __init__(self):
@@ -273,6 +275,7 @@ class QuarantineStepTests(unittest.TestCase):
         self.assertTrue(msg.startswith("failed: "), msg)
 
 
+@windows_only   # 4.0.0: Scheduled Tasks and the Windows sensors (engine/sensors.py)
 class TemperatureTriggerTests(unittest.TestCase):
     """Scheduled Tasks' "High temperature" trigger reads the processor where Live Monitor does: the ACPI zone's
     performance counter in normal mode too (no WMI, no administrator rights), its 27.8 °C placeholder discarded, then a

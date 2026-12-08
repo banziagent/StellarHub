@@ -91,6 +91,47 @@ const IN_APP = (() => {
   try { if (new URLSearchParams(location.search).get('app') === '1') return true; } catch {}
   return !!(window.pywebview && window.pywebview.api);
 })();
+/* What this system has (4.0.0): info().caps, from stellarhub/platform/caps.py ({ os, osName, modules: {id: bool},
+   features: {key: bool} }). SH.has(key) answers for a module id or a feature key; SH.caps is the table, SH.osName the
+   system's name for texts ("macOS 15.1"). Until info() answers, and in a browser (sample mode), everything exists, as on
+   Windows, where nothing is ever hidden: there SH.has() is always true. Elsewhere a key the table doesn't list does not
+   exist (caps.has in Python says the same). When the table arrives 'caps' is emitted (only if it hides something) and
+   SH.capsReady resolves; the dock, the palette, Home and Settings read it before they are drawn (shell.js boot).
+   SH.capsList(['home', '|', 'monitor', ...]): the ids that exist, without a separator at either end or two in a row.
+   Keys the interface asks for that caps.py doesn't list (yet), so they exist on Windows only: settings.tools (Settings >
+   Windows tools), power (js/power.js, engine/powerctl.py), trayFree (Settings > Performance > Free memory in the tray),
+   monitor.health (Live Monitor > Health: devices and Windows' events), health.antivirus (Home's health card). */
+const CAPS_ALL = Object.freeze({ os: 'windows', osName: 'Windows', modules: {}, features: {} });
+let caps = CAPS_ALL;
+function capsHas(c, key) {
+  if (!c || c.os === 'windows') return true;
+  const m = c.modules || {};
+  return Object.prototype.hasOwnProperty.call(m, key) ? !!m[key] : !!(c.features || {})[key];
+}
+const has = key => capsHas(caps, key);
+function capsList(list, c = caps) {
+  const out = [];
+  for (const id of list) {
+    if (id !== '|') { if (capsHas(c, id)) out.push(id); }
+    else if (out.length && out[out.length - 1] !== '|') out.push(id);
+  }
+  while (out[out.length - 1] === '|') out.pop();
+  return out;
+}
+let capsDone = null;
+const capsReady = new Promise(r => { capsDone = r; });
+function setCaps(c) {
+  if (!c || typeof c !== 'object' || typeof c.os !== 'string') return false;
+  const next = { os: c.os, osName: String(c.osName || c.os), modules: { ...(c.modules || {}) }, features: { ...(c.features || {}) } };
+  const changed = JSON.stringify(next) !== JSON.stringify(caps);
+  caps = next; capsDone(caps);
+  if (changed && next.os !== 'windows') emit('caps', caps);
+  return true;
+}
+/* a test page in a browser (sample mode only) can stand in for another system: window.SH_TEST_CAPS = caps.table('linux') */
+if (!IN_APP && window.SH_TEST_CAPS) setCaps(window.SH_TEST_CAPS);
+/* the engine refuses what this system doesn't have (platform.NotAvailable: "<what>: not available on this system") */
+const errText = m => /: not available on this system$/.test(String(m || '')) ? t('Not available on this system') : m;
 const apiReady = new Promise(res => {
   if (api()) return res(api());
   addEventListener('pywebviewready', () => res(api()), { once: true });
@@ -122,7 +163,7 @@ const _cerr = console.error.bind(console); console.error = (...a) => { _cerr(...
 async function engine(mod, fn, ...args) {
   const r = await call('engine', mod, fn, args);
   if (r === undefined) return undefined;
-  if (!r.ok) throw new Error(r.error || t('the engine failed'));
+  if (!r.ok) throw new Error(errText(r.error) || t('the engine failed'));
   return r.data;
 }
 const jobWaiters = new Map();
@@ -134,7 +175,7 @@ function jobDeliver(w, m) {
   if (m.log && w.o.onLog) { try { w.o.onLog(m.log); } catch (e) { console.error(e); } }
   if (m.kind === 'end') {
     if (m.state === 'done') w.res(m.result); else if (m.state === 'cancelled') w.rej(Object.assign(new Error('cancelled'), { cancelled: true }));
-    else w.rej(new Error((m.result && m.result.error) || t('the task failed')));
+    else w.rej(new Error(errText(m.result && m.result.error) || t('the task failed')));
   }
 }
 on('job', m => {
@@ -176,7 +217,7 @@ function job(mod, fn, args = [], o = {}) {
   const p = new Promise(async (res, rej) => {
     const r = await call('engine_job', mod, fn, args);
     if (r === undefined) { res(undefined); return; }
-    if (!r.ok) { rej(new Error(r.error)); return; }
+    if (!r.ok) { rej(new Error(errText(r.error))); return; }
     id = r.id;
     if (!act && (o.sound || o.bg) && o.activity !== false && !activity.busy(mod)) act = own = actStart(mod, { key: 'job:' + fn, label: o.label, auto: true, bg: !o.sound, cancel: () => p.cancel() });
     const w = { res: v => { if (o.sound === 'scan') sound('scan_complete'); finish(v); res(v); }, rej: e => { finish(undefined, e); rej(e); }, o }; jobWaiters.set(id, w); if (cancelWanted) call('job_cancel', id);
@@ -361,7 +402,8 @@ const followSystem = () => { if ((state.settings.colorMode || 'system') === 'sys
 on('systheme', d => { if (d && typeof d.light === 'boolean') { state.appsLight = d.light; followSystem(); } });
 if (lightMQ && lightMQ.addEventListener) lightMQ.addEventListener('change', () => { if (typeof state.appsLight === 'boolean') state.appsLight = lightMQ.matches; followSystem(); });
 if (forcedMQ && forcedMQ.addEventListener) forcedMQ.addEventListener('change', followSystem);
-call('info').then(i => { if (i && typeof i.appsLight === 'boolean' && i.appsLight !== state.appsLight) { state.appsLight = i.appsLight; followSystem(); } });
+call('info').then(i => { if (i && typeof i.appsLight === 'boolean' && i.appsLight !== state.appsLight) { state.appsLight = i.appsLight; followSystem(); }
+  if (!(i && setCaps(i.caps))) capsDone(caps); });  /* no answer (sample mode) or no table: everything exists */
 /* ---------- end of color mode (WP1) ---------- */
 
 /* ---------- springs ---------- */
@@ -1458,6 +1500,7 @@ const compIcon = c => !c ? 'cpu' : c.id === 'sys' ? 'windows'
   : c.id === 'wifi' && /ethernet|gbe\b|gigabit|\blan\b|2\.5 ?g|10 ?g/i.test(`${c.title || ''} ${(c.rows || []).flat().join(' ')}`) && !/wi-?fi|wireless|802\.11/i.test(c.title || '') ? 'ethernet' : c.id;
 window.SH = Object.assign(window.SH || {}, {
   inApp: IN_APP,
+  has, capsList, capsReady, setCaps, errText,
   $, $$, ROOT, state, DEFAULTS, FACT, ORBIT, motion, effInt, on, emit, call, apiReady, loadSettings, sanitizeSettings, setSetting, compIcon,
   resolveMode, applyMode, tone,
   THEMES, themeName,
@@ -1481,4 +1524,7 @@ window.SH = Object.assign(window.SH || {}, {
     return a.finished;
   },
 });
+/* the capabilities table and the system's name, always the current ones (setCaps replaces the table) */
+Object.defineProperty(SH, 'caps', { get: () => caps, configurable: true });
+Object.defineProperty(SH, 'osName', { get: () => caps.osName, configurable: true });
 })();

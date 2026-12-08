@@ -570,7 +570,7 @@ R.network = (el, t) => {
       <div class="big"><span id="nP">–</span><small>ms</small></div><div class="chwrap sm">${cv('nPCh')}</div>
       <div class="mini"><span>${_t('Jitter {v} ms', { v: '<b id="nJ">–</b>' })}</span><span>${_t('Min {v} ms', { v: '<b id="nMin">–</b>' })}</span></div></div>
     <div class="pan" data-asm>${head(_t('Connection'))}<div id="nConn"><div class="sk" style="height:44px"></div><div class="sk" style="height:140px;margin-top:12px"></div></div></div>
-    <div class="pan" data-asm>${head(_t('DNS server'))}
+    <div class="pan" data-asm${SH.has('monitor.dns') ? '' : ' hidden'}>${head(_t('DNS server'))}
       <div class="seg" id="nDns"><span class="ind"></span><button data-v="auto" class="on">${_t('Automatic')}</button><button data-v="cloudflare">Cloudflare</button><button data-v="google">Google</button></div>
       <p class="mnote" id="nDnsTxt">${_t('Checking which DNS you use…')}</p>
       <div class="dnsl"><span>${_t('Response time measured from your network')}</span>
@@ -617,7 +617,7 @@ R.network = (el, t) => {
     const cur = adapter && !adapter.dhcpDns ? (dns.includes('1.1.1.1') ? 'cloudflare' : dns.includes('8.8.8.8') ? 'google' : 'custom') : 'auto';
     if (cur === 'custom') { $$('button', seg).forEach(x => x.classList.remove('on')); S(el, 'nDnsTxt').textContent = _t('Custom: {list}', { list: dns.join(', ') }); } else setSeg(cur);
     /* apps with connections: the engine already groups them; in real mode they come from processes (network = connections) */
-    (REAL() ? load('dns', 'dns_test', adapter && adapter.gw && adapter.gw[0]) : Promise.resolve({ router: 9.4, cloudflare: 4.1, google: 5.3 })).then(r => {
+    if (SH.has('monitor.dns')) (REAL() ? load('dns', 'dns_test', adapter && adapter.gw && adapter.gw[0]) : Promise.resolve({ router: 9.4, cloudflare: 4.1, google: 5.3 })).then(r => {
       if (!r) return; const vals = [r.router, r.cloudflare, r.google]; const best = Math.min(...vals.filter(x => x != null));
       vals.forEach((x, i) => { S(el, 'nDv' + (i + 1)).textContent = x == null ? _t('no response') : `${fmt1(x)} ms`; const b = S(el, 'nDr' + (i + 1)); b.style.transform = `scaleX(${x == null ? 0 : Math.min(1, x / Math.max(30, best * 4)).toFixed(3)})`;
         b.parentElement.classList.toggle('ok', x === best); b.closest('.dnsr').classList.toggle('best', x === best); });
@@ -740,7 +740,7 @@ R.battery = (el, t) => {
     if (u.length >= 3) { pts = u.map(e => ({ c: e.pct, plugged: e.ac })); S(el, 'bRange').textContent = _t('last 24 h'); batLeft = _t('24 h ago'); batChart.replay(); }
     else { S(el, 'bRange').textContent = REAL() ? _t('this session (Windows has no changes in the last 24 h)') : _t('last 24 h'); batLeft = REAL() ? _t('1 min ago') : _t('24 h ago'); }
   };
-  if (REAL()) load('bat', 'battery_report').then(fill); else fill({ design: 90001, full: 87206, cycles: 38, maker: 'ASUS', name: 'GU60558', usage: [] });
+  if (REAL() && !SH.has('monitor.batteryReport')) fill(null); else if (REAL()) load('bat', 'battery_report').then(fill); else fill({ design: 90001, full: 87206, cycles: 38, maker: 'ASUS', name: 'GU60558', usage: [] });
 };
 const BAT24 = (() => { const a = []; let c = 100; for (let i = 0; i < 96; i++) { const plugged = !(i >= 52 && i < 66); c = plugged ? Math.min(100, c + 6) : Math.max(20, c - 4.6 - Math.random()); a.push({ c, plugged }); } return a; })();
 
@@ -1016,9 +1016,9 @@ SH.module({
 SH.actions.add([
   { t: _t('See which processes use the most CPU'), go: ID, tab: 'processes', ic: 'cpu' },
   { t: _t('End a process'), go: ID, tab: 'processes', ic: 'x' },
-  { t: _t('Change the DNS server'), go: ID, tab: 'network', ic: 'globe' },
+  { t: _t('Change the DNS server'), go: ID, tab: 'network', ic: 'globe', cap: 'monitor.dns' },
   { t: _t('Show my IP address'), go: ID, tab: 'network', ic: 'wifi' },
   { t: _t('Disk health (SMART)'), go: ID, tab: 'disks', ic: 'ssd' },
-  { t: _t('See Windows warnings and errors'), go: ID, tab: 'health', ic: 'alert' },
+  { t: _t('See Windows warnings and errors'), go: ID, tab: 'health', ic: 'alert', cap: 'monitor.health' },
 ]);
 })();

@@ -296,7 +296,7 @@ function paintSettings(el) {
 SH.on('boot', () => {
   bootAt = Date.now();
   setTimeout(afterUpdate, 900);
-  const auto = () => { if (state.settings.autoUpdate !== false) check(false); };
+  const auto = () => { if (state.settings.autoUpdate !== false && SH.has('selfUpdate')) check(false); };   /* 4.0.0: not where StellarHub can't update itself (SH.caps) */
   setTimeout(auto, 3500);
   clearInterval(timer); timer = setInterval(auto, 6 * 3600 * 1000);
 });

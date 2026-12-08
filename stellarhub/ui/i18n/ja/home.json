@@ -106,5 +106,6 @@
   "Check-up": "まとめてチェック",
   "Check everything: drivers, updates, cleanup, startup and privacy": "すべてチェック：ドライバー、更新、クリーンアップ、スタートアップ、プライバシー",
   "Show the next graphics card": "次のグラフィックス カードを表示",
-  "{n} graphics cards": "{n} 枚のグラフィックス カード"
+  "{n} graphics cards": "{n} 枚のグラフィックス カード",
+  "GB free": "GB 空き"
 }

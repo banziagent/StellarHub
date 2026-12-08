@@ -62,7 +62,7 @@ function html(kind) {
 }
 
 const missing = () => { const v = SH.tele.v.cpuTemp; return v == null || Number.isNaN(v); };
-const hidden = () => state.settings.cpuTempOffer === false;
+const hidden = () => state.settings.cpuTempOffer === false || !SH.has('cpuTempOffer');   /* 4.0.0: PawnIO is Windows' (SH.caps) */
 /* the offer for now, or null; asks the engine again at most every 30 s while something waits for it */
 function current() {
   if (!missing() || hidden()) return null;
@@ -195,13 +195,13 @@ function done(r, err) {
 
 /* ---------- Settings > General ---------- */
 SH.settingsRows.add('general', {
-  html: () => { const on = state.settings.cpuTempOffer !== false, lab = t('Offer to turn on CPU temperature');
+  html: () => { if (!SH.has('cpuTempOffer')) return ''; const on = state.settings.cpuTempOffer !== false, lab = t('Offer to turn on CPU temperature');
     return `<div class="set inline"><div class="lbl"><div>${lab}<span>${t('When Windows doesn’t report the processor’s temperature, Home and Live Monitor suggest PawnIO, a free driver StellarHub can read it through.')}</span></div></div><button class="toggle${on ? ' on' : ''}" data-key="cpuTempOffer" aria-label="${esc(lab)}"><i></i></button></div>`; },
 });
 
 /* Settings > About: where the direct reading comes from */
 SH.settingsRows.add('about', {
-  html: () => `<div class="set inline"><div class="lbl"><div>${t('Processor temperature')}<span>${t('Read through PawnIO (by namazso, installed only if you choose to) with LibreHardwareMonitorLib (MPL-2.0), which includes PawnIO’s modules (LGPL-2.1).')}</span></div></div><button class="btn sec" data-ct-act="lhm">${ic('external')}GitHub</button></div>`,
+  html: () => !SH.has('cpuTempOffer') ? '' : `<div class="set inline"><div class="lbl"><div>${t('Processor temperature')}<span>${t('Read through PawnIO (by namazso, installed only if you choose to) with LibreHardwareMonitorLib (MPL-2.0), which includes PawnIO’s modules (LGPL-2.1).')}</span></div></div><button class="btn sec" data-ct-act="lhm">${ic('external')}GitHub</button></div>`,
 });
 
 /* sample mode: no temperature at all, so the offer shows */

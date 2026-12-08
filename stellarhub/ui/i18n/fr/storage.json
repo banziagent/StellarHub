@@ -221,5 +221,7 @@
   "The copy you keep is no longer there, so the other copies were not deleted.": "La copie que vous gardez n'est plus là, les autres copies n'ont donc pas été supprimées.",
   "The copy you keep could not be checked, so the other copies were not deleted.": "Impossible de vérifier la copie que vous gardez, les autres copies n'ont donc pas été supprimées.",
   "That copy is the same file as the one you keep, so it was not deleted.": "Cette copie est le même fichier que celui que vous gardez, elle n'a donc pas été supprimée.",
-  "It changed since the search: it is no longer the same as the copy you keep.": "Il a changé depuis la recherche : il n'est plus identique à la copie que vous gardez."
+  "It changed since the search: it is no longer the same as the copy you keep.": "Il a changé depuis la recherche : il n'est plus identique à la copie que vous gardez.",
+  "Show in Finder": "Afficher dans le Finder",
+  "Show in the folder": "Afficher dans le dossier"
 }

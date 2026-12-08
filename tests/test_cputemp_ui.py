@@ -26,6 +26,7 @@ let sheet = null;
 const JOB = { result: START.jobResult, started: 0 };
 globalThis.SH = {
   inApp: !!START.inApp,   /* inside the app (core.js decides it) */
+  has: () => true,        /* what this system has (4.0.0, core.js): Windows, everything */
   t: (s, v) => v ? s.replace(/\{(\w+)\}/g, (_, k) => v[k]) : s, esc: s => String(s), ic: n => `[${n}]`,
   $: () => null, $$: sel => sel === '[data-ct-slot]' ? slots : [],
   state: { admin: !!START.admin, settings: START.settings || {} },
