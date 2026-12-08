@@ -471,5 +471,9 @@
   "These settings are already the way they came.": "Queste impostazioni sono già come all'inizio.",
   "Reset {section}?": "Ripristinare {section}?",
   "{section} settings reset.": "Impostazioni di {section} ripristinate.",
-  "The settings file can't be read right now, so nothing was imported. Try again in a moment.": "Il file delle impostazioni non si può leggere in questo momento, quindi non è stato importato nulla. Riprova tra poco."
+  "The settings file can't be read right now, so nothing was imported. Try again in a moment.": "Il file delle impostazioni non si può leggere in questo momento, quindi non è stato importato nulla. Riprova tra poco.",
+  "Graphics card on Home": "Scheda video nella Home",
+  "The card Home shows. You can also switch it from the Graphics tile.": "Quella mostrata nella Home. Puoi cambiarla anche dal riquadro Grafica.",
+  "Show every graphics card": "Mostra tutte le schede video",
+  "Home shows all of them at once, each with its usage and temperature.": "La Home le mostra tutte insieme, ognuna con il suo utilizzo e la sua temperatura."
 }

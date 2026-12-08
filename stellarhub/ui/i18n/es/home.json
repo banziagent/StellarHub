@@ -104,5 +104,7 @@
   "1 check could not finish.": "1 revisión no pudo terminar.",
   "{n} checks could not finish.": "{n} revisiones no pudieron terminar.",
   "Check-up": "Revisión completa",
-  "Check everything: drivers, updates, cleanup, startup and privacy": "Revisar todo: controladores, actualizaciones, limpieza, arranque y privacidad"
+  "Check everything: drivers, updates, cleanup, startup and privacy": "Revisar todo: controladores, actualizaciones, limpieza, arranque y privacidad",
+  "Show the next graphics card": "Mostrar la siguiente tarjeta gráfica",
+  "{n} graphics cards": "{n} tarjetas gráficas"
 }

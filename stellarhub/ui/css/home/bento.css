@@ -201,3 +201,23 @@ html[data-mode=light] .hv-bento .tilt{background-color:color-mix(in oklab,var(--
   .hv-bento .nums b.n{font-size:24px}
   .hv-bento .nums{margin-bottom:5px}
 }
+
+/* two or more graphics cards (issue #10): the switch to the next card, in the GPU tile's corner, and with Show every
+   graphics card one compact line per card (name, usage, temperature, power) */
+.hv-bento .gsw{position:absolute;top:10px;right:10px;z-index:2;transform:translateZ(30px);display:inline-flex;align-items:center;gap:4px;
+  height:28px;padding:0 8px 0 10px;border-radius:999px;border:1px solid var(--line2);background:color-mix(in oklab,var(--deep) 55%,var(--raise));
+  color:var(--ink);font:500 12px var(--text);cursor:pointer;transition:background calc(160ms*var(--f)),border-color calc(160ms*var(--f))}
+.hv-bento .gsw svg{width:var(--ic-s);height:var(--ic-s);color:var(--mute)}
+.hv-bento .gsw:hover,.hv-bento .gsw:focus-visible{background:var(--raise2);border-color:color-mix(in oklab,var(--accent2) 55%,transparent)}
+.hv-bento .gsw:focus-visible{outline:2px solid var(--accent2);outline-offset:2px}
+html[data-mode=light] .hv-bento .gsw{background:var(--raise)}
+.hv-bento .gall{display:flex;flex-direction:column;gap:4px}
+.hv-bento .gall .gr{display:grid;grid-template-columns:minmax(0,1fr) auto auto auto;gap:12px;align-items:baseline;font-size:12px;color:var(--mute)}
+.hv-bento .gall .gn{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--ink);font-weight:500}
+.hv-bento .gall b{font:500 15px var(--display);letter-spacing:-.02em;color:var(--ink)}
+.hv-bento .gall small{font-size:11px;color:var(--mute);margin-left:2px}
+@container (max-height:250px){
+  .hv-bento .gall{gap:1px}
+  .hv-bento .gall b{font-size:13px}
+  .hv-bento .gsw{top:7px;right:7px;height:24px}
+}

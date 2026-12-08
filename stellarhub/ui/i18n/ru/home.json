@@ -104,5 +104,7 @@
   "1 check could not finish.": "1 проверку не удалось завершить.",
   "{n} checks could not finish.": "Не удалось завершить проверок: {n}.",
   "Check-up": "Общая проверка",
-  "Check everything: drivers, updates, cleanup, startup and privacy": "Проверить всё: драйверы, обновления, очистка, автозагрузка и конфиденциальность"
+  "Check everything: drivers, updates, cleanup, startup and privacy": "Проверить всё: драйверы, обновления, очистка, автозагрузка и конфиденциальность",
+  "Show the next graphics card": "Показать следующую видеокарту",
+  "{n} graphics cards": "Видеокарт: {n}"
 }

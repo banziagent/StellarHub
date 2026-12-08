@@ -104,5 +104,7 @@
   "1 check could not finish.": "1 controllo non è riuscito a terminare.",
   "{n} checks could not finish.": "{n} controlli non sono riusciti a terminare.",
   "Check-up": "Controllo completo",
-  "Check everything: drivers, updates, cleanup, startup and privacy": "Controlla tutto: driver, aggiornamenti, pulizia, avvio e privacy"
+  "Check everything: drivers, updates, cleanup, startup and privacy": "Controlla tutto: driver, aggiornamenti, pulizia, avvio e privacy",
+  "Show the next graphics card": "Mostra la scheda video successiva",
+  "{n} graphics cards": "{n} schede video"
 }

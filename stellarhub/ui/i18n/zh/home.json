@@ -104,5 +104,7 @@
   "1 check could not finish.": "有 1 项检查未能完成。",
   "{n} checks could not finish.": "有 {n} 项检查未能完成。",
   "Check-up": "全面检查",
-  "Check everything: drivers, updates, cleanup, startup and privacy": "全部检查：驱动程序、更新、清理、启动项和隐私"
+  "Check everything: drivers, updates, cleanup, startup and privacy": "全部检查：驱动程序、更新、清理、启动项和隐私",
+  "Show the next graphics card": "显示下一张显卡",
+  "{n} graphics cards": "{n} 张显卡"
 }

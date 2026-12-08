@@ -329,7 +329,8 @@ function haloCanvas() {
 
 /* ---------- the live screen: a small dashboard, redrawn a few times per second ---------- */
 function drawScreen() {
-  const sc = R.scr, g = sc.g, k = sc.k || 1, W = sc.W, H = sc.H, v = SH.tele.v || {}, a = sc.a, b = sc.b;
+  /* the graphics card Home shows (js/gpusel.js, issue #10): the sample itself with one card */
+  const sc = R.scr, g = sc.g, k = sc.k || 1, W = sc.W, H = sc.H, v = (SH.gpuSel ? SH.gpuSel.view(SH.tele.v) : SH.tele.v) || {}, a = sc.a, b = sc.b;
   const cpu = fin(v.cpu), gpu = fin(v.gpu);
   g.setTransform(k, 0, 0, k, 0, 0); g.drawImage(sc.bg, 0, 0, W, H);
   g.textBaseline = 'alphabetic'; g.textAlign = 'left';
@@ -805,7 +806,7 @@ function frame(dt, t) {
     R.kbMats.forEach(m => { m.uniforms.uT.value = t / 1000 * .55; });
     if (R.inner.visible) {
       /* Windows may not report fan speed (null): then the fans follow the load. fanCpu is rpm, fanGpu is percent */
-      const v = SH.tele.v || {};
+      const v = (SH.gpuSel ? SH.gpuSel.view(SH.tele.v) : SH.tele.v) || {};
       const rpmOf = (f, load) => f != null ? f : 1500 + fin(load, 0) * 32;
       const rpm = [rpmOf(fin(v.fanCpu), v.cpu), rpmOf(fin(v.fanGpu) != null ? fin(v.fanGpu) * 55 : null, v.gpu)];
       R.fans.forEach((f, i) => { const r = clamp(rpm[i % 2], 0, 7000); f.rotation.y += (i ? -1 : 1) * dtr * r / 6000 * 1.5 * TAU; R.fanBlur[i].material.opacity = .32 * clamp(r / 5000, 0, 1) * xr; });

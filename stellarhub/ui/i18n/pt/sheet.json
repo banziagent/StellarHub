@@ -116,5 +116,6 @@
   "The processor’s temperature shows up in a few seconds.": "A temperatura do processador aparecerá em alguns segundos.",
   "Offer to turn on CPU temperature": "Sugerir ativar a temperatura da CPU",
   "When Windows doesn’t report the processor’s temperature, Home and Live Monitor suggest PawnIO, a free driver StellarHub can read it through.": "Quando o Windows não informa a temperatura do processador, o Início e o Monitor ao vivo sugerem o PawnIO, um driver gratuito pelo qual o StellarHub consegue lê-la.",
-  "Read through PawnIO (by namazso, installed only if you choose to) with LibreHardwareMonitorLib (MPL-2.0), which includes PawnIO’s modules (LGPL-2.1).": "Lida por meio do PawnIO (de namazso, instalado só se você quiser) com a LibreHardwareMonitorLib (MPL-2.0), que inclui os módulos do PawnIO (LGPL-2.1)."
+  "Read through PawnIO (by namazso, installed only if you choose to) with LibreHardwareMonitorLib (MPL-2.0), which includes PawnIO’s modules (LGPL-2.1).": "Lida por meio do PawnIO (de namazso, instalado só se você quiser) com a LibreHardwareMonitorLib (MPL-2.0), que inclui os módulos do PawnIO (LGPL-2.1).",
+  "Show this card": "Mostrar esta placa"
 }

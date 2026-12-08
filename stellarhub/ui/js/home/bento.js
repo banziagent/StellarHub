@@ -167,6 +167,32 @@ function liveHTML(area) {
 }
 const uptime = s => SH.fmtUptime(s);  /* the same "8 days 11 h" as Home and Live Monitor, in the interface language */
 
+/* ---------- two or more graphics cards (issue #10, js/gpusel.js) ----------
+   The tile shows the card Home shows, with a small switch in its corner (the next card; its own button, so the keyboard
+   and the controller reach it); with Settings > Home > Show every graphics card, one compact line per card instead. */
+const G = () => SH.gpuSel;
+const gpuMulti = () => !!(G() && G().multi());
+function gpuMeta(c) {
+  const g = G(), t = TILES[0];
+  if (!gpuMulti()) return { title: c.title, short: shortTitle(t, c), live: liveHTML('gpu'), sw: '' };
+  const l = g.list();
+  if (g.all()) return { title: l.map(x => x.name).join(' + '), short: SH.t('{n} graphics cards', { n: l.length }), sw: '',
+    live: `<div class="gall">${l.map(x => `<div class="gr" data-gc="${esc(x.id)}"><span class="gn" title="${esc(x.name)}">${esc(g.short(x.name) || x.name)}</span><span><b data-g="gpu">–</b><small>%</small></span><span><b data-g="temp">–</b><small>°C</small></span><span><b data-g="pow">–</b><small>W</small></span></div>`).join('')}</div>` };
+  const on = g.chosen(l), i = l.indexOf(on), label = SH.t('Show the next graphics card');
+  return { title: on.name, short: shortTitle(t, { title: on.name }), live: liveHTML('gpu'),
+    sw: `<button class="gsw" type="button" aria-label="${esc(label)}" title="${esc(label)}"><span>${i + 1}/${l.length}</span>${SH.ic('chev')}</button>` };
+}
+/* the GPU tile's text and numbers drawn again: another card, or every card shown or not */
+function paintGpu() {
+  const b = root && $('.a-gpu', root), c = comp('gpu'); if (!b || !c) return;
+  const m = gpuMeta(c), meta = $('.meta', b), old = $('.gsw', b);
+  if (old) old.remove();
+  meta.innerHTML = `<span class="k">${esc(c.name)}</span><b class="t" title="${esc(m.title)}">${esc(m.short)}</b><div class="live">${m.live}</div>`;
+  if (m.sw) $('.tilt', b).insertAdjacentHTML('beforeend', m.sw);
+  b.setAttribute('aria-label', `${c.name}: ${m.title}`);
+  barEl = {}; bars.vram.drawn = false; read();
+}
+
 let root = null, tick = null, offs = [], tiles = [], barEl = {};
 const gfan = { sp: new Spring(0, 30, 10), boost: new Spring(0, 60, 14), els: [], on: false, rate: 0, ang: 0, ro: null };
 /* Fits the wrapper around the GPU drawing to the exact box the SVG's viewBox takes inside the tile (the art is "contain"-fitted
@@ -236,10 +262,10 @@ function mount(el, ctx) {
   const list = TILES.filter(t => comp(t.comp));
   const L = layout(list); root.style.gridTemplateAreas = L.areas; root.style.gridTemplateRows = L.rows;
   root.innerHTML = list.map(t => {
-    const c = comp(t.comp);
-    return `<div class="bt k-${t.kind} a-${t.area}" style="grid-area:${t.area}" data-comp="${t.comp}" tabindex="0" role="button" aria-label="${esc(c.name)}: ${esc(c.title)}">
+    const c = comp(t.comp), gm = t.area === 'gpu' ? gpuMeta(c) : null;
+    return `<div class="bt k-${t.kind} a-${t.area}" style="grid-area:${t.area}" data-comp="${t.comp}" tabindex="0" role="button" aria-label="${esc(c.name)}: ${esc(gm ? gm.title : c.title)}">
       <div class="tilt"><div class="glow"></div><div class="art">${t.area === 'gpu' ? `<div class="artbox">${ART.gpu()}${GPU_FANS.map(fanOverlay).join('')}</div>` : (t.area === 'wif' && /ethernet|gbe|lan/i.test(c.title + ' ' + rowv('wifi', 'Type')) && !/wi-?fi|wireless|802\.11/i.test(c.title) ? ART.eth : t.area === 'dsp' && SH.PC.type === 'handheld' ? ART.dspHandheld : ART[t.area])()}</div>
-      <div class="meta"><span class="k">${esc(c.name)}</span><b class="t" title="${esc(c.title)}">${esc(shortTitle(t, c))}</b><div class="live">${liveHTML(t.area)}</div></div></div></div>`;
+      <div class="meta"><span class="k">${esc(c.name)}</span><b class="t" title="${esc(gm ? gm.title : c.title)}">${esc(gm ? gm.short : shortTitle(t, c))}</b><div class="live">${gm ? gm.live : liveHTML(t.area)}</div></div>${gm ? gm.sw : ''}</div></div>`;
   }).join('');
   /* the display drawing with the real resolutions */
   if (SH.engine) SH.engine('system', 'displays').then(ds => {
@@ -264,12 +290,15 @@ function mount(el, ctx) {
     });
     t.b.addEventListener('pointerenter', () => { t.b.classList.add('hot'); if (t.b.dataset.comp === 'gpu') gfan.boost.t = 1; });
     t.b.addEventListener('pointerleave', () => { t.b.classList.remove('hot'); t.rx.t = 0; t.ry.t = 0; t.lift.t = 0; if (t.b.dataset.comp === 'gpu') gfan.boost.t = 0; });
-    t.b.addEventListener('click', () => ctx.openComponent(t.b.dataset.comp, t.b));
-    t.b.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); ctx.openComponent(t.b.dataset.comp); } });
+    t.b.addEventListener('click', e => {
+      if (e.target.closest('.gsw')) { e.stopPropagation(); G().cycle(1); const sw = $('.gsw', t.b); if (sw) sw.focus({ preventScroll: true }); return; }
+      ctx.openComponent(t.b.dataset.comp, t.b);
+    });
+    t.b.addEventListener('keydown', e => { if (e.target !== t.b) return; if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); ctx.openComponent(t.b.dataset.comp); } });
     /* with Liquid glass on (js/glassfx.js) the press is its own */
     t.b.addEventListener('pointerdown', e => !(SH.glassfx && SH.glassfx.took(e)) && anim(t.b, [{ transform: 'scale(1)' }, { transform: 'scale(.97)', offset: .4 }, { transform: 'scale(1)' }], { d: 320, e: EASE.out, settle: true }));
   });
-  offs.push(SH.tele.on(read)); read();
+  offs.push(SH.tele.on(read), SH.on('setting', ({ key }) => { if (key === 'homeGpu' || key === 'homeGpuAll') paintGpu(); })); read();
   barEl = {};
   gfan.els = $$('.gfan', root); gfan.on = false; gfan.rate = 0; TH.els = $$('.th', root); TH.run.clear();
   /* the observer reports the first size after the first layout and every change after it, so the fit never forces a layout of its own
@@ -287,7 +316,7 @@ function mount(el, ctx) {
          Each step of theirs was a whole frame of the page (the loop's ~20 a second on a Home left alone): parked, a calm
          Home draws a frame only when its data changes (round 5: on an Intel HD 515 that was most of Home's idle GPU time). */
       const still = SH.effInt() === 'min', lite = SH.state.lite;
-      const fv = SH.tele.v.fanGpu, gu = SH.tele.v.gpu; gfan.sp.t = still ? 0 : !nil(fv) ? fv / 100 * 1.1 : .15 + (gu || 0) / 100 * .9; gfan.sp.step(dt); gfan.boost.step(dt);
+      const gw = G() ? G().view() : SH.tele.v, fv = gw.fanGpu, gu = gw.gpu; gfan.sp.t = still ? 0 : !nil(fv) ? fv / 100 * 1.1 : .15 + (gu || 0) / 100 * .9; gfan.sp.step(dt); gfan.boost.step(dt);
       const rps = (gfan.sp.v + gfan.boost.v * 1.6) * (lite ? .5 : 1);
       fansRun(!still && rps > .01 && !(lite && SH.isIdle()), rps); fansTurn(dt);
     }
@@ -308,8 +337,13 @@ function read() {
   if (!root || (SH.state.view !== 'home' && !SH.homeAnimating)) return; const v = SH.tele.v;
   /* null = Windows does not provide this stat: "—", never 0 */
   const set = (k, x, f = Math.round) => { const e = $(`[data-l="${k}"]`, root); if (!e) return; const t = nil(x) ? '—' : f(x); if (e.textContent !== String(t)) e.textContent = t; e.classList.toggle('na', nil(x)); };
-  set('gpu', v.gpu); set('gtemp', v.gpuTemp); set('gpow', v.gpuPower);
-  const ve = $('[data-l="vram"]', root); if (ve) ve.textContent = nil(v.vram) ? '—' : SH.t('{used} of {total} GB', { used: fmt1(v.vram), total: v.vramTotal || '–' });
+  const g = G() ? G().view(v) : v;
+  set('gpu', g.gpu); set('gtemp', g.gpuTemp); set('gpow', g.gpuPower);
+  const ve = $('[data-l="vram"]', root); if (ve) ve.textContent = nil(g.vram) ? '—' : SH.t('{used} of {total} GB', { used: fmt1(g.vram), total: g.vramTotal || '–' });
+  const rowsG = $$('.gall .gr', root);
+  if (rowsG.length) { const l = G().list();
+    rowsG.forEach(r => { const c = l.find(x => x.id === r.dataset.gc); if (!c) return; const x = G().live(c, v);
+      [['gpu', x.gpu], ['temp', x.gpuTemp], ['pow', x.gpuPower]].forEach(([k, n]) => { const e = $(`[data-g="${k}"]`, r); const s_ = nil(n) ? '—' : Math.round(n); if (e && e.textContent !== String(s_)) e.textContent = s_; if (e) e.classList.toggle('na', nil(n)); }); }); }
   set('cpu', v.cpu); set('freq', v.cpuFreq, fmt1); set('ctemp', v.cpuTemp);
   const ct = $('[data-l="ctemp"]', root);
   if (ct) {
@@ -322,7 +356,7 @@ function read() {
   set('down', v.down, fmt1); set('up', v.uptime, uptime); set('bat', v.battery); set('bath', nil(v.batteryHealth) ? null : v.batteryHealth, x => SH.fmtPct(x));
   /* a move under 1 % of the bar is invisible and would keep its spring (and a repaint every frame) running for a second */
   const aim = (b, x) => { if (Math.abs(b.t - x) > .01) b.t = x; };
-  aim(bars.vram, (v.vram || 0) / (v.vramTotal || 8)); aim(bars.ram, (v.ram || 0) / (v.ramTotal || 1)); aim(bars.disk, (v.diskUsed || 0) / (v.diskTotal || 1));
+  aim(bars.vram, (g.vram || 0) / (g.vramTotal || 8)); aim(bars.ram, (v.ram || 0) / (v.ramTotal || 1)); aim(bars.disk, (v.diskUsed || 0) / (v.diskTotal || 1));
   /* The thread cells are a quiet heat map of the real load per thread: ice when idle, warming to coral when busy, easing between
      samples (thSet: the same fade a CSS transition gave). They are SVG, so a cell is only written when its load, rounded to 10 steps, changes: a calm CPU leaves
      Home with nothing to repaint between samples. Nothing pulses. */

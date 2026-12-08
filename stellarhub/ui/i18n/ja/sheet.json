@@ -116,5 +116,6 @@
   "The processor’s temperature shows up in a few seconds.": "数秒後にプロセッサの温度が表示されます。",
   "Offer to turn on CPU temperature": "CPU 温度をオンにする提案を表示する",
   "When Windows doesn’t report the processor’s temperature, Home and Live Monitor suggest PawnIO, a free driver StellarHub can read it through.": "Windows がプロセッサの温度を報告しない場合、ホームとライブ モニターで、StellarHub が温度を読み取れる無料のドライバー PawnIO をおすすめします。",
-  "Read through PawnIO (by namazso, installed only if you choose to) with LibreHardwareMonitorLib (MPL-2.0), which includes PawnIO’s modules (LGPL-2.1).": "PawnIO (namazso 製、選んだ場合のみインストール) と LibreHardwareMonitorLib (MPL-2.0) で読み取ります。LibreHardwareMonitorLib には PawnIO のモジュール (LGPL-2.1) が含まれています。"
+  "Read through PawnIO (by namazso, installed only if you choose to) with LibreHardwareMonitorLib (MPL-2.0), which includes PawnIO’s modules (LGPL-2.1).": "PawnIO (namazso 製、選んだ場合のみインストール) と LibreHardwareMonitorLib (MPL-2.0) で読み取ります。LibreHardwareMonitorLib には PawnIO のモジュール (LGPL-2.1) が含まれています。",
+  "Show this card": "このカードを表示"
 }

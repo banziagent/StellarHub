@@ -471,5 +471,9 @@
   "These settings are already the way they came.": "Эти параметры уже исходные.",
   "Reset {section}?": "Сбросить «{section}»?",
   "{section} settings reset.": "Раздел «{section}» сброшен.",
-  "The settings file can't be read right now, so nothing was imported. Try again in a moment.": "Файл настроек сейчас не читается, поэтому ничего не импортировано. Повторите попытку чуть позже."
+  "The settings file can't be read right now, so nothing was imported. Try again in a moment.": "Файл настроек сейчас не читается, поэтому ничего не импортировано. Повторите попытку чуть позже.",
+  "Graphics card on Home": "Видеокарта на главной",
+  "The card Home shows. You can also switch it from the Graphics tile.": "Карта, которую показывает главная. Её также можно переключить на плитке «Видеокарта».",
+  "Show every graphics card": "Показывать все видеокарты",
+  "Home shows all of them at once, each with its usage and temperature.": "Главная показывает их все сразу, каждую с загрузкой и температурой."
 }

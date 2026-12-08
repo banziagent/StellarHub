@@ -662,11 +662,11 @@ html[data-corners=soft] .dk{--dkr:18px}
 html[data-density=compact] .tab{padding-bottom:8px}
 
 /* corners: square or very round on all common pieces and in the modules */
-html[data-corners=sharp] :is(.pan,.btn,.seg,.seg button,.seg .ind,.subnav,.subnav button,.subnav .ind,.row,.row .ri,.field,.dock,.dk,.search,.mode,.sheet,.pal,.pal .it,.pal .hl,.cs,.cs-stats div,.cs-list>div,.tool,.vcard,.note,.toast,.sk,.sk-row,.vit,.vit .vi,.pend,.nx,.nx .ni,.iconbtn,.wc,.chip,.tilt,.bt,.m3-row,.m3-list,.cs-ic,.kbd,.keys div,.keys kbd,.tbl-head,[class*="card"],[class*="tile"]){border-radius:3px!important}
+html[data-corners=sharp] :is(.pan,.btn,.seg,.seg button,.seg .ind,.subnav,.subnav button,.subnav .ind,.row,.row .ri,.field,.dock,.dk,.search,.mode,.sheet,.pal,.pal .it,.pal .hl,.cs,.cs-stats div,.cs-list>div,.cs-list>.cs-pick,.tool,.vcard,.note,.toast,.sk,.sk-row,.vit,.vit .vi,.pend,.nx,.nx .ni,.iconbtn,.wc,.chip,.tilt,.bt,.m3-row,.m3-list,.cs-ic,.kbd,.keys div,.keys kbd,.tbl-head,[class*="card"],[class*="tile"]){border-radius:3px!important}
 html[data-corners=soft] :is(.pan,.sheet,.pal,.cs,.dock,.tilt,.bt,.m3-list,[class*="card"],[class*="tile"]){border-radius:30px!important}
 html[data-corners=soft] :is(.btn,.seg,.subnav,.field,.search,.mode,.chip,.toast,.note){border-radius:999px!important}
 html[data-corners=soft] :is(.seg button,.seg .ind,.subnav button,.subnav .ind){border-radius:999px!important}
-html[data-corners=soft] :is(.row,.vit,.pend,.nx,.tool,.dk,.pal .it,.pal .hl,.cs-stats div,.cs-list>div,.m3-row){border-radius:18px!important}
+html[data-corners=soft] :is(.row,.vit,.pend,.nx,.tool,.dk,.pal .it,.pal .hl,.cs-stats div,.cs-list>div,.cs-list>.cs-pick,.m3-row){border-radius:18px!important}
 /* toasts: the same dark glass as everything else, a small planet as the signifier */
 .toast{pointer-events:auto;display:flex;align-items:center;gap:var(--sp-md);min-height:44px;padding:8px 10px 8px 14px;border-radius:var(--r-m);
   background:var(--sheen),color-mix(in oklab,var(--deep) 94%,var(--accent2));border:1px solid var(--line2);color:var(--ink);font-weight:500;font-size:var(--fs-body);

@@ -471,5 +471,9 @@
   "These settings are already the way they came.": "これらの設定はすでに最初の状態です。",
   "Reset {section}?": "「{section}」をリセットしますか?",
   "{section} settings reset.": "「{section}」の設定をリセットしました。",
-  "The settings file can't be read right now, so nothing was imported. Try again in a moment.": "設定ファイルを今は読み込めないため、何もインポートしませんでした。しばらくしてからもう一度お試しください。"
+  "The settings file can't be read right now, so nothing was imported. Try again in a moment.": "設定ファイルを今は読み込めないため、何もインポートしませんでした。しばらくしてからもう一度お試しください。",
+  "Graphics card on Home": "ホームに表示するグラフィックス カード",
+  "The card Home shows. You can also switch it from the Graphics tile.": "ホームに表示するカードです。ホームのグラフィックス タイルからも切り替えられます。",
+  "Show every graphics card": "すべてのグラフィックス カードを表示",
+  "Home shows all of them at once, each with its usage and temperature.": "ホームにすべてのカードを同時に表示し、それぞれの使用率と温度を示します。"
 }

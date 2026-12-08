@@ -471,5 +471,9 @@
   "These settings are already the way they came.": "Ці налаштування вже початкові.",
   "Reset {section}?": "Скинути «{section}»?",
   "{section} settings reset.": "Розділ «{section}» скинуто.",
-  "The settings file can't be read right now, so nothing was imported. Try again in a moment.": "Файл налаштувань зараз не читається, тому нічого не імпортовано. Спробуйте ще раз трохи згодом."
+  "The settings file can't be read right now, so nothing was imported. Try again in a moment.": "Файл налаштувань зараз не читається, тому нічого не імпортовано. Спробуйте ще раз трохи згодом.",
+  "Graphics card on Home": "Відеокарта на головній",
+  "The card Home shows. You can also switch it from the Graphics tile.": "Карта, яку показує головна. Її також можна перемкнути на плитці «Відеокарта».",
+  "Show every graphics card": "Показувати всі відеокарти",
+  "Home shows all of them at once, each with its usage and temperature.": "Головна показує їх усі одразу, кожну із завантаженням і температурою."
 }

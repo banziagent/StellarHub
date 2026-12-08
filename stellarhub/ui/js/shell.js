@@ -793,6 +793,7 @@ function sectionHTML(id) {
       <div class="set"><div class="lbl">${t('PC view')}</div><div class="vcards" id="vcards">${variantCards()}</div></div>
       <div class="set"><div class="lbl"><div>${t('When the app opens')}<span>${t('Where you start each time.')}</span></div></div>${seg('startView', [['home', t('Home')], ['monitor', t('Live Monitor')], ['last', t('Where I left off')]])}</div>
       ${tog('quickActions', t('Quick actions'), t('The buttons in the Home header.'))}
+      ${gpuRows()}
       <div class="set"><div class="lbl"><div>${t('3D view quality')}<span>${t('Low draws the 3D model at a lower resolution, without smoothing, so it costs the graphics chip less.')}</span></div></div>${seg('quality3d', [['high', SH.tc('pcfit', 'High')], ['low', SH.tc('pcfit', 'Low')]])}</div>`;
     case 'widget': {
       const W = [['cpu', t('CPU usage')], ['cpuTemp', t('CPU temperature')], ['gpu', t('GPU usage')], ['gpuTemp', t('GPU temperature')], ['gpuPower', t('GPU power draw')], ['ram', t('Memory')], ['vram', t('Video memory')], ['down', t('Download')], ['up', t('Upload')], ['ping', t('Latency')], ['disk', t('Disk activity')]];
@@ -852,6 +853,14 @@ function sectionHTML(id) {
       <div class="set inline"><div class="lbl"><div>${t('This PC')}<span>${esc(SH.PC.model)}, ${esc(SH.PC.os)}</span></div></div></div>`;
   }
   return '';
+}
+/* Home's graphics card, on a PC with two or more dedicated ones (issue #10, js/gpusel.js): which one, or all of them */
+function gpuRows() {
+  const G = SH.gpuSel, t = SH.t; if (!G || !G.multi()) return '';
+  const l = G.list(), on = (G.chosen(l) || {}).id;
+  return `<div class="set"><div class="lbl"><div>${t('Graphics card on Home')}<span>${t('The card Home shows. You can also switch it from the Graphics tile.')}</span></div></div>
+      <div class="seg" data-key="homeGpu"><span class="ind"></span>${l.map(c => `<button data-v="${esc(c.id)}"${c.id === on ? ' class="on"' : ''} title="${esc(c.name)}">${esc(G.short(c.name) || c.name)}</button>`).join('')}</div></div>
+    ${tog('homeGpuAll', t('Show every graphics card'), t('Home shows all of them at once, each with its usage and temperature.'))}`;
 }
 function variantCards() {
   const vs = Object.values(registry.variants);
@@ -1039,7 +1048,7 @@ const SEC_KEYS = {
   background: ['stars', 'starCount', 'starSpeed', 'starBright', 'twinkle', 'shooting', 'nebula'],
   motion: ['intensity', 'animSpeed', 'camera', 'parallax', 'countUp', 'liquidGlass', 'lightMode'],
   sound: ['sounds', 'soundVolume', 'soundUi', 'soundAlerts', 'soundTasks', 'soundSystem'],
-  home: ['homeVariant', 'startView', 'quickActions', 'quality3d'],
+  home: ['homeVariant', 'startView', 'quickActions', 'quality3d', 'homeGpu', 'homeGpuAll'],
   widget: ['widgetMode', 'widgetLayout', 'widgetStats'],
   general: ['startWithWindows', 'trayOnClose', 'gamepadNav', 'autoAnalyze', 'registryCleaner', 'confirmDanger', 'teleRate', 'preload', 'measurePing', 'weeklyReport'],
   admin: ['alwaysAdmin', 'adminHints'],

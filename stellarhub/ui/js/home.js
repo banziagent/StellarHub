@@ -7,12 +7,15 @@ const home = $('#v-home');
 const chev = ic('chev');
 const T = SH.tele, t = SH.t;
 const dash = '—';
+/* the graphics card rows read the card Home shows (js/gpusel.js, issue #10): on a PC with one card, the sample itself */
+const gv = v => (SH.gpuSel ? SH.gpuSel.view(v) : v);
+const gf = (v, k, f = x => Math.round(x)) => (v[k] === null || v[k] === undefined || Number.isNaN(v[k]) ? dash : f(v[k]));
 const VITALS = [
   { id: 'cpu', ic: 'cpu', n: t('Processor'), val: v => [T.fmt('cpu'), '%'], frac: v => (v.cpu ?? 0) / 100, hot: v => (v.cpuTemp ?? 0) > 90, comp: 'cpu' },
-  { id: 'gpu', ic: 'gpu', n: t('Graphics'), val: v => [T.fmt('gpu'), '%'], frac: v => (v.gpu ?? 0) / 100, hot: v => (v.gpuTemp ?? 0) > 85, comp: 'gpu', need: 'gpu' },
-  { id: 'gtemp', ic: 'temp', n: t('GPU temperature'), val: v => [T.fmt('gpuTemp'), '°C'], frac: v => ((v.gpuTemp ?? 25) - 25) / 75, hot: v => (v.gpuTemp ?? 0) > 85, comp: 'gpu', need: 'gpu' },
+  { id: 'gpu', ic: 'gpu', n: t('Graphics'), val: v => [gf(gv(v), 'gpu'), '%'], frac: v => (gv(v).gpu ?? 0) / 100, hot: v => (gv(v).gpuTemp ?? 0) > 85, comp: 'gpu', need: 'gpu' },
+  { id: 'gtemp', ic: 'temp', n: t('GPU temperature'), val: v => [gf(gv(v), 'gpuTemp'), '°C'], frac: v => ((gv(v).gpuTemp ?? 25) - 25) / 75, hot: v => (gv(v).gpuTemp ?? 0) > 85, comp: 'gpu', need: 'gpu' },
   { id: 'ram', ic: 'ram', n: t('Memory'), val: v => [T.fmt('ram', SH.fmt1), t('of {n} GB', { n: Math.round(v.ramTotal || 0) })], frac: v => (v.ram ?? 0) / (v.ramTotal || 1), hot: v => (v.ram ?? 0) / (v.ramTotal || 1) > .92, comp: 'ram' },
-  { id: 'vram', ic: 'layers', n: t('Video memory'), val: v => [T.fmt('vram', SH.fmt1), t('of {n} GB', { n: v.vramTotal || '–' })], frac: v => (v.vram ?? 0) / (v.vramTotal || 8), hot: () => false, comp: 'gpu', need: 'gpu' },
+  { id: 'vram', ic: 'layers', n: t('Video memory'), val: v => { const g = gv(v); return [gf(g, 'vram', SH.fmt1), t('of {n} GB', { n: g.vramTotal || '–' })]; }, frac: v => (gv(v).vram ?? 0) / (gv(v).vramTotal || 8), hot: () => false, comp: 'gpu', need: 'gpu' },
   { id: 'disk', ic: 'ssd', n: t('Drive C:'), val: v => [T.fmt('diskUsed'), t('of {n} GB', { n: v.diskTotal || '–' })], frac: v => (v.diskUsed ?? 0) / (v.diskTotal || 1), hot: v => (v.diskUsed ?? 0) / (v.diskTotal || 1) > .92, comp: 'ssd' },
   { id: 'net', ic: 'wifi', n: t('Network'), val: v => [T.fmt('down', SH.fmt1), t('Mb/s down')], frac: v => Math.min(1, (v.down ?? 0) / 200), hot: () => false, comp: 'wifi' },
   { id: 'bat', ic: 'battery', n: t('Battery'), val: v => [T.fmt('battery'), v.charging ? t('% charging') : '%'], frac: v => (v.battery ?? 0) / 100, hot: v => v.battery !== null && v.battery < 15 && !v.charging, comp: 'battery', need: 'battery' },
@@ -22,10 +25,34 @@ const ago = ts => { const s = (Date.now() - ts) / 1000; if (s < 90) return t('ju
 
 const subLine = () => PC.code ? t('{type}, model {code}. {os}.', { type: esc(PC.typeName), code: esc(PC.code), os: esc(PC.os) }) : `${esc(PC.typeName)}. ${esc(PC.os)}.`;
 
-let rows = [], built = false;
-function render() {
+/* the rows Right now shows. With two or more graphics cards the Graphics row is named after the card it shows, and with
+   Settings > Home > Show every graphics card each other card gets a row of its own after it: its usage, and its
+   temperature next to the unit (issue #10) */
+function vitals() {
   const hasGpu = PC.components.some(c => c.id === 'gpu'), hasBat = PC.components.some(c => c.id === 'battery');
   const vit = VITALS.filter(x => (x.need !== 'gpu' || hasGpu) && (x.need !== 'battery' || hasBat));
+  const G = SH.gpuSel; if (!hasGpu || !G || !G.multi()) return vit;
+  const l = G.list(), on = G.chosen(l), name = c => G.short(c.name) || c.name;
+  const out = vit.map(x => (x.id === 'gpu' ? { ...x, n: esc(name(on)), full: on.name } : x));
+  if (!G.all()) return out;
+  const more = l.filter(c => c !== on).map(c => ({ id: 'gpu~' + c.id, card: c.id, ic: 'gpu', n: esc(name(c)), full: c.name, comp: 'gpu',
+    val: v => { const g = G.live(c, v); return [gf(g, 'gpu'), g.gpuTemp == null ? '%' : `% · ${Math.round(g.gpuTemp)} °C`]; },
+    frac: v => (G.live(c, v).gpu ?? 0) / 100, hot: v => (G.live(c, v).gpuTemp ?? 0) > 85 }));
+  const at = out.findIndex(x => x.id === 'gpu') + 1;
+  return [...out.slice(0, at), ...more, ...out.slice(at)];
+}
+const vitHTML = vit => vit.map(x => `<button class="vit" data-comp="${x.comp}" data-vit="${esc(x.id)}"${x.card ? ` data-card="${esc(x.card)}"` : ''}${x.full ? ` title="${esc(x.full)}"` : ''}><span class="vi">${ic(x.id === 'net' ? (SH.compIcon(PC.components.find(c => c.id === 'wifi')) === 'ethernet' ? 'ethernet' : 'wifi') : x.ic)}</span><span class="vn">${x.n}</span><span class="vv">${dash}</span><span class="bar"><span></span></span></button>`).join('');
+const bindRows = vit => { rows = vit.map(x => { const el = $(`.vit[data-vit="${CSS.escape(x.id)}"]`); return { x, el, s: new Spring(0, 90, 16), vv: $('.vv', el), bar: $('.bar>span', el) }; }); };
+/* another card chosen, or every card shown or not: only the list is drawn again */
+SH.on('setting', ({ key }) => {
+  if (!built || (key !== 'homeGpu' && key !== 'homeGpuAll')) return;
+  const box = $('.vit-list', home); if (!box) return;
+  const vit = vitals(); box.innerHTML = vitHTML(vit); bindRows(vit); readVitals();
+});
+
+let rows = [], built = false;
+function render() {
+  const vit = vitals();
   home.innerHTML = `<div class="home-grid">
   <header class="h-head" data-intro>
     <div class="h-id"><div class="model" id="hModel">${esc(PC.model)}</div><div class="sub">${subLine()}</div></div>
@@ -39,7 +66,7 @@ function render() {
 
   <aside class="h-col">
     <div class="pan vitals" data-intro><h4>${t('Right now')} <em>${T.simulated ? t('sample data') : t('live')}</em></h4>
-      <div class="vit-list">${vit.map(x => `<button class="vit" data-comp="${x.comp}" data-vit="${x.id}"><span class="vi">${ic(x.id === 'net' ? (SH.compIcon(PC.components.find(c => c.id === 'wifi')) === 'ethernet' ? 'ethernet' : 'wifi') : x.ic)}</span><span class="vn">${x.n}</span><span class="vv">${dash}</span><span class="bar"><span></span></span></button>`).join('')}</div>
+      <div class="vit-list">${vitHTML(vit)}</div>
     </div>
   </aside>
 
@@ -68,7 +95,7 @@ function render() {
     </div>
   </aside>
 </div>`;
-  rows = vit.map(x => { const el = $(`.vit[data-vit="${x.id}"]`); return { x, el, s: new Spring(0, 90, 16), vv: $('.vv', el), bar: $('.bar>span', el) }; });
+  bindRows(vit);
   renderPending(); renderActs(); renderNext(); renderRecent(); bindNx();
   if (SH.syncWidgetButtons) SH.syncWidgetButtons();
   built = true;
@@ -110,8 +137,8 @@ function readVitals() {
     r.el.classList.toggle('hot', !!r.x.hot(v));
   });
   if (T.has('uptime')) $('#hUp').textContent = fmtUp(v.uptime);
-  const temps = [T.has('cpuTemp') ? `CPU ${Math.round(v.cpuTemp)} °C` : null, T.has('gpuTemp') ? `GPU ${Math.round(v.gpuTemp)} °C` : null].filter(Boolean);
-  const hot = (v.cpuTemp ?? 0) > 90 || (v.gpuTemp ?? 0) > 85;
+  const g = gv(v), temps = [T.has('cpuTemp') ? `CPU ${Math.round(v.cpuTemp)} °C` : null, g.gpuTemp != null ? `GPU ${Math.round(g.gpuTemp)} °C` : null].filter(Boolean);
+  const hot = (v.cpuTemp ?? 0) > 90 || (g.gpuTemp ?? 0) > 85;
   $('#hTemp').textContent = temps.length ? (hot ? t('high, {temp}', { temp: temps[0] }) : t('normal, {temp}', { temp: temps[0] })) : dash;
 }
 SH.tele.on(() => { if (state.view === 'home') readVitals(); });
@@ -123,7 +150,7 @@ tickers.add(dt => {
    opens it like a click */
 home.addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && e.target.matches && e.target.matches('.healthp[data-health]')) { e.preventDefault(); e.target.click(); } });
 home.addEventListener('click', e => {
-  const v = e.target.closest('.vit[data-comp]'); if (v) { SH.openComponent(v.dataset.comp, v); return; }
+  const v = e.target.closest('.vit[data-comp]'); if (v) { SH.openComponent(v.dataset.comp, v, v.dataset.card ? { card: v.dataset.card } : undefined); return; }
   const a = e.target.closest('[data-act-go]'); if (a) { SH.activity.open(a.dataset.actGo, { tab: a.dataset.tab || '' }); return; }
   const hc = e.target.closest('.healthp[data-health]'); if (hc) { if (SH.health) SH.health.open(hc); else SH.go('monitor', { tab: 'health' }); return; }
   const p = e.target.closest('[data-go]'); if (p) SH.go(p.dataset.go, { tab: p.dataset.tab });
@@ -357,6 +384,7 @@ async function refreshPC(force) {
     });
     if (comps) {
       const chip = $('.stage-head .chip', home); if (chip) chip.textContent = PC.components.length;
+      const box = $('.vit-list', home); if (box) { const vit = vitals(); box.innerHTML = vitHTML(vit); bindRows(vit); readVitals(); }
       const id = current && current.id;
       if (id && state.view === 'home') { try { current.unmount && current.unmount(); } catch (e) { console.error(e); } if (currentWrap) currentWrap.remove(); current = null; currentWrap = null; mountVariant(id, false); }
     }

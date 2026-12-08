@@ -16,10 +16,12 @@ const CFG = {
       T.has('cpuTemp') ? (T.v.cpuTempSrc && T.v.cpuTempSrc !== 'acpi' ? t('from {app}', { app: T.v.cpuTempSrc }) : '') : ryzenNoIgpu() ? t('Your Ryzen has no built-in graphics, so AMD’s graphics driver can’t report its temperature, and Windows doesn’t either. Reading it needs a kernel driver, which StellarHub doesn’t install because antivirus software flags them. Open HWiNFO (with Shared Memory Support on), Core Temp or LibreHardwareMonitor and StellarHub reads the temperature from it.') : t('Windows does not report the processor temperature on this PC. Open LibreHardwareMonitor, HWiNFO (with shared memory on) or Core Temp and StellarHub will read it from there.')],
       [t('Power draw'), f('cpuPower', fmt1, ' W')], [t('Busy threads'), t('{n} of {total}', { n: (v().threads || []).filter(x => x > .5).length, total: (v().threads || []).length })]],
     actions: [[t('View in Live Monitor'), 'monitor', 'cpu', 'monitor'], [t('What is using it'), 'monitor', 'processes', 'list']] },
-  gpu: { big: () => [f('gpu'), t('% usage')], chart: { key: 'gpu', max: 100, label: t('Usage over the last minute') },
-    stats: () => [[t('Temperature'), f('gpuTemp', undefined, ' °C')], [t('Power draw'), f('gpuPower', undefined, ' W')], [t('Video memory'), T.has('vram') ? t('{used} of {total} GB', { used: fmt1(v().vram), total: v().vramTotal || '–' }) : dash], [t('Clock'), f('gpuClock', fmt1, ' GHz')]],
-    /* every other dedicated card, each with its own live values (issue #10: an RX 7900 XTX and an RX 6900 XT) */
-    list: () => otherGpus().map(o => ['gpu', o.name, gpuLine(o)]), listLive: true,
+  /* the card the sheet shows (gsel: Home's choice when it opens) and every other dedicated card, each with its own live
+     values; tapping one shows it here and on Home (issue #10: an RX 7900 XTX and an RX 6900 XT) */
+  gpu: { title: () => (gsel() && !gsel().main ? gsel().name : null), big: () => [fg('gpu'), t('% usage')],
+    chart: { key: 'gpu', data: () => { const c = gsel(); return (c && !c.main && SH.gpuSel.hist(c.id)) || T.hist.gpu; }, max: 100, label: t('Usage over the last minute') },
+    stats: () => [[t('Temperature'), fg('gpuTemp', undefined, ' °C')], [t('Power draw'), fg('gpuPower', undefined, ' W')], [t('Video memory'), has(gv().vram) ? t('{used} of {total} GB', { used: fmt1(gv().vram), total: gv().vramTotal || '–' }) : dash], [t('Clock'), fg('gpuClock', fmt1, ' GHz')]],
+    list: () => otherGpus().map(o => ['gpu', o.name, gpuLine(o), o.id]), listLive: true,
     actions: [[t('Check for a new driver'), 'drivers', 'updates', 'drivers'], [t('View in Live Monitor'), 'monitor', 'gpu', 'monitor']] },
   ram: { big: () => [f('ram', fmt1), t('of {n} GB in use', { n: Math.round(v().ramTotal || 0) })], chart: { key: 'ram', max: () => v().ramTotal || 16, label: t('Usage over the last minute') },
     stats: () => [[t('In use'), T.has('ram') ? SH.fmtPct(v().ram / (v().ramTotal || 1) * 100) : dash], [t('Committed'), f('ramCommit', fmt1, ' GB')], [t('Cached'), f('ramCache', fmt1, ' GB')],
@@ -50,14 +52,22 @@ const CFG = {
 /* a Ryzen without graphics of its own (5900X, 5800X3D...): no AMD graphics driver reports its temperature (issue #10) */
 function ryzenNoIgpu() { const g = comp('gpu'), igpu = ((g.rows || []).find(r => r[0] === 'Integrated') || [, ''])[1];
   return /\b(ryzen|threadripper)\b/i.test(comp('cpu').title || '') && !/amd|radeon/i.test(igpu || '') && !/amd radeon(\(tm\))? graphics|radeon \d{3}m/i.test(g.title || ''); }
-/* the other dedicated cards (pc_info's gpu.others) and their values in telemetry's gpus, matched by PCI place */
-function otherGpus() { return (comp('gpu').others || []).filter(o => o.kind === 'discrete'); }
+/* the graphics cards (js/gpusel.js: pc_info's gpu and its other dedicated cards, matched to telemetry's gpus by PCI
+   place), the one the sheet shows and its live values */
+let gcard = null;
+const has = x => x !== null && x !== undefined && !Number.isNaN(x);
+const gcards = () => (SH.gpuSel ? SH.gpuSel.list() : []);
+function gsel() { const l = gcards(); return l.find(c => c.id === gcard) || l[0] || null; }
+const gv = () => (SH.gpuSel && gsel() ? SH.gpuSel.live(gsel()) : T.v);
+const fg = (k, fn = x => Math.round(x), suf = '') => { const x = gv()[k]; return has(x) ? fn(x) + suf : dash; };
+function otherGpus() { const on = (gsel() || {}).id; return gcards().filter(c => c.id !== on); }
 function gpuLine(o) {
-  const all = v().gpus || [], at = o.loc && all.find(c => c.loc && String(c.loc) === String(o.loc)), same = all.slice(1).filter(c => c.name === o.name);
-  const c = at || (same.length === 1 ? same[0] : {}), n = x => x != null && !Number.isNaN(x), tot = c.vramTotal || o.vram;
-  return [n(c.gpu) ? SH.fmtPct(c.gpu) : dash, n(c.temp) ? Math.round(c.temp) + ' °C' : dash, n(c.power) ? Math.round(c.power) + ' W' : dash,
-    tot ? t('{used} of {total} GB', { used: n(c.vram) ? fmt1(c.vram) : dash, total: tot }) : dash].join(' · ');
+  const c = SH.gpuSel ? SH.gpuSel.live(o) : {}, tot = c.vramTotal || o.vram;
+  return [has(c.gpu) ? SH.fmtPct(c.gpu) : dash, has(c.gpuTemp) ? Math.round(c.gpuTemp) + ' °C' : dash, has(c.gpuPower) ? Math.round(c.gpuPower) + ' W' : dash,
+    tot ? t('{used} of {total} GB', { used: has(c.vram) ? fmt1(c.vram) : dash, total: tot }) : dash].join(' · ');
 }
+/* the specs of a card that is not the main one: what pc_info knows of it */
+const otherSpecs = o => [...(o.vram ? [['Memory', `${o.vram} GB`]] : []), ['Driver', o.driver || '–']];
 const ICON = { sys: 'windows', wifi: 'wifi', ssd: 'ssd' };
 
 const root = document.createElement('div'); root.className = 'cs-o'; root.innerHTML = '<div class="cs-scrim"></div><div class="cs" role="dialog" aria-modal="true"></div>';
@@ -107,14 +117,15 @@ async function refreshThumbs(gen = ++thumbGen) {
 async function html(id) {
   const c = comp(id), k = CFG[id] || {};
   const [bv, bl] = k.big ? k.big() : ['', ''];
-  const rows = c.rows || [];
+  const g = id === 'gpu' ? gsel() : null, rows = g && !g.main ? otherSpecs(g) : c.rows || [];
   const left = k.wide ? await displaysHTML() : `
         <div class="cs-big"><b id="csBig">${bv}</b><span>${esc(bl)}</span></div>
         ${k.stats ? `<div class="cs-stats">${k.stats().map(([a, b, hint]) => `<div><span>${a}</span><b${hint ? ` title="${esc(hint)}"` : ''}>${b}</b></div>`).join('')}</div>` : ''}
         ${id === 'cpu' ? '<div data-ct-slot hidden></div>' /* "Turn on CPU temperature" (js/cputemp.js) when none arrives */ : ''}
         ${k.chart ? `<div class="cs-chart"><span>${k.chart.label}</span><canvas></canvas></div>` : ''}
         ${k.meter ? `<div class="cs-meter"><div><span>${k.meter().label}</span><b>${T.has('batteryHealth') ? SH.fmtPct(k.meter().v * 100) : dash}</b></div><div class="bar ok"><span style="transform:scaleX(0)"></span></div></div>` : ''}
-        ${k.list ? `<div class="cs-list">${k.list().map(([i, a, b]) => `<div><span class="ri">${ic(i)}</span><span><b>${esc(a)}</b>${b ? `<small>${esc(b)}</small>` : ''}</span></div>`).join('')}</div>` : ''}`;
+        ${k.list ? `<div class="cs-list">${k.list().map(([i, a, b, card]) => { const inner = `<span class="ri">${ic(i)}</span><span><b>${esc(a)}</b>${b ? `<small>${esc(b)}</small>` : ''}</span>`;
+          return card ? `<button class="cs-pick" data-card="${esc(card)}" title="${esc(t('Show this card'))}">${inner}${ic('chev')}</button>` : `<div>${inner}</div>`; }).join('')}</div>` : ''}`;
   return `<header class="cs-h"><span class="cs-ic">${ic(ICON[id] || id)}</span><div class="cs-t"><span>${esc(c.name)}</span><h2 id="csTitle">${esc((k.title && k.title()) || c.title)}</h2></div>
       <button class="iconbtn cs-x" aria-label="${t('Close')}">${ic('x')}</button></header>
     <div class="cs-b${k.wide ? ' wide' : ''}">
@@ -138,7 +149,7 @@ function drawChart(t) {
   if (!open || !chart) return; const k = CFG[open].chart; const c = chart, r = c.getBoundingClientRect(); if (!r.width) return;
   const d = Math.min(2, devicePixelRatio || 1); if (c.width !== Math.round(r.width * d)) { c.width = Math.round(r.width * d); c.height = Math.round(r.height * d); }
   const ctx = c.getContext('2d'); ctx.setTransform(d, 0, 0, d, 0, 0); ctx.clearRect(0, 0, r.width, r.height);
-  const data = T.hist[k.key].slice(-86); const mx = typeof k.max === 'function' ? k.max() : k.max; const max = mx || Math.max(1, ...data) * 1.15;
+  const data = (k.data ? k.data() : T.hist[k.key]).slice(-86); const mx = typeof k.max === 'function' ? k.max() : k.max; const max = mx || Math.max(1, ...data) * 1.15;
   const frac = state.settings.intensity === 'min' ? 0 : Math.min(1, (t - lastTick) / ((+state.settings.teleRate || 1000))); const step = r.width / (data.length - 3);
   const col = getComputedStyle(document.documentElement).getPropertyValue('--accent2').trim() || '#9ED6FF';
   ctx.strokeStyle = document.documentElement.dataset.mode === 'light' ? getComputedStyle(document.documentElement).getPropertyValue('--line').trim() : 'rgba(170,200,245,.07)'; for (let i = 1; i < 4; i++) { const y = Math.round(r.height * i / 4) + .5; ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(r.width, y); ctx.stroke(); }
@@ -156,9 +167,10 @@ function findOrigin(id, given) {
   if (ok(fromPointer)) return fromPointer;
   return [...document.querySelectorAll(`#v-home [data-comp="${id}"]`)].find(ok) || null;
 }
-async function openComponent(id, given) {
+async function openComponent(id, given, opt) {
   if (!CFG[id]) { SH.go('monitor'); return; }
   if (open) close(true);
+  if (id === 'gpu') gcard = (opt && opt.card) || ((SH.gpuSel && SH.gpuSel.chosen()) || {}).id || null;
   open = id; origin = findOrigin(id, given);
   sheet.innerHTML = await html(id); if (open !== id) return;
   chart = $('.cs-chart canvas', sheet); root.classList.add('on'); sheet.classList.toggle('wide', !!CFG[id].wide);
@@ -190,8 +202,19 @@ function close(instant) {
   } else a = anim(sheet, [{ transform: 'none', opacity: 1 }, { transform: 'scale(.94)', opacity: 0 }], { d: 220 });
   a.finished.then(() => { if (!open) { root.classList.remove('on'); $$('.cs-h, .cs-b', sheet).forEach(el => el.getAnimations().forEach(x => x.cancel())); } if (was) was.style.visibility = ''; }).catch(() => { if (was) was.style.visibility = ''; });
 }
+/* another card in the Graphics sheet: shown in its place, and on Home too (the setting homeGpu) */
+async function showCard(id) {
+  if (open !== 'gpu' || id === (gsel() || {}).id) return;
+  gcard = id; if (SH.gpuSel) SH.gpuSel.pick(id);
+  const body = await html('gpu'); if (open !== 'gpu') return;
+  sheet.innerHTML = body; chart = $('.cs-chart canvas', sheet);
+  $$('.cs-h > *, .cs-l > *, .cs-r > *', sheet).forEach((el, i) => anim(el, [{ opacity: 0, transform: 'translate3d(0,6px,0)' }, { opacity: 1, transform: 'none' }], { d: 320, delay: i * 25, e: EASE.spring }));
+  SH.sound('tab_switch');
+  const next = $('.cs-pick', sheet) || $('.cs-x', sheet); if (next) next.focus({ preventScroll: true });
+}
 root.addEventListener('click', e => {
   if (e.target === scrim || e.target.closest('.cs-x')) { close(); return; }
+  const pk = e.target.closest('.cs-pick[data-card]'); if (pk) { showCard(pk.dataset.card); return; }
   /* the module it opens makes the sound (navigate), not the sheet closing on the way */
   const b = e.target.closest('[data-m]'); if (b) { SH.sound.claim(); close(); setTimeout(() => SH.go(b.dataset.m, { tab: b.dataset.tab }), 160 * SH.motion()); }
 });

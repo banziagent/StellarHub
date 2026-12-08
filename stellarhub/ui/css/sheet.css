@@ -34,6 +34,11 @@
 .cs-list .ri svg{width:var(--ic-m);height:var(--ic-m)}
 .cs-list b{display:block;font-weight:500;font-size:var(--fs-sm)}
 .cs-list small{display:block;font-size:var(--fs-cap);color:var(--mute)}
+/* another graphics card (issue #10): tapping it shows that card in the sheet */
+.cs-list>.cs-pick{display:flex;align-items:center;gap:var(--sp-md);padding:8px 10px;border-radius:var(--r-m);background:var(--raise);border:1px solid transparent;color:inherit;font:inherit;text-align:left;width:100%;cursor:pointer;transition:background .18s,border-color .18s}
+.cs-list>.cs-pick>span:nth-child(2){flex:1;min-width:0}
+.cs-list>.cs-pick>svg{width:var(--ic-s);height:var(--ic-s);color:var(--faint);flex:none}
+.cs-list>.cs-pick:hover,.cs-list>.cs-pick:focus-visible{background:var(--raise2);border-color:var(--line2)}
 .cs-r{padding:20px 24px 24px;display:flex;flex-direction:column}
 .cs-r h4{font-size:var(--fs-sm);font-weight:600;color:color-mix(in oklab,var(--ink) 86%,var(--mute));margin-bottom:12px}
 .cs-r dl{display:grid;grid-template-columns:auto 1fr;gap:var(--sp-sm) var(--sp-lg);font-size:var(--fs-body)}

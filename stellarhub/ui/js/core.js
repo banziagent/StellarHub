@@ -46,6 +46,9 @@ const DEFAULTS = {
      window's page is let go ('0': never). On for every tier: reopening then costs about a second behind the start
      screen, once, and gives back every WebView2 process. */
   trayFree: '10',
+  /* 3.4. Two or more graphics cards (issue #10, js/gpusel.js): the one Home shows (its PCI place; '' = the main card) and
+     Settings > Home > Show every graphics card */
+  homeGpu: '', homeGpuAll: false,
 };
 /* fxPaused: the Gaming profile's "Calm StellarHub" (effInt() is 'min': nothing loops); profileLite: the Quiet profile's
    Lighter effects (telemetry.js); profile: 'normal' | 'gaming' | 'quiet'. The engine is the truth: SH.emit('profile',

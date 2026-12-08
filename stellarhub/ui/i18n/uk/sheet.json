@@ -116,5 +116,6 @@
   "The processor’s temperature shows up in a few seconds.": "Температура процесора з'явиться за кілька секунд.",
   "Offer to turn on CPU temperature": "Пропонувати увімкнути температуру ЦП",
   "When Windows doesn’t report the processor’s temperature, Home and Live Monitor suggest PawnIO, a free driver StellarHub can read it through.": "Якщо Windows не повідомляє температуру процесора, на головній і в моніторингу з'явиться пропозиція встановити PawnIO — безкоштовний драйвер, через який StellarHub може її читати.",
-  "Read through PawnIO (by namazso, installed only if you choose to) with LibreHardwareMonitorLib (MPL-2.0), which includes PawnIO’s modules (LGPL-2.1).": "Читається через PawnIO (від namazso, встановлюється, лише якщо ви так вирішите) за допомогою LibreHardwareMonitorLib (MPL-2.0), до якої входять модулі PawnIO (LGPL-2.1)."
+  "Read through PawnIO (by namazso, installed only if you choose to) with LibreHardwareMonitorLib (MPL-2.0), which includes PawnIO’s modules (LGPL-2.1).": "Читається через PawnIO (від namazso, встановлюється, лише якщо ви так вирішите) за допомогою LibreHardwareMonitorLib (MPL-2.0), до якої входять модулі PawnIO (LGPL-2.1).",
+  "Show this card": "Показати цю карту"
 }

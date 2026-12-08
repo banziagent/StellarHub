@@ -104,5 +104,7 @@
   "1 check could not finish.": "1 vérification n'a pas pu aboutir.",
   "{n} checks could not finish.": "{n} vérifications n'ont pas pu aboutir.",
   "Check-up": "Vérification complète",
-  "Check everything: drivers, updates, cleanup, startup and privacy": "Tout vérifier : pilotes, mises à jour, nettoyage, démarrage et confidentialité"
+  "Check everything: drivers, updates, cleanup, startup and privacy": "Tout vérifier : pilotes, mises à jour, nettoyage, démarrage et confidentialité",
+  "Show the next graphics card": "Afficher la carte graphique suivante",
+  "{n} graphics cards": "{n} cartes graphiques"
 }
