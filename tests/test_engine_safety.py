@@ -166,6 +166,12 @@ UP_TABLE = ("Name  Id        Version  Available  Source\n"
 
 
 class WingetFailures(unittest.TestCase):
+    def setUp(self):
+        # winget's own path (4.0.0: on macOS / Linux scan_apps goes to the package managers instead)
+        p = mock.patch.object(U, "_packages", return_value=None)
+        p.start()
+        self.addCleanup(p.stop)
+
     def test_check_failed(self):
         self.assertTrue(U.check_failed(0x8A150002, "Failed when opening source(s)", []))
         self.assertTrue(U.check_failed(0x8A150006, "", []))

@@ -97,7 +97,7 @@ jobs:
         timeout-minutes: 10
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y -qq packagekit packagekit-tools flatpak dpkg-dev
+          sudo apt-get install -y -qq packagekit flatpak dpkg-dev
           sudo mkdir -p /etc/polkit-1/rules.d
           echo 'polkit.addRule(function (a, s) { if (s.user == "runner" && a.id.indexOf("org.freedesktop.packagekit.") == 0) return polkit.Result.YES; });' \
             | sudo tee /etc/polkit-1/rules.d/49-stellarhub-ci.rules

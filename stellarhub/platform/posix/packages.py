@@ -384,7 +384,13 @@ def softwareupdate_list(job=None):
     text = out + "\n" + err
     if code != 0 and "No new software available" not in text:
         return [], last_line(err, out) or "softwareupdate"
-    return parse_softwareupdate(text), None
+    rows = parse_softwareupdate(text)
+    import platform as _platform
+    now = _platform.mac_ver()[0]
+    for r in rows:   # macOS itself: the version it updates from is this one (the tool only says the new one)
+        if now and r["name"].startswith("macOS") and not r["from"]:
+            r["from"] = now
+    return rows, None
 
 
 def open_macos_updates():

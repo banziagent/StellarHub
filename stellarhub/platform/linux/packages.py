@@ -33,7 +33,7 @@ def managers():
     else:
         pk = bool(_p.which("pkcon"))
         out.append({"id": "packagekit", "name": "PackageKit", "found": pk, "scope": "system",
-                    "install": "" if pk else "packagekit-tools"})
+                    "install": "" if pk else "packagekit"})
     return out
 
 
@@ -49,7 +49,7 @@ def system_updates(job=None):
         return {"tool": None if missing else "pacman", "items": rows, "error": err, "missing": missing,
                 "manual": False, "whole": True, "reboot": False}
     if not _p.which("pkcon"):
-        return {"tool": None, "items": [], "error": None, "missing": "packagekit-tools", "manual": False,
+        return {"tool": None, "items": [], "error": None, "missing": "packagekit", "manual": False,
                 "whole": False, "reboot": False}
     rows, err = _p.pkcon_updates(job)
     return {"tool": "packagekit", "items": rows, "error": err, "missing": None, "manual": False, "whole": False,

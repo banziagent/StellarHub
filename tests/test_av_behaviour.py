@@ -36,6 +36,8 @@ class CommandLines(unittest.TestCase):
         bad = re.compile(r'"-(ExecutionPolicy|ep|WindowStyle|w|EncodedCommand|enc|e)"', re.I)
         for path, text in _sources():
             for m in bad.finditer(text):
+                if text[:m.start()].endswith('osascript", '):
+                    continue   # macOS' AppleScript runner (platform/posix, 4.0.0): its -e is the script, no PowerShell
                 self.fail(f"{path}: {m.group(0)}")
 
     def test_no_looping_console_tools_for_readings(self):

@@ -86,6 +86,23 @@ class Live(unittest.TestCase):
             self.assertEqual(s["tool"], "packagekit")
             self.assertIsNone(s["error"])
 
+    def diagnose(self):
+        """What the tool itself says, with the layer's environment and with the runner's (a failure's evidence)."""
+        import subprocess
+        from stellarhub.platform.posix import packages as P
+        cmd = {"macos": ["brew", "outdated", "--json=v2", "--greedy-auto-updates"],
+               "linux": ["pkcon", "--plain", "get-updates"]}[platform.OS]
+        exe = P.which(cmd[0])
+        if not exe:
+            print("diagnose:", cmd[0], "not found", flush=True)
+            return
+        if platform.OS == "macos":
+            print("diagnose: Homebrew's lists are", P._brew_lists_age(), "s old", flush=True)
+        code, out, err = P.run([exe, *cmd[1:]], timeout=180)
+        print(f"diagnose, layer env: exit {code}\n{out[-3000:]}\nstderr: {err[-2000:]}", flush=True)
+        r = subprocess.run([exe, *cmd[1:]], capture_output=True, text=True, timeout=180, stdin=subprocess.DEVNULL)
+        print(f"diagnose, runner env: exit {r.returncode}\n{r.stdout[-3000:]}\nstderr: {r.stderr[-2000:]}", flush=True)
+
     def test_3_update_the_test_package(self):
         spec = os.environ.get("STELLARHUB_PKG_TEST")
         if not spec:
@@ -95,6 +112,8 @@ class Live(unittest.TestCase):
             (lambda: self.pk.system_updates(Job())["items"])
         rows = [r for r in read() if spec["name"] in (r["name"], r["ref"], r["ref"].split("/")[-1])]
         show("the test package", rows)
+        if not rows:
+            self.diagnose()
         self.assertEqual(len(rows), 1, "the older version installed by the workflow is listed")
         row = rows[0]
         self.assertEqual(row["to"], spec["to"])

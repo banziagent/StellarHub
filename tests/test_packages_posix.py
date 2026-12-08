@@ -180,9 +180,9 @@ class MissingTools(unittest.TestCase):
         self.assertEqual((o["items"], o["errors"]), ([], {}))
         self.assertFalse(any(m["found"] for m in o["managers"]))
         self.assertEqual({m["id"]: m["install"] for m in o["managers"]},
-                         {"flatpak": "flatpak", "snap": "snapd", "packagekit": "packagekit-tools"})
+                         {"flatpak": "flatpak", "snap": "snapd", "packagekit": "packagekit"})
         s = lin.system_updates(Job())
-        self.assertEqual((s["tool"], s["items"], s["error"], s["missing"]), (None, [], None, "packagekit-tools"))
+        self.assertEqual((s["tool"], s["items"], s["error"], s["missing"]), (None, [], None, "packagekit"))
         self.assertFalse(lin.open_system_updates())
 
     def test_macos(self):
