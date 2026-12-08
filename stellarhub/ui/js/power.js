@@ -16,7 +16,7 @@
 (() => {
 const { $, $$, esc, ic } = SH;
 const t = SH.t;
-const IN_APP = !!(window.chrome && window.chrome.webview);
+const IN_APP = !!SH.inApp;
 let S = { plan: null, count: null, needed: null, notice: null };
 let skew = 0;           /* engine clock - this page's clock, in s */
 let cdH = null, cdTimer = 0;

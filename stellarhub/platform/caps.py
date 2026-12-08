@@ -60,7 +60,7 @@ ENGINE = {
     "adl": "cpuTempOffer", "appx": False, "authenticode": False, "autopilot": "autopilot", "backups": "backups",
     "benchmark": "benchmark", "debloat": "optimizer", "drivers": "drivers", "fakepc": True, "hangar": "hangar",
     "health": "health", "jobs": True, "lhm": "cpuTempOffer", "monitor": "monitor", "ntfs": "storage.fastScan",
-    "optimizer": "optimizer", "pcfit": True, "privacy": "privacy", "profiles": "profiles", "ps": False,
+    "optimizer": "optimizer", "pcfit": True, "powerctl": False, "privacy": "privacy", "profiles": "profiles", "ps": False,
     "removal": "remover", "remover": "remover", "secstatus": "privacy", "selfupdate": "selfUpdate",
     "sensors": "cpuTempOffer", "startapps": "optimizer", "storage": "storage", "system": "home",
     "telemetry": True, "updater": "updater", "weekly": "weekly", "wevt": False, "wingetfail": "updater",
