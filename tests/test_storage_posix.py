@@ -232,5 +232,31 @@ class OnThisSystem(unittest.TestCase):
         self.assertTrue(os.path.exists(p))                       # never deleted for good on macOS / Linux
 
 
+class NoDeleteForGoodOffered(unittest.TestCase):
+    """macOS / Linux: a file that cannot go to the Trash answers noBin and noPermanent; the interface then never asks
+    "Delete permanently?" (Largest files) nor offers it in the toast (Duplicates): the engine's reason is shown."""
+
+    def test_the_engine_says_so(self):
+        if not platform.POSIX:
+            self.skipTest("macOS / Linux")
+        root = tempfile.mkdtemp(prefix="sh_nobin_")
+        self.addCleanup(shutil.rmtree, root, True)
+        p = os.path.join(root, "x.txt")
+        with open(p, "w") as fh:
+            fh.write("x")
+        with mock.patch.object(storage, "can_recycle", return_value=(False, "drive")), \
+                mock.patch.object(storage, "_protected", return_value=None):   # (macOS' temp folder is under /var)
+            r = storage.trash(p)
+        self.assertEqual((r["ok"], r.get("noBin"), r.get("noPermanent")), (False, True, True))
+        self.assertTrue(os.path.exists(p))
+
+    def test_the_interface_does_not_offer_it(self):
+        here = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        with open(os.path.join(here, "stellarhub", "ui", "js", "modules", "storage.js"), encoding="utf-8") as fh:
+            src = fh.read()
+        self.assertEqual(src.count("r.noBin && !r.noPermanent"), 2)   # Largest files' question, Duplicates' toast
+        self.assertNotIn("if (r && r.noBin) {", src)
+
+
 if __name__ == "__main__":
     unittest.main()

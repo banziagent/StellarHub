@@ -1043,7 +1043,9 @@ async function renderBig(el) {
     if (!await askInRow(row, T('Recycle it?'), T('Recycle'))) return;
     const path = fullPath(n); let r = await toTrash(path); let perm = false;
     const resetRow = () => { const b = $('.st-ba', row); if (b) b.innerHTML = $('.st-ba', document.createRange().createContextualFragment(bigRow(n))).innerHTML; };
-    if (r && r.noBin) {          // no Recycle Bin here: nothing was deleted; only an explicit yes deletes it for good
+    /* no Recycle Bin here: nothing was deleted; only an explicit yes deletes it for good. Where the system never deletes
+       for good (macOS, Linux: noPermanent) the question is not asked: the engine's answer says why it stayed */
+    if (r && r.noBin && !r.noPermanent) {
       resetRow();
       if (!await askInRow(row, T('This drive has no Recycle Bin. Delete permanently?'), T('Delete permanently'))) return;
       r = await toTrash(path, true); perm = true;
@@ -1199,7 +1201,9 @@ async function cleanGroups(groups, el) {
       const paths = dupPaths(d).filter(p => !d.gone.has(p));  /* a retry skips the copies already in the Recycle Bin */
       for (const p of paths) {
         const r = await toTrashCopy(p, keep);
-        if (r && r.ok) { moved.push(p); d.gone.add(p); freed += d.size; } else if (r && r.noBin) nobin.push({ d, p }); else { failed.push(r && r.error); if (r && r.keepGone) break; }
+        /* noBin: offered "Delete permanently" afterwards, except where the system never deletes for good (noPermanent:
+           macOS, Linux), which counts as a copy that could not be moved, with the engine's reason */
+        if (r && r.ok) { moved.push(p); d.gone.add(p); freed += d.size; } else if (r && r.noBin && !r.noPermanent) nobin.push({ d, p }); else { failed.push(r && r.error); if (r && r.keepGone) break; }
       }
       if (dupPaths(d).every(p => d.gone.has(p))) finishGroup(d, el);
     } finally { d.busy = false; }
