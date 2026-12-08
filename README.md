@@ -283,7 +283,8 @@ Checker, Benchmark Testing and Device Tester; the modules that change Windows it
 | Linux, any distribution | `StellarHub-x.y.z-x86_64.AppImage`: make it executable (`chmod +x`) and run it | yes, in place (if you can write its folder) |
 | Debian, Ubuntu, Mint, Pop!_OS | `stellarhub_x.y.z_amd64.deb`: `sudo apt install ./stellarhub_x.y.z_amd64.deb` | yes, asking for your password |
 
-Every file has its `.sha256` and its signature (`.sig`), like the Windows ones
+The AppImage uses the graphics libraries every Linux desktop already has (Mesa/OpenGL, X11's xcb, Wayland); the
+`.deb` lists them as dependencies. Every file has its `.sha256` and its signature (`.sig`), like the Windows ones
 ([Updates and security](#-updates-and-security)).
 
 **Opening it the first time on macOS.** The Mac version is not notarized by Apple yet (it is signed "ad hoc", which

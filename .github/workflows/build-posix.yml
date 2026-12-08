@@ -32,6 +32,10 @@ env:
   PYTHONUTF8: '1'
   PYTHONDONTWRITEBYTECODE: '1'
 
+defaults:
+  run:
+    shell: bash   # with pipefail: a start check piped into tee still fails the step
+
 jobs:
   build-linux:
     runs-on: ubuntu-22.04
