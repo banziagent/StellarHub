@@ -246,7 +246,8 @@ SH.pageFree = {
 
 /* ---------- the public calls ---------- */
 /* 4.0.0: where administrator mode means nothing to StellarHub (SH.caps 'admin'), there is nothing to ask: go ahead */
-SH.requireAdmin = (reason, o = {}) => { if (state.admin || !SH.has('admin')) return true; prompt(reason, o); return false; };
-SH.adminFirst = async (reason, o = {}) => { if (state.admin || !SH.has('admin')) return true; const r = await prompt(reason, o); return r !== 'relaunch'; };
+const noAdmin = () => !!SH.has && !SH.has('admin');   /* (a page without core.js's SH.has: as on Windows) */
+SH.requireAdmin = (reason, o = {}) => { if (state.admin || noAdmin()) return true; prompt(reason, o); return false; };
+SH.adminFirst = async (reason, o = {}) => { if (state.admin || noAdmin()) return true; const r = await prompt(reason, o); return r !== 'relaunch'; };
 SH.resume = { register, ticket, prompt, take, restore, valid, simulate, actions: () => [...actions.keys()], get open() { return dlg ? dlg.o : null; }, get resuming() { return resuming; }, helpers };
 })();
