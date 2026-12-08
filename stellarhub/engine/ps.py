@@ -8,9 +8,12 @@ import subprocess
 import threading
 import time
 
+from .. import platform as _platform
 from ..i18n import tr
 
-NO_WINDOW = 0x08000000
+# CREATE_NO_WINDOW. macOS / Linux (4.0.0): 0, the only creationflags subprocess takes there (a console program
+# opens no window anyway), so run() and the modules that pass it work on any system
+NO_WINDOW = 0 if _platform.POSIX else 0x08000000
 _PRE = ("$ProgressPreference='SilentlyContinue'; $ErrorActionPreference='Continue'; "
         "[Console]::OutputEncoding=[Text.Encoding]::UTF8; ")
 # At startup several modules query Windows at once; a dozen PowerShell processes in parallel starve each
@@ -63,8 +66,16 @@ def kill_tree(p):
     """Kills a process and everything it started (an installer launched by winget, a child of PowerShell)."""
     try:
         if p.poll() is None:
-            subprocess.run(["taskkill", "/T", "/F", "/PID", str(p.pid)], capture_output=True, timeout=15,
-                           creationflags=NO_WINDOW)
+            if _platform.POSIX:     # no taskkill there: its children through psutil, then itself below
+                import psutil
+                for c in psutil.Process(p.pid).children(recursive=True):
+                    try:
+                        c.kill()
+                    except psutil.Error:
+                        pass
+            else:
+                subprocess.run(["taskkill", "/T", "/F", "/PID", str(p.pid)], capture_output=True, timeout=15,
+                               creationflags=NO_WINDOW)
     except Exception:
         pass
     try:

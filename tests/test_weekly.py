@@ -19,6 +19,7 @@ from unittest import mock
 
 from stellarhub import config, settings
 from stellarhub.engine import autopilot, weekly
+from tests import windows_only
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 UTC = timezone.utc
@@ -405,6 +406,7 @@ class Content(Base):
         s["autopilotRoutines"] = [{"id": "r", "acts": [{"k": "clean"}]}]
         self.assertIsNone(weekly.pick_tip(s, now))
 
+    @windows_only   # System Restore (caps health.restorePoints)
     def test_restore_point_and_slower_startup_tips(self):
         now = SUNDAY
         s = {"autopilotRoutines": [{"id": "r", "acts": [{"k": "clean"}]}]}

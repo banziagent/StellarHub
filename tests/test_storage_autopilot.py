@@ -4,6 +4,7 @@ Everything runs in temp folders; SHFileOperation and the registry are mocked: no
 import os
 import shutil
 import struct
+import sys
 import tempfile
 import time
 import types
@@ -11,6 +12,7 @@ import unittest
 from unittest import mock
 
 from stellarhub.engine import autopilot, ntfs, storage
+from tests import windows_only
 
 
 class FakeJob:
@@ -58,6 +60,7 @@ class Protected(unittest.TestCase):
                   os.path.join(pf, "Foo")):
             self.assertTrue(self.blocked(p), p)
 
+    @windows_only   # the Windows profile's layout (AppData, ProgramData, C:\)
     def test_user_and_data_roots(self):
         pd = os.environ.get("ProgramData", r"C:\ProgramData")
         prof = os.path.expanduser("~")
@@ -65,6 +68,7 @@ class Protected(unittest.TestCase):
                   os.path.join(prof, "Documents"), "C:\\"):
             self.assertTrue(self.blocked(p), p)
 
+    @unittest.skipIf(sys.platform == "darwin", "macOS: the temp folder and the test run's home are under /var, which Storage protects")
     def test_other_users(self):
         other = os.path.join(os.path.dirname(os.path.expanduser("~")), "SomeoneElse", "Docs", "a.txt")
         self.assertTrue(self.blocked(other))
@@ -74,6 +78,7 @@ class Protected(unittest.TestCase):
         for p in (r"D:\$Recycle.Bin\S-1-5-21\$R1.txt", r"E:\System Volume Information\x", r"Z:\$RECYCLE.BIN"):
             self.assertTrue(self.blocked(p), p)
 
+    @unittest.skipIf(sys.platform == "darwin", "macOS: the temp folder and the test run's home are under /var, which Storage protects")
     def test_a_normal_file_is_allowed(self):
         d = tmpdir(self)
         f = os.path.join(d, "big.iso")
@@ -90,13 +95,15 @@ class Recycle(unittest.TestCase):
 
     def test_no_bin_means_nothing_is_deleted(self):
         with mock.patch.object(storage, "can_recycle", return_value=(False, "drive")), \
-                mock.patch.object(storage, "_shell_delete") as sd:
+                mock.patch.object(storage, "_protected", return_value=None), \
+                mock.patch.object(storage, "_shell_delete") as sd:   # (_protected: macOS' temp folder is under /var)
             r = storage.trash(self.f)
         self.assertFalse(r["ok"])
         self.assertTrue(r.get("noBin"))
         sd.assert_not_called()
         self.assertTrue(os.path.exists(self.f))
 
+    @windows_only   # SHFileOperation (macOS/Linux: the Trash, test_storage_posix)
     def test_recycle_goes_with_undo(self):
         with mock.patch.object(storage, "can_recycle", return_value=(True, "")), \
                 mock.patch.object(storage, "_shell_delete", return_value=True) as sd:
@@ -104,6 +111,7 @@ class Recycle(unittest.TestCase):
         self.assertTrue(r["ok"])
         sd.assert_called_once_with(os.path.abspath(self.f), undo=True)
 
+    @windows_only   # deleting for good exists only on Windows (test_storage_posix: refused elsewhere)
     def test_permanent_only_when_asked(self):
         with mock.patch.object(storage, "can_recycle", return_value=(False, "drive")), \
                 mock.patch.object(storage, "_shell_delete", return_value=True) as sd:
@@ -119,6 +127,7 @@ class Recycle(unittest.TestCase):
         self.assertFalse(r["ok"])
         sd.assert_not_called()
 
+    @windows_only   # the Recycle Bin's drive types and quota
     def test_can_recycle_rules(self):
         with mock.patch.object(storage, "_drive_type", return_value=2):          # removable
             self.assertEqual(storage.can_recycle(self.f), (False, "drive"))
@@ -132,6 +141,7 @@ class Recycle(unittest.TestCase):
                 mock.patch.object(storage, "_bin_settings", return_value=(False, 10 * 1024 * 1024)):
             self.assertEqual(storage.can_recycle(self.f), (True, ""))
 
+    @windows_only   # $Recycle.Bin's $I records
     def test_restore_skips_an_odd_recycle_bin_record(self):
         # a truncated $I file (odd length) raised UnicodeDecodeError out of restore(); it must just be skipped
         import io
@@ -155,6 +165,7 @@ class Recycle(unittest.TestCase):
         self.assertTrue(r["ok"], r)
         self.assertTrue(rep.call_args[0][0].endswith("$Rgood.txt"))
 
+    @windows_only
     def test_default_bin_size_is_windows_own(self):
         # 10% of the first 40 GB + 5% of the rest: on 1 TB that is ~53 GB, not 100 GB (Windows deletes bigger items
         # for good, silently)
@@ -241,6 +252,7 @@ class Scans(unittest.TestCase):
             fh.write("{not json")
         self.assertIsNone(storage.last_scan(self.d))                       # a damaged snapshot: no date, no error
 
+    @windows_only   # Windows' program folders (macOS/Linux have their own list: SKIP_DUP_POSIX)
     def test_duplicates_skip_programs_and_games(self):
         # the temp folder itself lives under AppData, which the real rules skip: leave that marker out for this test
         for p in (mock.patch.object(storage, "SKIP_PROGRAMS", tuple(x for x in storage.SKIP_PROGRAMS if x != "\\appdata\\")),
@@ -258,6 +270,7 @@ class Scans(unittest.TestCase):
         self.assertTrue(all("docs" in c["path"] for c in res["groups"][0]["copies"]))
         self.assertEqual(res["skippedPrograms"], 4)
 
+    @windows_only
     def test_dup_skipped_paths(self):
         for p in (r"C:\Program Files\X\a.dll", r"C:\Program Files (x86)\X\a.dll", r"C:\ProgramData\X\a.dll",
                   r"C:\Users\u\AppData\Local\X\a.dll", r"D:\SteamLibrary\steamapps\common\g\a.pak",
@@ -415,6 +428,7 @@ class DiskScanAction(unittest.TestCase):
         self.assertIs(st._duplicates.call_args[0][2], st.scan_private.return_value)
 
 
+@windows_only   # Autopilot's old-downloads step (Autopilot is Windows-only)
 class OldDownloads(unittest.TestCase):
     def setUp(self):
         self.base = tmpdir(self)

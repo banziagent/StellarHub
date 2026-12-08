@@ -7,6 +7,7 @@ import unittest
 from unittest import mock
 
 from stellarhub.engine import storage
+from tests import windows_only
 from tests.test_storage_autopilot import FakeJob, write
 
 
@@ -27,7 +28,10 @@ class Snapshots(unittest.TestCase):
     def test_lookalike_folders_get_their_own_files(self):
         keys = {storage._key(p) for p in (r"C:\Users\a b", r"C:\Users\a-b", r"C:\Users\a_b")}
         self.assertEqual(len(keys), 3)
-        self.assertEqual(storage._key(r"C:\Users\A B"), storage._key(r"c:\users\a b"))  # same folder, any case
+
+    @windows_only   # Windows' paths ignore case; macOS/Linux folders that differ in case may be two folders
+    def test_the_same_folder_in_any_case_is_one_file(self):
+        self.assertEqual(storage._key(r"C:\Users\A B"), storage._key(r"c:\users\a b"))
 
     def test_a_damaged_snapshot_does_not_stop_the_next_one(self):
         os.makedirs(self.data)

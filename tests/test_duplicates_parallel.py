@@ -213,7 +213,7 @@ class StableOrder(unittest.TestCase):
             blob = os.urandom(5000 + i)
             for name in (f"z\\zeta{i}.bin", f"a\\alpha{i}.bin", f"m\\mu{i}.bin"):
                 self.put(name, blob)
-                os.utime(os.path.join(self.d, name), (stamp, stamp))   # the same date: only the path can decide
+                os.utime(os.path.join(self.d, *name.split("\\")), (stamp, stamp))   # the same date: only the path can decide
         for i in range(3):                  # equal waste (size x (copies - 1)) in different groups
             blob = os.urandom(8000)
             self.put(f"q\\{i}\\b.dat", blob)
