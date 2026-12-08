@@ -148,6 +148,8 @@ jobs:
           done
           brew tap-new stellarhub/ci
           brew developer off || true
+          # Homebrew loads formulae of a third-party tap only once it is trusted (as a person does: brew trust <tap>)
+          brew trust stellarhub/ci || echo "brew trust: $?"
           TAP="$(brew --repository)/Library/Taps/stellarhub/homebrew-ci"; T="$TAP/Formula"
           commit() { git -C "$TAP" add -A && git -C "$TAP" -c user.name=ci -c user.email=ci@example.invalid commit -qm "$1"; }
           formula() {
