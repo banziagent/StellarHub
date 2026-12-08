@@ -1,5 +1,5 @@
 /* StellarHub · the "new version" dialog (js/selfupdate.js) */
-.su-ov{position:fixed;inset:0;z-index:90;display:grid;place-items:center;padding:24px;background:color-mix(in oklab,var(--void) 62%,transparent);backdrop-filter:blur(6px)}
+.su-ov{position:fixed;inset:0;z-index:90;display:grid;place-items:center;padding:24px;background:color-mix(in oklab,var(--void) 62%,transparent);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px)}
 .su-box{width:min(560px,100%);max-height:min(640px,calc(100vh - 48px));display:flex;flex-direction:column;padding:0;overflow:hidden;
   background:radial-gradient(420px 200px at 100% 0%,color-mix(in oklab,var(--accent2) 10%,transparent),transparent 70%),
              radial-gradient(360px 180px at 0% 100%,color-mix(in oklab,var(--accent) 8%,transparent),transparent 70%),var(--deep);

@@ -35,7 +35,7 @@
 #v-tester .k .rip{position:absolute;left:50%;top:50%;width:36px;height:36px;margin:-18px 0 0 -18px;border-radius:50%;background:var(--accent2);pointer-events:none}
 #v-tester .esc-ring{position:absolute;left:0;right:0;bottom:0;height:3px;background:var(--warn);transform:scaleX(0);transform-origin:0 50%}
 #v-tester .kb-stage{position:relative}
-#v-tester .kb-cover{position:absolute;inset:0;overflow:auto;padding:6px;display:grid;place-items:safe center;border-radius:var(--r-m);text-align:center;background:color-mix(in oklab,var(--deep) 78%,transparent);backdrop-filter:blur(3px);z-index:2}
+#v-tester .kb-cover{position:absolute;inset:0;overflow:auto;padding:6px;display:grid;place-items:safe center;border-radius:var(--r-m);text-align:center;background:color-mix(in oklab,var(--deep) 78%,transparent);-webkit-backdrop-filter:blur(3px);backdrop-filter:blur(3px);z-index:2}
 #v-tester .kb-cover>div{max-width:440px;display:flex;flex-direction:column;align-items:center;gap:var(--sp-sm)}
 #v-tester .kb-cover b{font:500 var(--fs-h2) var(--display);letter-spacing:-.02em}
 #v-tester .kb-cover span{color:var(--mute);font-size:var(--fs-sm);margin-bottom:8px}

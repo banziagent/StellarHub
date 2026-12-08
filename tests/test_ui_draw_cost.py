@@ -179,7 +179,7 @@ class CalmHomeWithLighterEffects(unittest.TestCase):
         base = read("css", "base.css")
         pad = read("css", "gamepad.css")
         self.assertIn('html[data-lite="1"] #padHints{-webkit-backdrop-filter:none;backdrop-filter:none;', pad)
-        self.assertIn('html[data-lite="1"] .bug-pop{backdrop-filter:none', base)
+        self.assertIn('html[data-lite="1"] .bug-pop{-webkit-backdrop-filter:none;backdrop-filter:none', base)
 
 
 if __name__ == "__main__":

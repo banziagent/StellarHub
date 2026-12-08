@@ -302,7 +302,7 @@ html[data-int=min] #v-updater .u-qrow.st-inst .u-qbar>span{animation:none}
 #v-updater .u-nurl{list-style:none;margin-left:-14px}
 
 /* confirm several installs */
-#v-updater .u-confirm{position:absolute;inset:-6px -30px 0;z-index:40;display:grid;place-items:center;background:color-mix(in srgb,var(--scrim) 55%,transparent);backdrop-filter:blur(4px)}
+#v-updater .u-confirm{position:absolute;inset:-6px -30px 0;z-index:40;display:grid;place-items:center;background:color-mix(in srgb,var(--scrim) 55%,transparent);-webkit-backdrop-filter:blur(4px);backdrop-filter:blur(4px)}
 #v-updater .u-cbox{width:min(520px,92%);padding:22px 22px 18px;background:var(--deep);border-color:var(--line2);box-shadow:0 40px 100px -30px color-mix(in srgb,var(--shade) 90%,transparent)}
 #v-updater .u-cbox h3{font:500 var(--fs-h3) var(--display);letter-spacing:-.015em;margin-bottom:8px}
 #v-updater .u-cbox>p{font-size:var(--fs-sm);line-height:1.5}

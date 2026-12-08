@@ -153,7 +153,7 @@
 #v-hangar .hg-sfoot .btn svg{width:var(--ic-s);height:var(--ic-s)}
 
 /* ---------------- dialogs ---------------- */
-#v-hangar .hg-dlg{position:absolute;inset:0;z-index:60;display:grid;place-items:center;background:color-mix(in srgb,var(--scrim) 55%,transparent);backdrop-filter:blur(6px)}
+#v-hangar .hg-dlg{position:absolute;inset:0;z-index:60;display:grid;place-items:center;background:color-mix(in srgb,var(--scrim) 55%,transparent);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px)}
 #v-hangar .hg-dbox{width:min(540px,92%);max-height:86%;display:flex;flex-direction:column;padding:22px 24px 20px;background:var(--deep);border-color:var(--line2);box-shadow:0 40px 90px -30px color-mix(in srgb,var(--shade) 90%,transparent)}
 #v-hangar .hg-dbox.wide{width:min(780px,94%)}
 #v-hangar .hg-dbox h3{font:500 var(--fs-h3)/1.25 var(--display);letter-spacing:-.01em;margin-bottom:8px}

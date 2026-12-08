@@ -747,14 +747,14 @@ html[data-lite="1"] .sheet,html[data-lite="1"] .pal{box-shadow:0 16px 40px -18px
 .bug-btn:hover,.bug-btn[aria-expanded=true]{color:var(--ink);opacity:1;background:var(--raise2)}
 .bug-btn:focus-visible{color:var(--ink);opacity:1;outline-offset:1px;border-radius:var(--r-xs)}
 .bug-pop{position:fixed;left:14px;bottom:44px;z-index:75;width:min(320px,calc(100vw - 28px));padding:16px 18px 14px;
-  box-shadow:var(--rim),var(--lift-hi);backdrop-filter:blur(18px) saturate(1.2);transform-origin:12px 100%}
+  box-shadow:var(--rim),var(--lift-hi);-webkit-backdrop-filter:blur(18px) saturate(1.2);backdrop-filter:blur(18px) saturate(1.2);transform-origin:12px 100%}
 .bug-pop h3{font:600 var(--fs-lg)/1.25 var(--display);color:var(--ink);margin-bottom:6px}
 .bug-pop p{color:var(--mute);font-size:var(--fs-sm);line-height:1.45;margin-bottom:var(--sp-md)}
 .bug-acts{display:flex;justify-content:flex-end;gap:var(--sp-sm);flex-wrap:wrap}
-html[data-lite="1"] .bug-pop{backdrop-filter:none;background:var(--deep)}
+html[data-lite="1"] .bug-pop{-webkit-backdrop-filter:none;backdrop-filter:none;background:var(--deep)}
 /* the administrator prompt (js/admin-resume.js): in the middle of the window, above everything (the settings sheet too) */
 .ar-o{position:fixed;inset:0;z-index:92;display:grid;place-items:center;padding:24px}
-.ar-o .ar-s{position:absolute;inset:0;background:color-mix(in oklab,var(--void) 62%,transparent);backdrop-filter:blur(6px)}
+.ar-o .ar-s{position:absolute;inset:0;background:color-mix(in oklab,var(--void) 62%,transparent);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px)}
 .ar{position:relative;width:min(470px,100%);padding:26px 26px 20px;border-radius:var(--r-l);
   background:radial-gradient(400px 190px at 100% 0%,color-mix(in oklab,var(--accent2) 11%,transparent),transparent 70%),
              radial-gradient(340px 170px at 0% 100%,color-mix(in oklab,var(--accent) 8%,transparent),transparent 70%),var(--deep);
@@ -768,7 +768,7 @@ html[data-lite="1"] .bug-pop{backdrop-filter:none;background:var(--deep)}
 .ar-always:hover .check{border-color:color-mix(in oklab,var(--ink) 40%,transparent)}
 .ar p.ar-note{font-size:var(--fs-sm);color:var(--faint);margin:2px 0 0 28px}
 .ar-a{display:flex;justify-content:flex-end;gap:var(--sp-sm);margin-top:18px;flex-wrap:wrap}
-html[data-lite="1"] .ar-o .ar-s{backdrop-filter:none}
+html[data-lite="1"] .ar-o .ar-s{-webkit-backdrop-filter:none;backdrop-filter:none}
 
 /* rolling numbers (SH.rollNumber): every character in its own column; the old one leaves up, the new one arrives from below */
 rn-c{display:inline-block;position:relative;overflow:clip;clip-path:inset(0);white-space:pre;vertical-align:baseline;font-variant-numeric:tabular-nums;font-feature-settings:"tnum" 1}

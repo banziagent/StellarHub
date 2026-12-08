@@ -31,7 +31,7 @@ html.pad-mode .view :is(button,[role=button]):focus,html.pad-mode .view :is(butt
 html.pad-hints{--dockspace:138px}
 #padHints{position:fixed;left:50%;bottom:96px;transform:translateX(-50%);z-index:120;display:none;align-items:center;gap:16px;
   max-width:calc(100vw - 32px);padding:4px 18px;border-radius:var(--r-pill);pointer-events:none;white-space:nowrap;
-  background:color-mix(in oklab,var(--deep) 86%,transparent);border:1px solid var(--line2);backdrop-filter:blur(12px);
+  background:color-mix(in oklab,var(--deep) 86%,transparent);border:1px solid var(--line2);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);
   box-shadow:0 14px 40px -16px color-mix(in srgb,var(--shade) 70%,transparent)}
 html.pad-mode #padHints.on{display:flex}
 /* lighter effects (round 5): the only blur left without its plain twin; a denser fill instead, as the other overlays (base.css) */
