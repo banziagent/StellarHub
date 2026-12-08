@@ -23,7 +23,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 UI = os.path.join(ROOT, "stellarhub", "ui")
 
 # keys the interface asks for that caps.py does not list yet: they exist on Windows only (js/core.js says the same)
-UI_ONLY = {"settings.tools", "power", "trayFree", "monitor.health", "health.antivirus"}
+UI_ONLY = set()   # every key the interface asks about is in caps.py (the 3.4.0 ones were added there)
 
 
 def read(*p):

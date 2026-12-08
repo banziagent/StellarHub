@@ -39,6 +39,12 @@ FEATURES = {
     "health.restorePoints": "Health / Weekly report: System Restore points",
     "weekly": "the Weekly report (engine/weekly.py)",
     "backups": "registry and service backups (engine/backups.py, js/backups.js)",
+    # 3.4.0 pieces the interface asks about (WP-C)
+    "settings.tools": "Settings > Windows tools",
+    "power": "shut down / restart / sleep at a time and the restart guard (engine/powerctl.py, js/power.js)",
+    "trayFree": "Settings > Performance > Free memory in the tray (pagefree.py)",
+    "monitor.health": "Live Monitor > Health: Windows' event log and device problems",
+    "health.antivirus": "Home's health card: the antivirus row",
 }
 
 _POSIX_FEATURES = {
@@ -46,6 +52,7 @@ _POSIX_FEATURES = {
     "autostart": True, "selfUpdate": False, "taskbarProgress": False, "profiles": False, "cpuTempOffer": False,
     "monitor.dns": False, "monitor.batteryReport": True, "storage.fastScan": False, "storage.restore": True,
     "health": True, "health.restorePoints": False, "weekly": True, "backups": False,
+    "settings.tools": False, "power": False, "trayFree": False, "monitor.health": False, "health.antivirus": False,
 }
 _TABLE = {
     "windows": ({m: True for m in MODULES}, {f: True for f in FEATURES}),
