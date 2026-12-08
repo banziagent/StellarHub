@@ -128,14 +128,18 @@ def stream(cmd, job=None, on_line=None, timeout=3600, env=None):
     t = threading.Thread(target=reader, daemon=True)
     t.start()
     t0 = time.monotonic()
-    while p.poll() is None:
-        if (job is not None and getattr(job, "cancelled", False)) or time.monotonic() - t0 > timeout:
-            _kill(p)
-            t.join(5)
-            return None, "\n".join(lines)
-        time.sleep(.2)
-    t.join(5)
-    return p.returncode, "\n".join(lines)
+    try:
+        while p.poll() is None:
+            if (job is not None and getattr(job, "cancelled", False)) or time.monotonic() - t0 > timeout:
+                _kill(p)
+                t.join(5)
+                return None, "\n".join(lines)
+            time.sleep(.2)
+        t.join(5)
+        return p.returncode, "\n".join(lines)
+    finally:
+        if not t.is_alive():   # (a child still writing keeps the pipe: its reader ends with it)
+            p.stdout.close()
 
 
 def last_line(*texts):

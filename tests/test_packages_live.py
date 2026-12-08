@@ -57,6 +57,9 @@ class Live(unittest.TestCase):
 
     def test_1_outdated_in_the_pages_shape_in_30_s(self):
         print("\nmanagers:", json.dumps(self.pk.managers()), flush=True)
+        if platform.OS == "macos":
+            from stellarhub.platform.posix import packages as P
+            print("Homebrew's lists are", P._brew_lists_age(), "s old", flush=True)
         t0 = time.monotonic()
         o = self.pk.outdated(Job())
         took = time.monotonic() - t0
@@ -103,6 +106,11 @@ class Live(unittest.TestCase):
         print(f"diagnose, layer env: exit {code}\n{out[-3000:]}\nstderr: {err[-2000:]}", flush=True)
         r = subprocess.run([exe, *cmd[1:]], capture_output=True, text=True, timeout=180, stdin=subprocess.DEVNULL)
         print(f"diagnose, runner env: exit {r.returncode}\n{r.stdout[-3000:]}\nstderr: {r.stderr[-2000:]}", flush=True)
+        if platform.OS == "macos":
+            for extra in (["tap"], ["info", "--json=v2", "stellarhub/ci/shci-test"], ["outdated", "--verbose", "--formula"],
+                          ["config"]):
+                code, out, err = P.run([exe, *extra], timeout=120)
+                print(f"diagnose, brew {' '.join(extra)}: exit {code}\n{out[-2500:]}\nstderr: {err[-1500:]}", flush=True)
 
     def test_3_update_the_test_package(self):
         spec = os.environ.get("STELLARHUB_PKG_TEST")

@@ -130,7 +130,10 @@ class Parsers(unittest.TestCase):
         rows = P.parse_pkgcli_updates(fixture("pkgcli_list_updates.jsonl"))
         check_rows(self, rows)
         by = {r["name"]: r for r in rows}
-        self.assertEqual(list(by), ["openssl", "tzdata", "libglib2.0-0t64", "linux-generic", "stellarhub-ci-test"])
+        self.assertEqual(list(by), ["openssl", "tzdata", "libglib2.0-0t64", "linux-generic", "stellarhub-ci-test", "bsdutils",
+                                    "kubectl"])   # (the last two: as Ubuntu 26.04 prints them)
+        self.assertEqual(by["bsdutils"]["ref"], "bsdutils;1:2.41.3-3ubuntu2.4;amd64;ubuntu-resolute-updates-main")
+        self.assertEqual(by["tzdata"]["pub"], "resolute-updates")
         self.assertEqual(by["openssl"]["cat"], "security")
         self.assertEqual(by["openssl"]["ref"], "openssl;3.5.3-1ubuntu2;amd64;resolute-security")
         self.assertEqual(by["openssl"]["id"], "packagekit:openssl.amd64")
@@ -357,7 +360,7 @@ class Reading(unittest.TestCase):
                 self.run_map({"pkgcli --json --no-color list-updates": (0, fixture("pkgcli_list_updates.jsonl"), "")}):
             s = lin.system_updates(Job())
             self.assertTrue([m for m in lin.managers() if m["id"] == "packagekit"][0]["found"])
-        self.assertEqual((s["tool"], len(s["items"]), s["error"]), ("packagekit", 5, None))
+        self.assertEqual((s["tool"], len(s["items"]), s["error"]), ("packagekit", 7, None))
         with mock.patch.object(P, "which", side_effect=lambda n: f"/usr/bin/{n}" if n in tools else None), \
                 self.run_map({"pkgcli --json --no-color list-updates": (1, '{"error":"Cannot connect to PackageKit"}\n', "")}):
             self.assertEqual(lin.system_updates(Job())["error"], "Cannot connect to PackageKit")
