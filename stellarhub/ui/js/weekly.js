@@ -9,7 +9,7 @@
 (() => {
 const { esc, ic } = SH;
 const t = SH.t;
-const IN_APP = !!(window.chrome && window.chrome.webview);
+const IN_APP = !!SH.inApp; // inside the app, not sample mode (core.js decides)
 let last = null;   /* the last report, for the palette's `when` and the toast */
 
 /* ---------- sample mode: a week made up, so the sheet can be seen and tested in a browser ---------- */

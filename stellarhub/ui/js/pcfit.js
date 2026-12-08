@@ -111,7 +111,7 @@ if (typeof window === 'undefined' || !window.document || !window.SH || !SH.state
 const { $, $$, state, esc, ic } = SH;
 const t = SH.t, tc = (s, v) => SH.tc('pcfit', s, v);
 const S = () => state.settings;
-const IN_APP = !!(window.chrome && window.chrome.webview);
+const IN_APP = !!SH.inApp; // inside the app, not sample mode (core.js decides)
 const Q = (() => { try { return IN_APP ? '' : new URLSearchParams(location.search).get('fit') || ''; } catch { return ''; } })();
 const SAMPLE = {
   light: { tier: 'light', sig: 'sample:4|16|integrated|0|SSD|pc', facts: [{ id: 'cpu', limit: 'weak', cores: 2, threads: 4, ghz: .9 }, { id: 'ram', limit: null, gb: 16 }, { id: 'gpu', limit: 'mid', kind: 'integrated', vram: null }, { id: 'disk', limit: null, kind: 'SSD' }] },

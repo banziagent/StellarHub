@@ -524,7 +524,7 @@ except Exception:  # noqa: BLE001
     DOM = ""
 
 SETUP = r"""
-globalThis.chrome = { webview: {} };            /* inside the app: the engine answers */
+SH.inApp = true;                                /* inside the app (core.js decides it): the engine answers */
 const calls = [], toasts = [], went = [], acts = [], rows = [], listen = {}, clickCap = [];
 const _docAdd = document.addEventListener;
 document.addEventListener = (t, f, c) => { if (t === 'click') clickCap.push(f); else _docAdd(t, f, c); };

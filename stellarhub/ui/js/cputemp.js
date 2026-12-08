@@ -20,7 +20,7 @@
 (() => {
 const { $, $$, esc, ic, state } = SH;
 const t = SH.t;
-const IN_APP = !!(window.chrome && window.chrome.webview);
+const IN_APP = !!SH.inApp; // inside the app, not sample mode (core.js decides)
 const PAGE = 'https://pawnio.eu/';
 const SAMPLE = new URLSearchParams(location.search).get('cputemp');
 const SAMPLES = { install: ['not_installed', true], admin: ['not_installed', false], installed: ['need_admin', false],

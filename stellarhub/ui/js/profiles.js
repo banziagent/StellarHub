@@ -17,7 +17,7 @@
 const { $, $$, anim, EASE, ic, esc, state } = SH;
 const t = SH.t;
 const tc = (s, v) => SH.tc('profiles', s, v);
-const IN_APP = !!(window.chrome && window.chrome.webview);
+const IN_APP = !!SH.inApp; // inside the app, not sample mode (core.js decides)
 const Q = (() => { try { return IN_APP ? [] : (new URLSearchParams(location.search).get('pf') || '').split(','); } catch { return []; } })();
 
 SH.icons.add({

@@ -19,7 +19,7 @@ const STATUS = { good: t('good'), look: t('needs a look'), noav: t('no antivirus
 
 /* ---------- the engine, or the sample outside the app ---------- */
 let sample = null;   /* sample mode: { ack: Set, cleared } once the engine answered "not here" (never inside the app) */
-const IN_APP = !!(window.chrome && window.chrome.webview);
+const IN_APP = !!SH.inApp; // inside the app, not sample mode (core.js decides)
 async function eng(fn, ...args) {
   if (!sample) {
     let r;

@@ -282,7 +282,7 @@ class Ui(unittest.TestCase):
         return json.loads(r.stdout)
 
     SETUP = r"""
-      globalThis.location = { search: '' }; globalThis.chrome = { webview: {} };
+      globalThis.location = { search: '' }; SH.inApp = true;   /* inside the app (core.js decides it) */
       const store = {}; globalThis.sessionStorage = { getItem: k => store[k] ?? null, setItem: (k, v) => { store[k] = String(v); }, removeItem: k => { delete store[k]; } };
       const toasts = [], relaunched = [], always = [];
       let answer = false;

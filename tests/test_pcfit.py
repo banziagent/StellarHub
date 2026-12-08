@@ -185,7 +185,6 @@ NODE_STUB = r"""
 const store = {};
 const listeners = {};
 global.window = global; global.document = { hidden: false, activeElement: null };
-global.chrome = { webview: {} };                       /* inside the app */
 global.localStorage = { getItem: k => (k in store ? store[k] : null), setItem: (k, v) => { store[k] = String(v); } };
 global.matchMedia = () => ({ matches: false });
 global.location = { search: '' };
@@ -194,6 +193,7 @@ const DEFAULTS = (() => { const reduceMQ = { matches: false }; return eval('(' +
 const saved = [], toasts = [], applied = [];
 let ENGINE = null;
 global.SH = {
+  inApp: true,                                         /* inside the app (core.js decides it) */
   state: { settings: { ...DEFAULTS }, fxPaused: false }, DEFAULTS,
   $: () => null, $$: () => [], esc: s => s, ic: () => '', t: (s, v) => s, tc: (c, s) => s,
   on: (e, f) => { (listeners[e] ||= []).push(f); }, emit: (e, d) => (listeners[e] || []).forEach(f => f(d)),

@@ -28,7 +28,7 @@
 (() => {
 const { $, $$, state, anim, EASE, esc, ic } = SH;
 const t = SH.t;
-const IN_APP = !!(window.chrome && window.chrome.webview);
+const IN_APP = !!SH.inApp; // inside the app, not sample mode (core.js decides)
 const ACTION = /^[a-z]{2,24}\.[a-z][A-Za-z]{1,40}$/;
 const MAX_AGE = 120000;
 const actions = new Map();

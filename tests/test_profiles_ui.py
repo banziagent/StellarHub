@@ -40,7 +40,7 @@ const top = document.body.appendChild(new El('header')); top.className = 'top';
 const right = top.appendChild(new El('div')); right.className = 'right';
 const modePill = right.appendChild(new El('button')); modePill.setAttribute('id', 'modePill');
 if (process.env.IN_APP) {
-  globalThis.chrome = { webview: {} };
+  SH.inApp = true;   /* what core.js decides inside the app (4.0.0: no longer WebView2's window.chrome.webview) */
   SH.engine = async (mod, fn, ...args) => { engineCalls.push([mod, fn, ...args]); return globalThis.ENGINE[fn](...args); };
   SH.job = async (mod, fn, args, o) => { jobs.push([mod, fn, args]); if (o && o.onProgress) o.onProgress({ kind: 'progress', data: { step: 'power' } }); return globalThis.ENGINE.apply(...args); };
 }

@@ -15,7 +15,6 @@ PRELUDE = r"""
 globalThis.window = globalThis;
 const noop = () => {};
 globalThis.location = { search: START.search || '' };
-globalThis.chrome = START.inApp ? { webview: {} } : undefined;
 const listeners = {};
 const slots = [];
 globalThis.document = { addEventListener: (ev, fn) => { (listeners[ev] ||= []).push(fn); }, activeElement: null };
@@ -26,6 +25,7 @@ const rows = {};
 let sheet = null;
 const JOB = { result: START.jobResult, started: 0 };
 globalThis.SH = {
+  inApp: !!START.inApp,   /* inside the app (core.js decides it) */
   t: (s, v) => v ? s.replace(/\{(\w+)\}/g, (_, k) => v[k]) : s, esc: s => String(s), ic: n => `[${n}]`,
   $: () => null, $$: sel => sel === '[data-ct-slot]' ? slots : [],
   state: { admin: !!START.admin, settings: START.settings || {} },

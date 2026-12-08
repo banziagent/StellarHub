@@ -79,10 +79,18 @@ on('profile', d => {
 
 /* bridge to Python (window.pywebview.api); outside the app it falls back to localStorage */
 const api = () => (window.pywebview && window.pywebview.api) || null;
-/* Inside the app (WebView2 always exposes window.chrome.webview) the bridge to Python can take several seconds on
-   a slow start (elevated relaunch, first launch while Defender scans the files): wait for it, polling as a fallback
-   in case the ready event fired before this script ran. In a normal browser there is no bridge: sample mode. */
-const IN_APP = !!(window.chrome && window.chrome.webview);
+/* Inside the app the bridge to Python can take several seconds on a slow start (elevated relaunch, first launch while
+   Defender scans the files): wait for it, polling as a fallback in case the ready event fired before this script ran.
+   In a normal browser there is no bridge: sample mode.
+   SH.inApp (4.0.0) is the one place that decides "inside the app", read once as the page loads; the other files use it
+   instead of asking WebView2. Inside the app: WebView2 always exposes window.chrome.webview; on macOS (WKWebView) and
+   Linux (QtWebEngine) the app opens the page with ?app=1 (startup.page_url), as the bridge itself may come later;
+   and a bridge already there counts too. A normal browser has none of the three: sample mode, as before. */
+const IN_APP = (() => {
+  if (window.chrome && window.chrome.webview) return true;
+  try { if (new URLSearchParams(location.search).get('app') === '1') return true; } catch {}
+  return !!(window.pywebview && window.pywebview.api);
+})();
 const apiReady = new Promise(res => {
   if (api()) return res(api());
   addEventListener('pywebviewready', () => res(api()), { once: true });
@@ -1449,6 +1457,7 @@ Object.defineProperty(sound, 'ducked', { get: () => !!(snd.loop && snd.loop.duck
 const compIcon = c => !c ? 'cpu' : c.id === 'sys' ? 'windows'
   : c.id === 'wifi' && /ethernet|gbe\b|gigabit|\blan\b|2\.5 ?g|10 ?g/i.test(`${c.title || ''} ${(c.rows || []).flat().join(' ')}`) && !/wi-?fi|wireless|802\.11/i.test(c.title || '') ? 'ethernet' : c.id;
 window.SH = Object.assign(window.SH || {}, {
+  inApp: IN_APP,
   $, $$, ROOT, state, DEFAULTS, FACT, ORBIT, motion, effInt, on, emit, call, apiReady, loadSettings, sanitizeSettings, setSetting, compIcon,
   resolveMode, applyMode, tone,
   THEMES, themeName,
