@@ -919,6 +919,7 @@
  "Open": "Ouvrir",
  "optimizer|Open": "Ouvert",
  "to create the restore point and change services. Without it, those steps are skipped.": "pour créer le point de restauration et modifier les services. Sans lui, ces étapes sont ignorées.",
+ "to create the restore point, change services and set the plugged-in power mode while on battery. Without it, those steps are skipped.": "pour créer le point de restauration, modifier les services et régler le mode d’alimentation sur secteur pendant que vous êtes sur batterie. Sans lui, ces étapes sont ignorées.",
  "Checking which programs have files open… {i} of {n}": "Recherche des programmes qui ont des fichiers ouverts… {i} sur {n}",
  "Reading {name}… {i} of {n} folders": "Lecture de {name}… {i} dossiers sur {n}",
  "Measured {done} of {total} categories": "{done} catégories mesurées sur {total}",

@@ -268,71 +268,13 @@ html[data-int=min] #v-updater .u-qrow.st-inst .u-qbar>span{animation:none}
 #v-updater .u-cmdl{color:var(--mute)}
 #v-updater .u-dnote{font-size:var(--fs-sm)}
 
-/* schedule */
-#v-updater .u-sch{display:grid;grid-template-columns:minmax(0,1fr) clamp(280px,26vw,360px);gap:var(--sp-md);height:100%;min-height:0}
-#v-updater .u-scol{display:flex;flex-direction:column;gap:var(--sp-md);min-width:0}
-#v-updater .u-scol.u-scroll{padding:2px 6px 14px 2px}
-#v-updater .u-dep{display:flex;flex-direction:column;gap:var(--sp-md);transition:opacity calc(300ms*var(--f)),filter calc(300ms*var(--f))}
-#v-updater .u-dep.off{opacity:.4;filter:saturate(.3);pointer-events:none}
+/* the Store's own automatic updates row (Store tab); the schedule tab these rules once shared is gone (#47) */
 #v-updater .u-sopt{display:flex;align-items:center;gap:var(--sp-md);padding:8px 2px}
 #v-updater .u-sopt>div{flex:1;min-width:0}
 #v-updater .u-sopt b{display:block;font-weight:500;font-size:var(--fs-body)}
 #v-updater .u-sopt span:not(.u-si){display:block;font-size:var(--fs-sm);color:var(--mute)}
 #v-updater .u-si{width:30px;height:30px;flex:none;border-radius:var(--r-s);display:grid;place-items:center;background:var(--raise2);color:var(--mute)}
 #v-updater .u-si svg{width:var(--ic-m);height:var(--ic-m)}
-#v-updater .u-master{padding:12px 16px}
-#v-updater .u-master .u-si{background:color-mix(in oklab,var(--accent) 16%,transparent);color:var(--accent)}
-#v-updater .u-master b{font-size:var(--fs-body)}
-#v-updater .u-field{display:flex;align-items:center;gap:var(--sp-md);padding:8px 0}
-#v-updater .u-field>span{width:90px;flex:none;color:var(--mute);font-size:var(--fs-sm)}
-#v-updater .u-field .seg{flex:none}
-#v-updater .u-days{display:grid;grid-template-rows:0fr;transition:grid-template-rows calc(360ms*var(--f)) cubic-bezier(.16,1,.3,1),opacity calc(260ms*var(--f));opacity:0}
-#v-updater .u-days>div{overflow:hidden;min-height:0}
-#v-updater .u-days.on{grid-template-rows:1fr;opacity:1}
-#v-updater .u-days .seg button{padding:0 9px}
-#v-updater .u-win24{align-items:flex-start}
-#v-updater .u-range{flex:1;max-width:520px;padding-top:6px}
-#v-updater .u-24{position:relative;height:10px;border-radius:var(--r-s);background:var(--raise2);margin-bottom:26px}
-#v-updater .u-band{position:absolute;left:0;top:0;bottom:0;width:100%;transform-origin:0 50%;border-radius:var(--r-s);background:linear-gradient(90deg,var(--accent),color-mix(in oklab,var(--accent) 60%,var(--accent2)))}
-/* light mode: one hue, deep to light (the toned coral and ice would meet in a muddy middle) */
-html[data-mode=light] #v-updater .u-band{background:linear-gradient(90deg,var(--accent),color-mix(in oklab,var(--accent) 60%,var(--brand)))}
-#v-updater .u-24 i{position:absolute;top:16px;transform:translateX(-50%);font-style:normal;font-size:var(--fs-cap);color:var(--faint)}
-#v-updater .u-24 i:first-of-type{transform:none}
-#v-updater .u-24 i:last-of-type{transform:translateX(-100%)}
-#v-updater .u-rr{display:grid;grid-template-columns:1fr 1fr;gap:var(--sp-lg)}
-#v-updater .u-rr label{display:flex;align-items:center;gap:var(--sp-sm);font-size:var(--fs-sm);color:var(--mute)}
-#v-updater .u-rr b{width:44px;color:var(--ink);font-weight:500;text-align:right}
-#v-updater input[type=range]{flex:1;min-width:0;-webkit-appearance:none;appearance:none;height:22px;background:transparent;cursor:pointer}
-#v-updater input[type=range]::-webkit-slider-runnable-track{height:4px;border-radius:var(--r-xs);background:var(--raise3)}
-#v-updater input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:16px;height:16px;margin-top:-6px;border-radius:50%;background:var(--ink);border:3px solid var(--accent);transition:transform calc(160ms*var(--f)) var(--e-snap)}
-#v-updater input[type=range]:hover::-webkit-slider-thumb{transform:scale(1.15)}
-#v-updater input[type=range]:active::-webkit-slider-thumb{transform:scale(1.3)}
-#v-updater .u-excl{display:flex;flex-wrap:wrap;gap:var(--sp-sm);padding:4px 0 10px}
-#v-updater .u-xchip{padding-right:4px;color:var(--ink)}
-#v-updater .u-xchip button{width:20px;height:20px;border-radius:50%;display:grid;place-items:center;color:var(--faint);transition:background-color calc(140ms*var(--f)),color calc(140ms*var(--f))}
-#v-updater .u-xchip button:hover{background:var(--raise3);color:var(--ink)}
-#v-updater .u-xchip svg{width:var(--ic-xs);height:var(--ic-xs)}
-#v-updater .u-addx{position:relative}
-#v-updater .u-addmenu{top:36px;left:0;max-height:260px;overflow:auto;transform-origin:10% 0}
-#v-updater .u-scol2{display:flex;flex-direction:column;gap:var(--sp-md);min-height:0;min-width:0}
-#v-updater .u-scol2>.u-next{flex:none}
-#v-updater .u-scol2>.u-fp{flex:1;padding:14px 8px 8px;min-height:170px}
-#v-updater .u-scol2{overflow:auto;padding-bottom:4px}
-#v-updater .u-24 i{white-space:nowrap}
-#v-updater .u-scol2 .rt b,#v-updater .u-scol2 .rt span{white-space:normal}
-#v-updater .u-next{padding:18px}
-#v-updater .u-nexttxt b{display:block;font:500 var(--fs-h2)/1.2 var(--display);letter-spacing:-.02em;margin-top:4px}
-#v-updater .u-nexttxt b::first-letter{text-transform:uppercase}
-#v-updater .u-nexttxt>span{display:block;margin-top:4px}
-#v-updater .u-nexttxt p{margin-top:10px;font-size:var(--fs-sm)}
-#v-updater .u-week{display:grid;grid-template-columns:repeat(7,1fr);gap:6px;margin-top:18px}
-#v-updater .u-wd{display:flex;flex-direction:column;align-items:center;gap:var(--sp-sm);padding:10px 0;border-radius:var(--r-s);background:var(--raise);font-size:var(--fs-cap);color:var(--faint);transition:background-color calc(200ms*var(--f)),color calc(200ms*var(--f))}
-#v-updater .u-wd i{width:8px;height:8px;border-radius:50%;background:var(--raise3)}
-#v-updater .u-wd.on{color:var(--ink)}
-#v-updater .u-wd.on i{background:var(--accent2)}
-#v-updater .u-wd.next{background:color-mix(in oklab,var(--accent) 14%,transparent)}
-#v-updater .u-wd.next i{background:var(--accent);box-shadow:0 0 0 3px var(--acc-soft)}
-#v-updater .u-nfoot{margin-top:14px;font-size:var(--fs-sm)}
 
 /* real program icons */
 #v-updater .u-tile.img{background:var(--raise2);border-color:var(--line);padding:5px}

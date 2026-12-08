@@ -919,6 +919,7 @@
  "Open": "打开",
  "optimizer|Open": "已打开",
  "to create the restore point and change services. Without it, those steps are skipped.": "以创建还原点并更改服务。没有它，这些步骤将被跳过。",
+ "to create the restore point, change services and set the plugged-in power mode while on battery. Without it, those steps are skipped.": "以创建还原点、更改服务，并在使用电池时设置接通电源时的电源模式。没有它，这些步骤将被跳过。",
  "Checking which programs have files open… {i} of {n}": "正在检查哪些程序打开了文件… {i} / {n}",
  "Reading {name}… {i} of {n} folders": "正在读取{name}… {i} / {n} 个文件夹",
  "Measured {done} of {total} categories": "已测量 {done} / {total} 个类别",

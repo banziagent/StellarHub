@@ -919,6 +919,7 @@
  "Open": "開く",
  "optimizer|Open": "起動中",
  "to create the restore point and change services. Without it, those steps are skipped.": "復元ポイントの作成とサービスの変更に必要です。管理者モードでない場合、これらの手順はスキップされます。",
+ "to create the restore point, change services and set the plugged-in power mode while on battery. Without it, those steps are skipped.": "復元ポイントの作成、サービスの変更、およびバッテリー駆動中に電源接続時の電源モードを設定するのに必要です。管理者モードでない場合、これらの手順はスキップされます。",
  "Checking which programs have files open… {i} of {n}": "ファイルを開いているプログラムを確認中… {i} / {n}",
  "Reading {name}… {i} of {n} folders": "{name}を読み取り中… {i} / {n} フォルダー",
  "Measured {done} of {total} categories": "{done} / {total} カテゴリを測定済み",

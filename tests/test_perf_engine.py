@@ -194,6 +194,10 @@ class PowerModeOverlayTests(unittest.TestCase):
             src = fh.read()
         step = re.search(r"\{ id: 'power', t: t\('Power mode when plugged in: best performance'\).*", src).group(0)
         self.assertIn("admin: DB.perf.plugged === false", step)
+        # #47: the administrator question before Optimize everything names that step when it is the reason to ask
+        ask = re.search(r"const powerAdmin = .*?\)\)\) return;", src, re.S).group(0)
+        self.assertIn("s.id === 'power' && s.admin && chosen.includes('power')", ask)
+        self.assertIn("set the plugged-in power mode while on battery", ask)
 
 
 if __name__ == "__main__":

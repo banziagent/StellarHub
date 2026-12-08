@@ -919,6 +919,7 @@
   "Open": "Открыть",
   "optimizer|Open": "Открыто",
   "to create the restore point and change services. Without it, those steps are skipped.": "чтобы создать точку восстановления и изменить службы. Без этого такие шаги пропускаются.",
+  "to create the restore point, change services and set the plugged-in power mode while on battery. Without it, those steps are skipped.": "чтобы создать точку восстановления, изменить службы и задать режим питания от сети, пока ПК работает от батареи. Без этого такие шаги пропускаются.",
   "Checking which programs have files open… {i} of {n}": "Проверка программ с открытыми файлами… {i} из {n}",
   "Reading {name}… {i} of {n} folders": "Чтение {name}… папок: {i} из {n}",
   "Measured {done} of {total} categories": "Измерено категорий: {done} из {total}",

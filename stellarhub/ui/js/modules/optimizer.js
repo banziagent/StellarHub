@@ -589,7 +589,11 @@ function showPlan(el) {
     $('#optGo', right).addEventListener('click', async () => {
       const chosen = $$('.pstep', right).filter(r => $('.check', r).classList.contains('on')).map(r => r.dataset.step);
       /* asked before it starts (reopening as administrator halfway would cut it off): Not now runs it without those steps */
-      if (!state.admin && steps.some(s => s.admin && chosen.includes(s.id)) && !await SH.adminFirst(t('to create the restore point and change services. Without it, those steps are skipped.'))) return;
+      /* on battery the power step needs it too: then the question says so (#47) */
+      const powerAdmin = steps.some(s => s.id === 'power' && s.admin && chosen.includes('power'));
+      if (!state.admin && steps.some(s => s.admin && chosen.includes(s.id)) && !await SH.adminFirst(powerAdmin
+        ? t('to create the restore point, change services and set the plugged-in power mode while on battery. Without it, those steps are skipped.')
+        : t('to create the restore point and change services. Without it, those steps are skipped.'))) return;
       runPlan(el, steps.filter(s => chosen.includes(s.id)));
     });
   });
