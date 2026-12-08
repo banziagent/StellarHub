@@ -14,6 +14,7 @@ os.environ["STELLARHUB_NO_DIALOGS"] = "1"
 os.environ["STELLARHUB_NO_SPLASH"] = "1"
 
 from stellarhub import taskbar  # noqa: E402
+from tests import windows_only  # noqa: E402
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 UI = os.path.join(ROOT, "stellarhub", "ui")
@@ -425,7 +426,7 @@ class TaskbarHelper(unittest.TestCase):
         self.assertFalse(tb.dead)
         tb.stop()
 
-    @unittest.skipUnless(os.name == "nt", "Windows only")
+    @windows_only
     def test_the_real_com_object_accepts_a_window_that_is_not_there(self):
         try:
             c = taskbar.ComTaskbar()

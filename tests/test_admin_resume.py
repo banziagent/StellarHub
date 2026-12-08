@@ -20,6 +20,7 @@ from unittest import mock
 
 from stellarhub import config, elevation, resume
 from stellarhub.api import Api
+from tests import windows_only
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 UI = os.path.join(ROOT, "stellarhub", "ui")
@@ -74,6 +75,7 @@ class Validate(unittest.TestCase):
         self.assertNotIn("code", t)
 
 
+@windows_only  # (administrator mode and its relaunch: Windows, caps admin)
 class Ticket(unittest.TestCase):
     def setUp(self):
         self.d = tempfile.mkdtemp()
@@ -169,6 +171,7 @@ class Ticket(unittest.TestCase):
         self.assertIsNone(resume.token_from_argv(["x"]))
 
 
+@windows_only
 class Relaunch(unittest.TestCase):
     def setUp(self):
         self.d = tempfile.mkdtemp()

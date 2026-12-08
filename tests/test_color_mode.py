@@ -10,6 +10,8 @@ import tempfile
 import unittest
 from unittest import mock
 
+from tests import windows_only
+
 os.environ["STELLARHUB_NO_DIALOGS"] = "1"
 os.environ["STELLARHUB_NO_SPLASH"] = "1"
 
@@ -294,8 +296,17 @@ class Engine(unittest.TestCase):
         from stellarhub import winmgr
         for apps, mode, want in ((True, "system", True), (False, "system", False), (None, "system", False),
                                  (True, "dark", False), (False, "light", True), (True, "bogus", True)):
-            with mock.patch.object(winmgr, "apps_light", return_value=apps):
+            with mock.patch.object(winmgr, "system_light", return_value=apps):
                 self.assertIs(winmgr.mode_light({"colorMode": mode}), want, (apps, mode))
+
+    @windows_only
+    def test_on_windows_the_system_mode_is_the_apps_theme(self):
+        """Match Windows reads the apps theme, as it always did (platform shell.system_dark asks apps_light)."""
+        from stellarhub import winmgr
+        for apps in (True, False, None):
+            with mock.patch.object(winmgr, "apps_light", return_value=apps):
+                self.assertIs(winmgr.system_light(), apps)
+                self.assertIs(winmgr.mode_light({"colorMode": "system"}), apps is True)
 
     def test_window_background(self):
         """The color behind the page (while it loads or the window resizes) is the --void of the theme and mode in use,
@@ -355,6 +366,7 @@ class Engine(unittest.TestCase):
             api.set_color_mode(False)
         self.assertFalse(winmgr.is_light())
 
+    @windows_only  # (chrome.py: StellarHub's own frame, Windows only: caps customChrome)
     def test_chrome_edge_follows_the_mode(self):
         from stellarhub import chrome
         c = chrome.Chrome(window=None)
@@ -386,7 +398,7 @@ class Engine(unittest.TestCase):
     def test_info_says_the_apps_theme(self):
         from stellarhub import winmgr
         from stellarhub.api import Api
-        with mock.patch.object(winmgr, "apps_light", return_value=True):
+        with mock.patch.object(winmgr, "system_light", return_value=True):
             self.assertIs(Api().info()["appsLight"], True)
 
 

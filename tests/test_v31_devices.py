@@ -19,7 +19,7 @@ import unittest
 from unittest import mock
 
 from stellarhub import devwatch
-from tests import test_ui_dialogs as ui
+from tests import test_ui_dialogs as ui, windows_only
 from tests.test_flows_remove_clean import js_object
 from tests.test_ui_dialogs import js_function, js_line
 
@@ -50,6 +50,7 @@ class DevWatch(unittest.TestCase):
         time.sleep(0.3)
         self.assertEqual(got, [["devices", "display", "volume"]])
 
+    @windows_only  # (WM_DEVICECHANGE; macOS and Linux poll the mounts: tests/test_platform_start.py)
     def test_the_window_hears_windows(self):
         got, done = [], threading.Event()
         cls = f"StellarHubDeviceWatchTest{os.getpid()}"  # this test's own window, never another copy's

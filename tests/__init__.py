@@ -95,9 +95,7 @@ WINDOWS_ONLY = {
 # or mix portable tests with a few Windows-only ones. Each package takes its modules off this list as it ports them
 # (or marks the Windows-only tests with @windows_only): the goal of phase 1 is an empty list.
 NOT_YET_PORTABLE = {
-    # WP-A: start, single instance, window, tray, settings API
-    "test_activity": "WP-A", "test_admin_resume": "WP-A", "test_color_mode": "WP-A", "test_quit_confirm": "WP-A",
-    "test_startup": "WP-A", "test_v31_devices": "WP-A", "test_zoom": "WP-A",
+    # WP-A: (none left: its modules run everywhere, their Windows-only tests marked @windows_only)
     # WP-B: the engine (system, storage walker, telemetry, monitor, benchmark, health, weekly, pcfit, self-update)
     "test_all_components": "WP-B", "test_benchmark": "WP-B", "test_disk_smart": "WP-B", "test_display_names": "WP-B",
     "test_duplicates_keep": "WP-B", "test_duplicates_parallel": "WP-B", "test_engine_r8": "WP-B",

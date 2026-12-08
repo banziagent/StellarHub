@@ -13,6 +13,7 @@ os.environ["STELLARHUB_NO_DIALOGS"] = "1"
 os.environ["STELLARHUB_NO_SPLASH"] = "1"
 
 from stellarhub import instance, log, paths  # noqa: E402
+from tests import windows_only  # noqa: E402
 
 
 class LogOnce(unittest.TestCase):
@@ -62,10 +63,22 @@ class LogOnce(unittest.TestCase):
 
 class Dialogs(unittest.TestCase):
     def test_tests_never_get_a_modal_box(self):
+        from stellarhub import platform
         self.assertFalse(paths.dialogs_allowed())
-        with mock.patch.object(log.ctypes.windll.user32, "MessageBoxW") as box:
+        with mock.patch.object(platform.get("shell"), "alert") as box:
             log.fatal("test message")
         box.assert_not_called()
+
+    @windows_only
+    def test_the_box_is_windows_message_box(self):
+        """On Windows the last-resort box is the MessageBox it always was (error icon, topmost)."""
+        from stellarhub import platform
+        with mock.patch.object(log.ctypes.windll.user32, "MessageBoxW") as box, \
+                mock.patch.object(paths, "dialogs_allowed", return_value=True):
+            log.fatal("test message")
+        box.assert_called_once()
+        self.assertEqual(box.call_args[0][1:], ("test message", "StellarHub", 0x10 | 0x00040000))
+        self.assertEqual(platform.get("shell").alert.__module__, "stellarhub.platform.windows.shell")
 
 
 class SingleInstance(unittest.TestCase):
@@ -227,6 +240,7 @@ class EarlyExit(unittest.TestCase):
                     app.main()
             leave.assert_called_once()
 
+    @windows_only
     def test_leave_terminates_instead_of_shutting_net_down(self):
         from stellarhub import app
         k32 = mock.Mock(**{"GetCurrentProcess.return_value": 12345})
@@ -235,6 +249,16 @@ class EarlyExit(unittest.TestCase):
         k32.TerminateProcess.assert_called_once()
         self.assertEqual(k32.TerminateProcess.call_args[0][1], 0)
         exit_.assert_called_once_with(0)  # (only reached if TerminateProcess could not end it)
+
+    def test_leave_elsewhere_is_os_exit(self):
+        """macOS, Linux: no .NET to shut down; os._exit ends the process as directly."""
+        from stellarhub import app
+        k32 = mock.Mock()
+        with mock.patch.object(app, "WINDOWS", False), mock.patch.object(app.ctypes, "windll", mock.Mock(kernel32=k32), create=True), \
+                mock.patch.object(app.os, "_exit") as exit_:
+            app._leave()
+        k32.TerminateProcess.assert_not_called()
+        exit_.assert_called_once_with(0)
 
 
 class TestProfile(unittest.TestCase):
@@ -293,6 +317,7 @@ class Jobs(unittest.TestCase):
 
 
 
+@windows_only  # (self-update on macOS and Linux: phase 3; caps selfUpdate is off there)
 class StagedUpdateAtStart(unittest.TestCase):
     def test_settings_unreadable_for_a_moment_is_not_a_failed_update(self):
         """A settings file locked for a moment (antivirus, backup) said "The update could not be installed" at start,
@@ -320,6 +345,7 @@ class StagedUpdateAtStart(unittest.TestCase):
                 self.assertEqual(apply.called, installs, prefs)
 
 
+@windows_only  # (Windows' SessionEnding, and the Autopilot)
 class SessionEndCalledOff(unittest.TestCase):
     """Windows signing out, restarting or shutting down marks StellarHub as quitting (every close goes through, the
     Autopilot stops). When that was called off (another program held it up, the user chose Cancel) it stayed so for
