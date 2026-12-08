@@ -1,7 +1,8 @@
 # StellarHub 4.0 (macOS and Linux support): the test suite on macOS and Linux. Windows is tested by build.yml, which
 # runs the whole suite before it builds (packaging/build.ps1): this workflow does not touch it and never gates a
 # release. On macOS/Linux, tests/__init__.py runs the portable test modules and lists the Windows-only ones as skipped
-# (WINDOWS_ONLY, NOT_YET_PORTABLE); a second step runs those too, only to show which ones already pass there.
+# (WINDOWS_ONLY, NOT_YET_PORTABLE); a second step runs those too, only to show which ones already pass there, and a
+# third takes screenshots of the interface with this system's capabilities (tools/ui_shots.py, uploaded as ui-shots-*).
 # The start of the app itself (tools/smoke_start.py, under xvfb on Linux) joins at integration (plan.md, phase 1).
 name: Tests (macOS, Linux)
 
@@ -81,12 +82,37 @@ jobs:
           print("\n".join(bad))
           PY
 
+      # A test module that does not import here is one error of its own (tests/__init__.py): every other module still runs
       - name: Portable tests
         run: python -m unittest discover -s tests -t . < /dev/null
 
       - name: Windows-only test modules too (informational)
+        if: ${{ !cancelled() }}
         continue-on-error: true
         timeout-minutes: 15
         env:
           STELLARHUB_TESTS_ALL: '1'
         run: python -m unittest discover -s tests -t . < /dev/null
+
+      # The interface as this system shows it: the page in a browser (sample mode) with this system's capabilities
+      # (caps.table), 9 languages, dark and light, 1280x720. WebKit on macOS (the engine of WKWebView), Chromium on
+      # Linux (the engine of QtWebEngine). It checks the dock (exactly the modules of caps), page errors and
+      # overflow; the screenshots and report.json are uploaded. Informational until the integration.
+      - name: Interface screenshots (informational)
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        timeout-minutes: 15
+        run: |
+          python -m pip install playwright
+          if [ "$RUNNER_OS" = "macOS" ]; then B=webkit; O=macos; else B=chromium; O=linux; fi
+          python -m playwright install --with-deps "$B"
+          python tools/ui_shots.py --os "$O" --browser "$B" --out ui-shots
+
+      - name: Upload the screenshots
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: ui-shots-${{ matrix.os }}
+          path: ui-shots/
+          if-no-files-found: ignore
+          retention-days: 14

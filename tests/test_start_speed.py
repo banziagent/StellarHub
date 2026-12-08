@@ -12,6 +12,8 @@ import time
 import unittest
 from unittest import mock
 
+from tests import windows_only
+
 os.environ["STELLARHUB_NO_DIALOGS"] = "1"
 os.environ["STELLARHUB_NO_SPLASH"] = "1"
 
@@ -104,6 +106,7 @@ class RendererProbe(unittest.TestCase):
         self.assertEqual(got, {"made": 0, "lite": True})
 
 
+@windows_only   # 4.0.0: engine/system.py reads Windows (WMI, registry) until WP-B ports it
 class PcSheetRefresh(unittest.TestCase):
     def saved(self, ts):
         from stellarhub.engine import system

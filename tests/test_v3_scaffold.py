@@ -19,6 +19,7 @@ os.environ["STELLARHUB_NO_DIALOGS"] = "1"
 os.environ["STELLARHUB_NO_SPLASH"] = "1"
 
 from stellarhub import settings  # noqa: E402
+from tests import windows_only  # noqa: E402
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 UI = os.path.join(ROOT, "stellarhub", "ui")
@@ -225,6 +226,7 @@ class EngineStubs(unittest.TestCase):
         p.start()
         self.addCleanup(p.stop)
 
+    @windows_only   # 4.0.0: Profiles (engine/profiles.py) is Windows' (power plans): the engine refuses it elsewhere
     def test_exports_and_jobs(self):
         from stellarhub import engine as E
         from stellarhub.engine import health, profiles, weekly
@@ -243,6 +245,7 @@ class EngineStubs(unittest.TestCase):
             with self.assertRaises(PermissionError):                 # the app's own hooks are not the UI's
                 E.resolve(mod, fn, "call")
 
+    @windows_only   # 4.0.0: Profiles
     def test_safe_answers(self):
         from stellarhub.engine import health, profiles, weekly
         # Health over time with nothing recorded (an empty data folder; tests/test_health_history.py has the rest)
@@ -291,6 +294,7 @@ class EngineStubs(unittest.TestCase):
                 m.attach(emit=print, notify=None, is_shown=bool, open_sheet=None)
                 self.assertIs(m._hooks["emit"], print)
 
+    @windows_only   # 4.0.0: Scheduled Tasks (engine/autopilot.py)
     def test_scheduled_tasks_tick_runs_the_hooks(self):
         from stellarhub.engine import autopilot
         ran = []
@@ -312,6 +316,7 @@ class EngineStubs(unittest.TestCase):
             self.assertEqual(autopilot._TICK_HOOKS, [bad, good])
         self.assertEqual(ran, ["mute", "bad", "good"])                 # after the mute is undone; an error stops nothing
 
+    @windows_only   # 4.0.0: Profiles, Scheduled Tasks and Windows' session end
     def test_quit_and_session_end_restore_the_profile_first(self):
         from stellarhub import startup
         from stellarhub.api.main_window import MainWindowApi
@@ -443,6 +448,7 @@ class WhatsNew(unittest.TestCase):
         self.assertEqual(out["toasts"], [["StellarHub was updated to 3.1.0", "update_installed"]])
 
 
+@windows_only   # 4.0.0: administrator mode and the splash are Windows'
 class AdminRelaunch(unittest.TestCase):
     def test_an_isolated_test_copy_never_asks_windows(self):
         from stellarhub import config, elevation

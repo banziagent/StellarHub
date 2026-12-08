@@ -1,4 +1,5 @@
 import atexit
+import importlib
 import os
 import shutil
 import sys
@@ -84,6 +85,10 @@ WINDOWS_ONLY = {
     "test_driver_kinds", "test_driver_offers", "test_driver_search_script", "test_lazy_page", "test_ntfs_hardening",
     "test_ntfs_mft", "test_ntfs_parse_same", "test_pkg_pairing", "test_ps_slots", "test_schtask", "test_short_names",
     "test_start_files", "test_titlebar_theme", "test_update_installer_removed", "test_wevt",
+    # 3.4.0: shutting down and restarting (engine/powerctl.py), the AMD/LHM sensors of issue #45 (engine/adl.py does not
+    # import outside Windows, as the first CI run showed), WebView2's page let go in the tray (pagefree, on top of
+    # test_lazy_page) and WebView2 kept fitted to the window (winmgr, user32)
+    "test_powerctl", "test_issue45_sensors", "test_page_free", "test_view_fit",
 }
 
 # Not portable YET: they test what phase 1 makes portable (Home's facts, the storage walker, telemetry, the start...),
@@ -102,8 +107,8 @@ NOT_YET_PORTABLE = {
     "test_selfupdate": "WP-B", "test_storage_autopilot": "WP-B", "test_storage_compare_floor": "WP-B",
     "test_storage_rest": "WP-B", "test_storage_snapshots": "WP-B", "test_storage_types": "WP-B",
     "test_storage_walker": "WP-B", "test_system_name": "WP-B", "test_weekly": "WP-B", "test_weekly_clock_ahead": "WP-B",
-    # WP-C: interface tests that also call a Windows-only engine module in a few tests (split with @windows_only)
-    "test_round10c": "WP-C", "test_start_speed": "WP-C", "test_v3_integration": "WP-C", "test_v3_scaffold": "WP-C",
+    # WP-C: done (test_round10c, test_start_speed, test_v3_integration, test_v3_scaffold run here; their tests of
+    # Windows-only engine modules carry @windows_only)
 }
 
 
@@ -123,8 +128,15 @@ def posix_suite(loader, pattern=None, names=None):
         if why and not run_all:
             skipped += 1
             suite.addTests(loader.loadTestsFromTestCase(_skipped_module(name, why)))
-        else:
-            suite.addTests(loader.loadTestsFromName(f"{__name__}.{name}"))
+            continue
+        # A module that does not import here is ONE error of its own and every other module still runs (the first CI
+        # run stopped at the first one, test_issue45_sensors through engine/adl.py, and ran nothing else)
+        try:
+            importlib.import_module(f"{__name__}.{name}")
+        except Exception as e:  # noqa: BLE001  any import failure is reported as that module's error
+            suite.addTests(loader.loadTestsFromTestCase(_failed_module(name, e)))
+            continue
+        suite.addTests(loader.loadTestsFromName(f"{__name__}.{name}"))
     return suite, skipped
 
 
@@ -132,6 +144,17 @@ def _skipped_module(name, why):
     case = type("SkippedModule", (unittest.TestCase,), {"test_module": lambda self: None})
     case.__module__ = f"{__name__}.{name}"
     return unittest.skip(why)(case)
+
+
+def _failed_module(name, exc):
+    msg = (f"{__name__}.{name} does not import on {sys.platform}: {type(exc).__name__}: {exc} "
+           "(port it, or list it in WINDOWS_ONLY / NOT_YET_PORTABLE in tests/__init__.py)")
+
+    def test_module(self):
+        raise ImportError(msg) from exc
+    case = type("ModuleDoesNotImport", (unittest.TestCase,), {"test_module": test_module})
+    case.__module__ = f"{__name__}.{name}"
+    return case
 
 
 if sys.platform != "win32":
