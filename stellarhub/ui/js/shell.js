@@ -1187,7 +1187,9 @@ function applyLook() {
   SH.applyMode({ quiet: true });  /* light or dark, the toned accents and --brand (core.js), before 'look' */
   SH.emit('look');
 }
-function applyAll() { applyLook(); applyZoom(); syncAllTabs(); SH.power && SH.power.set(SH.power.forced); }
+/* the lighter-effects state is telemetry.js' (SH.tele.power): SH.power is js/power.js' since 3.4 (shutting down and
+   restarting), which has no set(): the TypeError it threw ended every settings refresh (pcfit's first one included) */
+function applyAll() { applyLook(); applyZoom(); syncAllTabs(); const p = SH.tele && SH.tele.power; if (p && p.set) p.set(p.forced); }
 SH.on('power', () => applyLook());
 SH.on('profile', () => applyLook());  /* the Gaming profile's Calm StellarHub: state.fxPaused makes effInt() 'min' */
 function openSettings(section) {
