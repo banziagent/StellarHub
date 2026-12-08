@@ -169,5 +169,18 @@ class DiskTempFile(unittest.TestCase):
             B.disk(QuietJob(), self.drive, 100, 0.05)
 
 
+class FullSpeed(unittest.TestCase):
+    def test_the_thread_really_leaves_ecoqos(self):
+        """#45: SetThreadInformation had no argtypes, so the pseudo-handle (-2) raised ArgumentError, swallowed: the
+        call never happened. Run on a thread of its own (only that thread's throttling changes)."""
+        import threading
+        self.assertEqual(B.k32.SetThreadInformation.argtypes[0], B.wintypes.HANDLE)
+        got = []
+        th = threading.Thread(target=lambda: got.append(B._full_speed()))
+        th.start()
+        th.join(10)
+        self.assertEqual(got, [True])
+
+
 if __name__ == "__main__":
     unittest.main()

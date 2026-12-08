@@ -195,6 +195,10 @@ k32 = ctypes.WinDLL("kernel32", use_last_error=True)
 k32.GetCurrentThread.restype = wintypes.HANDLE
 k32.SetThreadAffinityMask.argtypes = [wintypes.HANDLE, ctypes.c_size_t]
 k32.SetThreadAffinityMask.restype = ctypes.c_size_t
+# Without these the call never happened: the pseudo-handle GetCurrentThread returns (-2, as an unsigned pointer) does not
+# fit the C int ctypes assumes for an argument with no type, and the ArgumentError was swallowed below (#45)
+k32.SetThreadInformation.argtypes = [wintypes.HANDLE, ctypes.c_int, ctypes.c_void_p, wintypes.DWORD]
+k32.SetThreadInformation.restype = wintypes.BOOL
 
 
 class _PowerThrottling(ctypes.Structure):
@@ -203,12 +207,14 @@ class _PowerThrottling(ctypes.Structure):
 
 def _full_speed():
     """Opts the calling thread out of EcoQoS. Windows throttles processes whose window is hidden or in the tray
-    (efficiency cores, low clocks), which would make every result depend on whether the window was visible."""
+    (efficiency cores, low clocks), which would make every result depend on whether the window was visible.
+    True when Windows took it (Windows 10 1709 and later; older ones have no such setting)."""
     try:
         st = _PowerThrottling(1, 0x1, 0x0)  # THREAD_POWER_THROTTLING_EXECUTION_SPEED controlled, and turned off
-        k32.SetThreadInformation(k32.GetCurrentThread(), 3, ctypes.byref(st), ctypes.sizeof(st))  # ThreadPowerThrottling
-    except Exception:
-        pass
+        return bool(k32.SetThreadInformation(k32.GetCurrentThread(), 3, ctypes.byref(st), ctypes.sizeof(st)))  # ThreadPowerThrottling
+    except Exception as e:  # noqa: BLE001  never stops a benchmark
+        print("[benchmark] full speed:", e)
+        return False
 
 
 def topology():
