@@ -12,6 +12,7 @@ import unittest
 from unittest import mock
 
 from stellarhub import paths
+from tests import windows_only
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
@@ -46,6 +47,7 @@ def _inside(p, root):
 
 
 class IsolatedCopyCaches(unittest.TestCase):
+    @windows_only   # Debloat, Privacy, Protection and the remover: Windows only; their folders are Windows'
     def test_caches_go_to_the_copys_data_folder(self):
         data = tempfile.mkdtemp()
         env = dict(os.environ, STELLARHUB_ISOLATED="1", STELLARHUB_PORTABLE="1", STELLARHUB_PORTABLE_DATA=data)
@@ -58,6 +60,7 @@ class IsolatedCopyCaches(unittest.TestCase):
         self.assertFalse(_inside(got["privacy_changes"], data))
         self.assertFalse(_inside(got["remover_quarantine"], data))
 
+    @windows_only
     def test_a_real_copy_keeps_its_places(self):
         env = {k: v for k, v in os.environ.items() if k != "STELLARHUB_ISOLATED"}
         got = _probe(env)

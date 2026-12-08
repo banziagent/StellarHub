@@ -22,13 +22,22 @@ import struct
 import time
 
 FILE_MAP_READ = 0x0004
-_k32 = ctypes.WinDLL("kernel32", use_last_error=True)
-_k32.OpenFileMappingW.restype = wt.HANDLE
-_k32.OpenFileMappingW.argtypes = [wt.DWORD, wt.BOOL, wt.LPCWSTR]
-_k32.MapViewOfFile.restype = ctypes.c_void_p
-_k32.MapViewOfFile.argtypes = [wt.HANDLE, wt.DWORD, wt.DWORD, wt.DWORD, ctypes.c_size_t]
-_k32.UnmapViewOfFile.argtypes = [ctypes.c_void_p]
-_k32.CloseHandle.argtypes = [wt.HANDLE]
+
+
+def _kernel32():
+    k = ctypes.WinDLL("kernel32", use_last_error=True)
+    k.OpenFileMappingW.restype = wt.HANDLE
+    k.OpenFileMappingW.argtypes = [wt.DWORD, wt.BOOL, wt.LPCWSTR]
+    k.MapViewOfFile.restype = ctypes.c_void_p
+    k.MapViewOfFile.argtypes = [wt.HANDLE, wt.DWORD, wt.DWORD, wt.DWORD, ctypes.c_size_t]
+    k.UnmapViewOfFile.argtypes = [ctypes.c_void_p]
+    k.CloseHandle.argtypes = [wt.HANDLE]
+    return k
+
+
+# macOS / Linux (4.0.0): there is no kernel32 (nor any of the monitors below): the module imports, and every reading
+# says "nothing" (the platform layer's sensors read the temperatures there)
+_k32 = _kernel32() if hasattr(ctypes, "WinDLL") else None
 
 HWINFO_NAME = "Global\\HWiNFO_SENS_SM2"  # tests point these at their own fake blocks
 CORETEMP_NAMES = ("CoreTempMappingObjectEx", "CoreTempMappingObject")
@@ -37,6 +46,8 @@ _ok = lambda c: c is not None and 15 < c < 125  # noqa: E731  (a plausible proce
 
 def _read_shared(name, size):
     """The first `size` bytes of a named shared memory block, or None if nobody publishes it."""
+    if _k32 is None:
+        return None
     h = _k32.OpenFileMappingW(FILE_MAP_READ, False, name)
     if not h:
         return None

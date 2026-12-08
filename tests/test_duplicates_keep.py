@@ -38,7 +38,9 @@ class KeepChecked(unittest.TestCase):
             return True
         for p in (mock.patch.object(storage, "_protected", return_value=None),
                   mock.patch.object(storage, "can_recycle", return_value=(True, "")),
-                  mock.patch.object(storage, "_shell_delete", side_effect=shell_delete)):
+                  mock.patch.object(storage, "_shell_delete", side_effect=shell_delete),
+                  # macOS/Linux send it to the Trash through the platform layer
+                  mock.patch.object(storage._platform.get("fs"), "trash", side_effect=lambda p: shell_delete(p, True))):
             p.start()
             self.addCleanup(p.stop)
         storage._HASHES.clear()

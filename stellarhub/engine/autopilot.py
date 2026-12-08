@@ -38,14 +38,21 @@ import subprocess
 import threading
 import time
 import uuid
-import winreg
 from ctypes import wintypes
+
+try:
+    import winreg
+except ImportError:  # macOS / Linux (4.0.0): Autopilot is Windows-only (caps); the module still imports there (the
+    winreg = None    # Weekly report asks it for week_counts and the quiet checks; the tests load it)
 from datetime import datetime, timedelta
 
 import psutil
 
 from . import jobs
+from .. import platform as _platform
 from ..i18n import language, tc
+
+_POSIX = _platform.POSIX
 
 EXPORTS = {"start", "status", "dry_run", "capabilities", "log", "clear_log", "approve"}
 JOBS = {"run"}
@@ -228,6 +235,10 @@ class _LASTINPUTINFO(ctypes.Structure):
 
 
 def idle_seconds():
+    """Seconds since the last keyboard or mouse input. macOS / Linux (4.0.0, phase 1): not read there yet, 0 (the user
+    counts as present: the Weekly report then waits only for the quiet hours and the profiles)."""
+    if _POSIX:
+        return 0.0
     li = _LASTINPUTINFO()
     li.cbSize = ctypes.sizeof(li)
     if not ctypes.windll.user32.GetLastInputInfo(ctypes.byref(li)):

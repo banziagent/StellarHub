@@ -4,6 +4,7 @@ import unittest
 from unittest import mock
 
 from stellarhub.engine import drivers
+from tests import windows_only
 
 
 class DriverInventoryTests(unittest.TestCase):
@@ -72,6 +73,7 @@ class DriverInventoryTests(unittest.TestCase):
                              [("No driver", 28), ("Disabled thing", 22)])
 
 
+@windows_only   # AMD's display driver library (engine/adl.py): Windows only
 class AdlTests(unittest.TestCase):
     def test_overdrive_temperatures_in_millidegrees_or_degrees(self):
         from stellarhub.engine import adl
@@ -134,6 +136,7 @@ class _Dev:
         return self.p.get(k)
 
 
+@windows_only   # Live Monitor > Health: the event log and Device Manager (caps monitor.health)
 class MonitorHealthTests(unittest.TestCase):
     DEVS = [_Dev("USB\\A\\1", 0, cls="USB", desc="Generic USB Hub"),
             _Dev("USB\\B\\2", 43, cls="USB", desc="Unknown USB Device (Device Descriptor Request Failed)"),
@@ -246,6 +249,7 @@ class DiskBenchInFlightTests(unittest.TestCase):
         self.assertEqual([f for f in os.listdir(d) if f.startswith(B.TMP_PREFIX)], [])
 
 
+@windows_only   # HWiNFO's shared memory (engine/sensors.py)
 class HwinfoHeaderTests(unittest.TestCase):
     def test_a_header_that_points_gigabytes_away_is_not_read(self):
         import struct
@@ -261,6 +265,7 @@ class HwinfoHeaderTests(unittest.TestCase):
         self.assertEqual(asked, [44])
 
 
+@windows_only   # the updater and App Hangar (winget)
 class BusyWaitFlagTests(unittest.TestCase):
     """While an update or install waits for another installation to finish, its row says so: items[i]["wait"] is
     True (st stays "down") and goes back to False when it runs again or ends. Nothing runs: winget is mocked."""
@@ -329,6 +334,7 @@ class BusyWaitFlagTests(unittest.TestCase):
         self.assertFalse(r["items"][0]["wait"])
 
 
+@windows_only   # Autopilot (Scheduled Tasks)
 class AutopilotRestartTests(unittest.TestCase):
     """start() right after stop() (a Windows shutdown that was called off): the scheduler runs again, with one checking
     thread and one worker taking routines. No routine of the user's runs: the check and the run are stand-ins."""
@@ -412,6 +418,7 @@ class AutopilotRestartTests(unittest.TestCase):
         self.assertEqual(self.runs.count("next"), 1)
 
 
+@windows_only   # Autopilot and the remover's quarantine
 class AutopilotQuarantineStepTests(unittest.TestCase):
     """The "empty old quarantine" step counts only the sessions really deleted: one still waiting for the restart
     that moves its files in is kept (quarantine_delete returns False) and said so. Nothing is deleted: stand-ins."""
@@ -501,6 +508,7 @@ class RussianMsiLogTests(unittest.TestCase):
             line = f"Info 1603. The file C:\\A\\b.exe is being held in use by the following process: Name: Bee, {word}: 77, Window Title: 'x'."
             self.assertEqual(w.parse_msi_log(line)["held"], [{"name": "Bee", "pid": 77}], word)
 
+    @windows_only   # Windows' ANSI code page
     def test_an_ansi_log_is_read_with_windows_code_page(self):
         from stellarhub.engine import wingetfail as w
         raw = RU_LOG.encode("cp1251")

@@ -89,26 +89,21 @@ WINDOWS_ONLY = {
     # import outside Windows, as the first CI run showed), WebView2's page let go in the tray (pagefree, on top of
     # test_lazy_page) and WebView2 kept fitted to the window (winmgr, user32)
     "test_powerctl", "test_issue45_sensors", "test_page_free", "test_view_fit",
+    # 4.0.0 integration: Windows' own self-update (the installer, Authenticode, the elevated task; the macOS/Linux
+    # updates are phase 3, with tests of their own) and the Windows storage walker itself (GetFileInformationByHandleEx
+    # batches; the POSIX walker is tested by test_storage_posix)
+    "test_selfupdate", "test_storage_walker",
 }
 
 # Not portable YET: they test what phase 1 makes portable (Home's facts, the storage walker, telemetry, the start...),
 # or mix portable tests with a few Windows-only ones. Each package takes its modules off this list as it ports them
 # (or marks the Windows-only tests with @windows_only): the goal of phase 1 is an empty list.
 NOT_YET_PORTABLE = {
-    # WP-A: (none left: its modules run everywhere, their Windows-only tests marked @windows_only)
-    # WP-B: the engine. Ported (their Windows-only tests marked @windows_only): all_components, benchmark, disk_smart,
-    # display_names, engine_r8, fakepc, health_history, monitor_dns, monitor_warm, pc_type, pcfit, release_sign,
-    # storage_rest, storage_types, system_name. Still here: duplicates_* (file identity on POSIX not checked on a real
-    # system yet), engine_r9b (ADL / SetupAPI / event log tests mixed in), isolated_caches (debloat, privacy, secstatus),
-    # selfupdate (Windows' updater), engine_safety / storage_autopilot / storage_compare_floor / storage_snapshots /
-    # weekly / weekly_clock_ahead (they import engine/autopilot.py or engine/updater.py: winreg at import, not WP-B's),
-    # storage_walker (the Windows walker itself).
-    "test_duplicates_keep": "WP-B", "test_duplicates_parallel": "WP-B", "test_engine_r9b": "WP-B",
-    "test_engine_safety": "WP-B", "test_isolated_caches": "WP-B",
-    "test_selfupdate": "WP-B", "test_storage_autopilot": "WP-B", "test_storage_compare_floor": "WP-B",
-    "test_storage_snapshots": "WP-B", "test_storage_walker": "WP-B", "test_weekly": "WP-B", "test_weekly_clock_ahead": "WP-B",
-    # WP-C: done (test_round10c, test_start_speed, test_v3_integration, test_v3_scaffold run here; their tests of
-    # Windows-only engine modules carry @windows_only)
+    # Empty since the phase 1 integration. WP-A, WP-B and WP-C ported their modules (their Windows-only tests marked
+    # @windows_only); the integration made engine/sensors.py, autopilot.py and updater.py import on macOS/Linux, which
+    # brought engine_safety, storage_autopilot, storage_compare_floor, storage_snapshots, weekly and weekly_clock_ahead
+    # here, ported duplicates_keep / duplicates_parallel / isolated_caches / engine_r9b (tests of Windows-only parts
+    # marked) and moved selfupdate and storage_walker to WINDOWS_ONLY.
 }
 
 

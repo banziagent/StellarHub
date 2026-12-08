@@ -15,8 +15,12 @@ import subprocess
 import sys
 import threading
 import time
-import winreg
 from concurrent.futures import ThreadPoolExecutor
+
+try:
+    import winreg
+except ImportError:  # macOS / Linux (4.0.0): the updater is Windows-only (caps); the module still imports there,
+    winreg = None    # for what other modules and the tests read from it
 
 from ..i18n import tr
 from . import powerctl

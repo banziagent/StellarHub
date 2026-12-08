@@ -11,6 +11,10 @@ import unittest
 from unittest import mock
 
 from stellarhub.engine import storage
+from tests import windows_only
+
+# macOS keeps the temp folder under /var (/private/var), a system tree the duplicate search leaves out there
+TEMP_OK = tuple(x for x in storage.SKIP_DUP_POSIX_ROOTS if x not in ("/var/", "/private/"))
 
 
 class Job:
@@ -38,12 +42,13 @@ class ParallelDuplicates(unittest.TestCase):
         self.addCleanup(shutil.rmtree, self.d, ignore_errors=True)
         for p in (mock.patch.object(storage, "FILE_MIN", 1000),    # small files kept one by one, as 1 MB+ ones are
                   mock.patch.object(storage, "SKIP_PROGRAMS", tuple(x for x in storage.SKIP_PROGRAMS if x != "\\appdata\\")),
-                  mock.patch.dict(os.environ, {"APPDATA": "Z:\\none", "LOCALAPPDATA": "Z:\\none"})):
+                  mock.patch.dict(os.environ, {"APPDATA": "Z:\\none", "LOCALAPPDATA": "Z:\\none"}),
+                  mock.patch.object(storage, "SKIP_DUP_POSIX_ROOTS", TEMP_OK)):
             p.start()
             self.addCleanup(p.stop)
 
     def put(self, rel, data):
-        p = os.path.join(self.d, rel)
+        p = os.path.join(self.d, *rel.split("\\"))   # (written Windows' way: a folder anywhere)
         os.makedirs(os.path.dirname(p), exist_ok=True)
         with open(p, "wb") as fh:
             fh.write(data)
@@ -110,6 +115,7 @@ class RememberedHashes(unittest.TestCase):
         for p in (mock.patch.object(storage, "FILE_MIN", 1000),
                   mock.patch.object(storage, "SKIP_PROGRAMS", tuple(x for x in storage.SKIP_PROGRAMS if x != "\\appdata\\")),
                   mock.patch.dict(os.environ, {"APPDATA": "Z:\\none", "LOCALAPPDATA": "Z:\\none"}),
+                  mock.patch.object(storage, "SKIP_DUP_POSIX_ROOTS", TEMP_OK),
                   mock.patch.object(storage, "_save_snapshot", lambda s: None)):
             p.start()
             self.addCleanup(p.stop)
@@ -226,6 +232,7 @@ class StableOrder(unittest.TestCase):
 
 
 class Readers(unittest.TestCase):
+    @windows_only   # drive letters: macOS/Linux do not tell a spinning disk per drive yet (one count for all)
     def test_one_reader_on_a_spinning_disk(self):
         with mock.patch.object(storage, "_seek_penalty", side_effect=lambda d: d == "D:"):
             self.assertEqual(storage._dup_workers([r"C:\a", r"D:\b"]), 1)
