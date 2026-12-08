@@ -185,6 +185,7 @@ class LiveMonitorDisks(Machine):
         hw.disks.return_value = [{"id": "nvme0n1", "name": "WD_BLACK SN850X", "media": "SSD", "bus": "NVMe", "size": 2e12,
                                   "health": "Unknown"},
                                  {"id": "sdb", "name": "USB stick", "media": "SSD", "bus": "USB", "size": 3e10, "health": "Unknown"}]
+        hw.disk_health.return_value = {}          # no SMART without root here (tests/test_disk_health_posix.py)
         fs = mock.Mock()
         fs.drives.return_value = []
         parts = {"hwinfo": hw, "fs": fs, "sensors": lsn}

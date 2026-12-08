@@ -539,6 +539,21 @@ class Rules(Base):
         some = health.analyze(with_({1, 2}, sys=3), TODAY)
         self.assertEqual(some["rows"][-1]["text"], "6 errors in the system log this month, about the usual.")
 
+    def test_no_stability_row_without_a_system_log(self):
+        """4.0.0: macOS / Linux have no System log StellarHub counts (read_errors gives every count None): no Stability
+        row there, instead of "No unexpected shutdowns". Windows (a log that could not be read) keeps its row."""
+        with mock.patch.object(health, "_posix", return_value=True):
+            none = health.read_errors(24)
+            self.assertEqual({k: v for k, v in none.items() if k != "span"}, {k: None for k in (*health._ERR_Q, "dev")})
+            recs = [rec(n, err=dict(none)) for n in range(13, -1, -1)]
+            self.assertEqual([r for r in health.analyze(recs, TODAY)["rows"] if r["group"] == "stab"], [])
+            self.assertEqual(self.fired(recs), {})
+            counted = recs[:-1] + [rec(0, err={"span": 24, "sys": 0, "kp41": None})]   # a count that did arrive
+            self.assertEqual([r["group"] for r in health.analyze(counted, TODAY)["rows"]][-1:], ["stab"])
+        with mock.patch.object(health, "_posix", return_value=False):
+            rows = health.analyze(recs, TODAY)["rows"]
+            self.assertEqual(rows[-1]["text"], "No unexpected shutdowns or errors this month.")
+
     def test_r1_memory_nearly_full_is_a_note_never_a_chip(self):
         full = [rec(n, ram=[70, 93]) for n in range(9, -1, -1)]
         a = health.analyze(full, TODAY)

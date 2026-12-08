@@ -305,6 +305,153 @@ def disks():
         return []
 
 
+# ---------------------------------------------------------------------------------------------- disk health
+# What SMART says about a disk WITHOUT root (4.0.0, base.hwinfo.disk_health). Two sources, the first that answers:
+#   - smartctl (smartmontools) -j: only when this user may open the device (root, or the "disk" group for SATA); a
+#     refusal (exit status bit 1: "device open failed") is no answer, never an error;
+#   - UDisks (udisksctl dump, one call for every disk): it reads SMART as root itself and lets any user read the
+#     result: SATA (Drive.Ata: SmartFailing, bad sectors, hours, temperature) and, since UDisks 2.10, NVMe
+#     (NVMe.Controller: SmartCriticalWarning, hours, temperature).
+# /sys/class/nvme/* has no health without root (the health log is an admin command): there only the temperature, which
+# sensors.disk_temps reads already. A disk neither source knows stays without health: the interface says that this
+# system gives no SMART data for it without administrator rights (never "Unknown").
+_NVME_WARNINGS = {"spare", "temperature", "degraded", "readonly", "volatile_mem", "pmr_readonly"}
+
+
+def smartctl_health(data):
+    """{health, wear, hours, temp, mediaErr, spare, src} from `smartctl -j -H -A` (parsed JSON), or None when the
+    device could not be opened or smartctl gave no verdict."""
+    if not isinstance(data, dict):
+        return None
+    status = ((data.get("smartctl") or {}).get("exit_status") or 0)
+    if status & 0b11:              # bit 0: command line, bit 1: device open failed (not root / not in "disk")
+        return None
+    passed = (data.get("smart_status") or {}).get("passed")
+    if passed is None:
+        return None
+    out = {"health": "Healthy" if passed else "Unhealthy", "src": "smartctl"}
+    nv = data.get("nvme_smart_health_information_log") or {}
+    if nv:
+        out.update(wear=_int(nv.get("percentage_used")), hours=_int(nv.get("power_on_hours")),
+                   mediaErr=_int(nv.get("media_errors")), spare=_int(nv.get("available_spare")))
+        if passed and _int(nv.get("critical_warning")):
+            out["health"] = "Warning"
+    elif passed and status & 0b110000:   # bits 4-5: an attribute is, or was, past its threshold (it still passes)
+        out["health"] = "Warning"
+    hours = (data.get("power_on_time") or {}).get("hours")
+    if out.get("hours") is None and hours is not None:
+        out["hours"] = _int(hours)
+    t = (data.get("temperature") or {}).get("current")
+    if isinstance(t, (int, float)) and 0 < t < 125:
+        out["temp"] = int(t)
+    return {k: v for k, v in out.items() if v is not None}
+
+
+def _udisks_value(v):
+    v = v.strip()
+    if len(v) >= 2 and v[0] == v[-1] == "'":
+        v = v[1:-1]
+    return v
+
+
+def udisks_dump(text):
+    """`udisksctl dump` as {object path: {interface: {property: value (str)}}} (multi-line values: the first line)."""
+    objs, obj, iface = {}, None, None
+    for line in (text or "").splitlines():
+        if not line.strip():
+            continue
+        ind = len(line) - len(line.lstrip(" "))
+        s = line.strip()
+        if ind == 0 and s.endswith(":"):
+            obj = objs.setdefault(s[:-1], {})
+            iface = None
+        elif obj is not None and s.endswith(":") and s.startswith("org.freedesktop."):
+            iface = obj.setdefault(s[:-1], {})
+        elif iface is not None and ":" in s:
+            k, v = s.split(":", 1)
+            if re.match(r"^[A-Za-z][A-Za-z0-9]*$", k):
+                iface.setdefault(k, _udisks_value(v))
+    return objs
+
+
+def udisks_health(objs):
+    """{disk id ("sda", "nvme0n1"): {health, hours, temp, src}} from udisks_dump(): the drives whose SMART UDisks has
+    read (SmartUpdated > 0)."""
+    def num(v):
+        try:
+            return float(v)
+        except (TypeError, ValueError):
+            return None
+    out = {}
+    for path, ifaces in objs.items():
+        blk = ifaces.get("org.freedesktop.UDisks2.Block") or {}
+        dev, drive = blk.get("Device") or "", blk.get("Drive") or ""
+        if not dev.startswith("/dev/") or drive in ("", "/") or (ifaces.get("org.freedesktop.UDisks2.Partition")):
+            continue
+        d = objs.get(drive) or {}
+        ata, nv = d.get("org.freedesktop.UDisks2.Drive.Ata"), d.get("org.freedesktop.UDisks2.NVMe.Controller")
+        x = None
+        if ata and (ata.get("SmartEnabled") == "true") and (num(ata.get("SmartUpdated")) or 0) > 0:
+            failing = ata.get("SmartFailing") == "true"
+            bad = num(ata.get("SmartNumAttributesFailing")) or 0
+            x = {"health": "Unhealthy" if failing else "Warning" if bad > 0 else "Healthy", "src": "udisks"}
+            secs, kelvin = num(ata.get("SmartPowerOnSeconds")), num(ata.get("SmartTemperature"))
+        elif nv and (num(nv.get("SmartUpdated")) or 0) > 0:
+            warn = {w.strip().strip("'[]") for w in re.split(r"[,\s]+", nv.get("SmartCriticalWarning") or "")} & _NVME_WARNINGS
+            x = {"health": "Warning" if warn else "Healthy", "src": "udisks"}
+            secs, kelvin = (num(nv.get("SmartPowerOnHours")) or 0) * 3600 or None, num(nv.get("SmartTemperature"))
+        if x is None:
+            continue
+        if secs:
+            x["hours"] = int(secs // 3600)
+        if kelvin and 273 < kelvin < 400:
+            x["temp"] = int(round(kelvin - 273.15))
+        out[os.path.basename(dev)] = x
+    return out
+
+
+def _run(cmd, timeout=15):
+    import subprocess
+    try:
+        r = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout, stdin=subprocess.DEVNULL)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    return r
+
+
+def disk_health(ids=None):
+    """base.hwinfo.disk_health: {disk id: {health, src, wear?, hours?, temp?, mediaErr?, spare?}} of the disks whose
+    SMART verdict can be read without root (smartctl when allowed, else UDisks). {} when none."""
+    import json
+    import shutil
+    want = list(ids) if ids is not None else [d["id"] for d in disks()]
+    want = [str(i) for i in want if i and re.match(r"^[A-Za-z0-9_-]+$", str(i))]
+    out = {}
+    try:
+        exe = shutil.which("smartctl")
+        if exe:
+            for name in want:
+                r = _run([exe, "-j", "-H", "-A", "/dev/" + name])
+                try:
+                    x = smartctl_health(json.loads(r.stdout)) if r is not None and r.stdout else None
+                except ValueError:
+                    x = None
+                if x:
+                    out[name] = x
+                elif r is not None and r.returncode & 0b10:
+                    break           # not allowed to open one disk: the others are the same, UDisks below
+        left = [n for n in want if n not in out]
+        exe = shutil.which("udisksctl") if left else None
+        if exe:
+            r = _run([exe, "dump"])
+            if r is not None and r.returncode == 0:
+                got = udisks_health(udisks_dump(r.stdout))
+                out.update({n: got[n] for n in left if n in got})
+    except Exception:  # noqa: BLE001  no health is an answer too
+        pass
+    return out
+
+
 def whole_disk(dev):
     """The disk ("nvme0n1", "sda") under a block device ("/dev/nvme0n1p2", "/dev/mapper/root" -> its slaves)."""
     name = os.path.basename(os.path.realpath(dev)) if dev.startswith("/dev/") else os.path.basename(dev)

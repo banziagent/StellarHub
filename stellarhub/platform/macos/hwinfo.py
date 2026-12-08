@@ -204,6 +204,12 @@ def disks():
     return parse_disks(profiler(("SPNVMeDataType", "SPSerialATADataType", "SPStorageDataType")))
 
 
+def disk_health(ids=None):
+    """base.hwinfo.disk_health: {} on macOS: disks() already carries the system's SMART status (system_profiler's
+    smart_status), the only verdict macOS gives without root."""
+    return {}
+
+
 def parse_audio(data):
     out = []
     for a in data.get("SPAudioDataType") or []:

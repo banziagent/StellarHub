@@ -583,15 +583,25 @@ def _admin():
 
 
 def _read_disks_posix():
-    """read_disks() on macOS / Linux: the disks the platform layer lists, with no wear (SMART needs root there)."""
+    """read_disks() on macOS / Linux: the disks the platform layer lists, with SMART's verdict, wear and hours where
+    they can be read without root (hwinfo.disk_health: Linux's smartctl when allowed, or UDisks); else no wear."""
     from .. import platform
     hw = platform.get("hwinfo")
     rows = hw.disks() if hasattr(hw, "disks") else (hw.query().get("disks") or [])
+    try:
+        smart = hw.disk_health([str(r.get("id")) for r in rows or []]) if hasattr(hw, "disk_health") else {}
+    except Exception:  # noqa: BLE001
+        smart = {}
     out = {}
     for r in rows or []:
         name = str(r.get("name") or "").strip() or str(r.get("id") or "")
-        out[disk_id(None, name, r.get("size"))] = {"n": name, "bus": str(r.get("bus") or ""),
-                                                   "h": str(r.get("health") or "Unknown"), "w": None, "adm": _admin()}
+        s = smart.get(str(r.get("id"))) or {}
+        d = {"n": name, "bus": str(r.get("bus") or ""), "h": str(s.get("health") or r.get("health") or "Unknown"),
+             "w": s.get("wear"), "adm": _admin()}
+        for k, key in (("temp", "t"), ("hours", "poh"), ("mediaErr", "me"), ("spare", "sp")):
+            if isinstance(s.get(k), int):
+                d[key] = s[k]
+        out[disk_id(None, name, r.get("size"))] = d
     return out
 
 
@@ -1117,6 +1127,10 @@ def _rows_battery(recs, today, rng, enough, fired, ctx):
 
 def _rows_stability(recs, today, rng, enough, fired, ctx):
     errs = [(r["d"], r["err"]) for r in recs if isinstance(r.get("err"), dict)]
+    if _posix():
+        # macOS / Linux keep no System log StellarHub counts (read_errors: every count None): a day without one count
+        # says nothing, and with none at all there is no Stability row (it used to say "No unexpected shutdowns")
+        errs = [(d, e) for d, e in errs if any(isinstance(e.get(k), int) for k in (*_ERR_Q, "dev"))]
     if not errs:
         return []
     n = lambda e, k: e.get(k) if isinstance(e.get(k), int) else 0  # noqa: E731

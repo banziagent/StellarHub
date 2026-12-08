@@ -261,6 +261,14 @@ class hwinfo:
         """[dict]: query()'s "disks" alone, quicker than the whole query (Live Monitor's disks, Health's SMART rows).
         [] when unknown. (Windows: engine/monitor.py and health.py read them themselves.)"""
 
+    @posix_only
+    def disk_health(ids=None):
+        """{disk id (disks()'s "id"): {health: "Healthy"|"Warning"|"Unhealthy", src: str, and when known wear (% used),
+        hours (power-on), temp (C), mediaErr, spare (%)}} of the disks whose SMART verdict can be read WITHOUT root
+        (Linux: smartctl when this user may open the device, else UDisks; macOS: {}, disks() carries its status).
+        `ids` limits it to those disks. {} when none; never raises. Slow (child processes): Live Monitor's Disks
+        tab and Health's daily snapshot only, never at start."""
+
 
 # -------------------------------------------------------------------------------------------------------- sensors
 class sensors:

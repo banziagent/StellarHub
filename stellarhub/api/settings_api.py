@@ -85,7 +85,11 @@ class SettingsApi:
 
     def open_data_dir(self):
         Path(config.DATA_DIR).mkdir(parents=True, exist_ok=True)
-        platform.get("shell").open_path(config.DATA_DIR)  # (Windows: os.startfile)
+        try:
+            platform.get("shell").open_path(config.DATA_DIR)  # (Windows: os.startfile)
+        except (OSError, NotImplementedError) as e:   # Linux without xdg-open / gio: the page says it couldn't
+            print("open data folder:", e)
+            return False
         return True
 
     def export_settings(self):

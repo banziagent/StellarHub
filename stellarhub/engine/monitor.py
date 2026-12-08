@@ -448,7 +448,11 @@ def processes(known=None):
 def icons(specs, budget=1.5):
     """Shared icon lookup for lists in any module (Storage's files, for example). Each spec is 'ext:.mp4' (file type),
     'file:<path>' (the file's own icon, or its type's), 'dir:' (folder), 'stock:<name>' or 'windows'.
-    Returns {spec: data URI}; what does not fit in the time budget is left out and arrives on the next call."""
+    Returns {spec: data URI}; what does not fit in the time budget is left out and arrives on the next call.
+    macOS / Linux: {} (the icons come from Windows' shell; the page keeps its coloured badges). It used to raise
+    there on every batch, at the import of removal/icons.py."""
+    if _POSIX:
+        return {}
     from .removal import icons as ic
     out, t0 = {}, time.monotonic()
     for spec in list(specs or [])[:400]:
@@ -650,8 +654,15 @@ def _disks_posix():
         temps = _platform.get("sensors").disk_temps([str(x.get("id")) for x in phys])
     except Exception:  # noqa: BLE001
         temps = {}
+    try:  # SMART's verdict where it can be read without root (Linux: smartctl when allowed, else UDisks)
+        smart = hw.disk_health([str(x.get("id")) for x in phys]) if hasattr(hw, "disk_health") else {}
+    except Exception:  # noqa: BLE001
+        smart = {}
     for x in phys:
         x.update(temps.get(str(x.get("id"))) or {})
+        s = smart.get(str(x.get("id")))
+        if s:       # the interface shows it as Windows' SMART card (life used, hours, errors when known)
+            x.update({k: v for k, v in s.items() if k != "src" and v is not None}, smart=True, noSmart=False)
     vols = []
     try:
         for d in _platform.get("fs").drives():

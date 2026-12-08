@@ -19,6 +19,7 @@ from unittest import mock
 
 from stellarhub import config, settings
 from stellarhub.engine import autopilot, weekly
+from stellarhub.platform import caps
 from tests import windows_only
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -389,6 +390,7 @@ class Content(Base):
         self.assertEqual(weekly.lines_for(none, {"gb": .06}), [{"k": "freed", "v": .1}])
         self.assertEqual(weekly.lines_for(none, {"upd": 1, "drv": 7}), [{"k": "upd", "v": {"apps": 0, "drv": 1}}])
 
+    @mock.patch.object(caps, "OS", "windows")    # the tips open Optimizer and Scheduled Tasks: Windows' modules
     def test_tip_order_and_never_twice_in_a_row(self):
         now = SUNDAY
         s = {"pending": {"apps": {"n": 3, "at": int(now * 1000)}, "junk": {"n": 2.4, "at": int(now * 1000)}}, "autopilotRoutines": []}
@@ -405,6 +407,20 @@ class Content(Base):
         self.assertIsNone(weekly.pick_tip(s, now, "routines"))
         s["autopilotRoutines"] = [{"id": "r", "acts": [{"k": "clean"}]}]
         self.assertIsNone(weekly.pick_tip(s, now))
+
+    def test_no_tip_opens_a_module_macos_and_linux_do_not_have(self):
+        """4.0.0: "Set it up" opened Scheduled Tasks, "Clean up" and "Review startup apps" the Optimizer: none of them
+        exists on macOS / Linux (caps.py), so those tips are never picked there. The updates tip stays (Program Updater)."""
+        now = SUNDAY
+        from stellarhub.engine import health
+        s = {"pending": {"apps": {"n": 3, "at": int(now * 1000)}, "junk": {"n": 9.5, "at": int(now * 1000)}}, "autopilotRoutines": []}
+        for os_name in ("linux", "macos"):
+            with mock.patch.object(caps, "OS", os_name), \
+                    mock.patch.object(health, "summary", return_value={"rows": [{"id": "boot", "level": "warn"}]}):
+                self.assertEqual(weekly.pick_tip(s, now), {"k": "updates", "v": 3}, os_name)
+                self.assertIsNone(weekly.pick_tip(s, now, "updates"), os_name)
+        with mock.patch.object(caps, "OS", "windows"):
+            self.assertEqual(weekly.pick_tip(s, now, "updates"), {"k": "junk", "v": 9.5})
 
     @windows_only   # System Restore (caps health.restorePoints)
     def test_restore_point_and_slower_startup_tips(self):

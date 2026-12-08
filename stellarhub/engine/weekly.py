@@ -239,12 +239,21 @@ def _pending(s, key, now):
     return _num(e.get("n"))
 
 
+def _has(module):
+    """4.0.0: a tip opens a module; where this system does not have it (caps.py), the tip is never given. Windows:
+    always True."""
+    from ..platform import caps
+    return caps.has(module)
+
+
 def _tip_updates(s, now):
     n = int(_pending(s, "apps", now))
     return {"k": "updates", "v": n} if n > 0 else None
 
 
 def _tip_junk(s, now):
+    if not _has("optimizer"):       # the tip opens Optimizer > Clean up
+        return None
     gb = _pending(s, "junk", now)
     return {"k": "junk", "v": round(gb, 1)} if gb >= JUNK_GB else None
 
@@ -279,6 +288,8 @@ def _tip_restore(s, now):
 
 
 def _tip_boot(s, now):
+    if not _has("optimizer"):       # the tip opens Optimizer > Startup
+        return None
     from . import health
     for r in (health.summary("30d") or {}).get("rows") or []:
         if isinstance(r, dict) and str(r.get("id") or "").lower() in ("boot", "startup") and r.get("level") in ("info", "warn", "bad"):
@@ -287,7 +298,9 @@ def _tip_boot(s, now):
 
 
 def _tip_routines(s, now):
-    rs = [r for r in (s.get("autopilotRoutines") or []) if isinstance(r, dict) and r.get("on", True) and r.get("acts")]
+    if not _has("autopilot"):       # the tip opens Scheduled Tasks, which macOS / Linux do not have yet
+        return None
+    rs =[r for r in (s.get("autopilotRoutines") or []) if isinstance(r, dict) and r.get("on", True) and r.get("acts")]
     return None if rs else {"k": "routines"}
 
 

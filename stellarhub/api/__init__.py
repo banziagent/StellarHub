@@ -20,6 +20,9 @@ _updates_warm = []
 
 
 def _warm_updates():
+    from .. import platform
+    if platform.POSIX:      # Windows Update / Defender's state (secstatus): Windows only, as the Privacy module
+        return
     try:
         from ..engine import secstatus
         secstatus.warm_updates()
