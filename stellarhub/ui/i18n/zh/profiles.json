@@ -15,6 +15,8 @@
   "1 app closed": "已关闭 1 个应用",
   "{n} apps closed": "已关闭 {n} 个应用",
   "{app} didn’t close: it may have unsaved work.": "{app} 未关闭：可能有未保存的工作。",
+  "{app} is still open in the tray.": "{app} 仍在系统托盘中运行。",
+  "An app that hides in the tray instead stays open.": "隐藏到系统托盘的应用会保持打开。",
   "Couldn’t change the power mode. The rest is on.": "无法更改电源模式，其余已开启。",
   "Your power plan decides the power mode.": "电源模式由你的电源计划决定。",
   "StellarHub returned to the Normal profile when it closed.": "StellarHub 关闭时已恢复为常规情景模式。",

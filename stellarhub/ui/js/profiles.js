@@ -208,6 +208,8 @@ function resultToast(r) {
   parts.push(a === 'gaming' ? t('Gaming profile on') : a === 'quiet' ? t('Quiet profile on') : t('Back to normal. Everything is as it was.'));
   if (r.closed) parts.push(r.closed === 1 ? t('1 app closed') : t('{n} apps closed', { n: r.closed }));
   for (const app of r.refused || []) warn.push(t('{app} didn’t close: it may have unsaved work.', { app }));
+  /* it hid in the tray when asked to close (Discord, OBS): left running, never ended (it may be recording) */
+  for (const app of r.tray || []) parts.push(t('{app} is still open in the tray.', { app }));
   for (const s of r.steps || []) {
     if (s.k === 'power' && s.st === 'bad') warn.push(t('Couldn’t change the power mode. The rest is on.'));
     if (s.k === 'power' && s.st === 'skip') parts.push(t('Your power plan decides the power mode.'));
@@ -227,7 +229,7 @@ function ask(name, apps) {
     sub: apps.length === 1 ? t('1 app will close') : t('{n} apps will close', { n: apps.length }),
     body(el) {
       el.innerHTML = `<ul class="ms-list pf-will">${apps.map(a => `<li>${esc(a)}</li>`).join('')}</ul>
-        <p class="ms-p">${esc(t('StellarHub asks them to close, as if you closed them yourself. Save your work in them first.'))}${reopen ? ' ' + esc(t('They open again when you go back to Normal.')) : ''}</p>`;
+        <p class="ms-p">${esc(t('StellarHub asks them to close, as if you closed them yourself. Save your work in them first.'))} ${esc(t('An app that hides in the tray instead stays open.'))}${reopen ? ' ' + esc(t('They open again when you go back to Normal.')) : ''}</p>`;
     },
     actions: [{ label: t('Cancel'), ghost: true }, { label: t('Close them and switch'), pri: true, icon: ICON[name], run() { SH.sound('toggle_on'); switchTo(name); } }],
   });

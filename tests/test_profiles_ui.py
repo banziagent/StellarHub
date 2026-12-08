@@ -182,7 +182,7 @@ class ProfilesUI(unittest.TestCase):
             state: (ask) => ({ active: state.profile, calm: false, lite: false, src: 'dc', closes: ask ? { gaming: asked ? [] : ['Discord'], quiet: [] } : undefined }),
             apply: (name, ask) => {
               if (ask && name === 'gaming' && asked) { asked = false; setTimeout(() => emit('opensheet', { kind: 'profile:gaming' }), 5); return { ok: true, asked: true, active: 'normal' }; }
-              return { ok: true, active: name, steps: [{ k: 'power', st: 'skip', why: 'plan' }], closed: 1, refused: ['Word'] };
+              return { ok: true, active: name, steps: [{ k: 'power', st: 'skip', why: 'plan' }], closed: 1, refused: ['Word'], tray: ['Discord'] };
             },
           };
           emit('boot'); await settle();
@@ -200,7 +200,7 @@ class ProfilesUI(unittest.TestCase):
         self.assertEqual(out["jobs"][-1], ["profiles", "apply", ["gaming", False]])     # confirmed
         self.assertEqual(out["profile"], "gaming")
         self.assertEqual(out["toast"]["kind"], "warning")               # partly: an app refused
-        self.assertEqual(out["toast"]["text"], "Gaming profile on · 1 app closed · Your power plan decides the power mode. · "
+        self.assertEqual(out["toast"]["text"], "Gaming profile on · 1 app closed · Discord is still open in the tray. · Your power plan decides the power mode. · "
                                                "Word didn’t close: it may have unsaved work.")
         self.assertIn(["state", False, True], out["calls"])             # at start: the profile on, and the left-over note
 

@@ -15,6 +15,8 @@
   "1 app closed": "Закрито 1 програму",
   "{n} apps closed": "Закрито програм: {n}",
   "{app} didn’t close: it may have unsaved work.": "{app} не закрилася: можливо, там незбережена робота.",
+  "{app} is still open in the tray.": "{app} досі відкрито в області сповіщень.",
+  "An app that hides in the tray instead stays open.": "Застосунок, що ховається в область сповіщень, залишається відкритим.",
   "Couldn’t change the power mode. The rest is on.": "Не вдалося змінити режим живлення. Решту ввімкнено.",
   "Your power plan decides the power mode.": "Режим живлення визначає ваша схема живлення.",
   "StellarHub returned to the Normal profile when it closed.": "Під час закриття StellarHub повернувся до звичайного профілю.",

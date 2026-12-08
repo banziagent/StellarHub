@@ -3,7 +3,7 @@ close the user's chosen apps; Normal puts back exactly what was there, unless th
 never touched here: the power mode, the registry values, the processes and their windows are all stand-ins (FakePC),
 so these tests are safe on a real PC. Covered: apply then restore, a change made meanwhile wins, a crash mid-apply undone
 at the next start, the RunOnce safety net and `--restore-profile`, the denylist and the user's-own-processes rule even
-for a hand-edited settings file, windowed apps never terminated, tray apps are, reopen skipped when elevated, the shared
+for a hand-edited settings file, no app ever terminated (windowed or in the tray), reopen skipped when elevated, the shared
 notification hold with Scheduled Tasks' mute (both orders), AC/DC re-apply, a non-Balanced plan, a power mode or a
 notification switch Windows refuses, the same profile twice, and Gaming -> Quiet through Normal."""
 import os
@@ -84,7 +84,7 @@ class FakePC:
             p(profiles, "_post_close", self._post_close),
             p(profiles, "_av_exes", lambda: frozenset({"avguard"})),
             p(profiles, "_foreground_full_pid", lambda: None),
-            p(profiles, "CLOSE_WAIT", .3), p(profiles, "TERM_WAIT", .3),
+            p(profiles, "CLOSE_WAIT", .3),
             # the notification switch: autopilot's real hold (mute.json in a temporary folder) over a fake ToastEnabled
             p(autopilot, "_data_dir", lambda: os.path.join(self.root, "data", "autopilot")),
             p(autopilot, "_toast_get", lambda: self.toast),
@@ -341,14 +341,26 @@ class ClosingApps(unittest.TestCase):
         self.assertIn("Word didn’t close: it may have unsaved work.", profiles.summary(out))
         self.assertEqual(next(s for s in out["steps"] if s["k"] == "apps")["st"], "warn")
 
-    def test_tray_app_is_asked_to_end(self):
-        pc = FakePC(self, {"gaming": {"apps": apps("Launcher.exe", "Stubborn.exe")}})
-        t = pc.app("Launcher.exe", "tray")
-        s = pc.app("Stubborn.exe", "stubborn")
+    def test_a_tray_app_is_never_ended(self):
+        """#30: an app that hides in the tray when asked to close (Discord, OBS, which may be recording) keeps running
+        and is reported as still open in the tray; it is not reopened later (it never closed)."""
+        pc = FakePC(self, {"gaming": {"apps": apps("Discord.exe", "Word.exe", "Notes.exe"), "reopen": True}})
+        t = pc.app("Discord.exe", "tray")
+        w = pc.app("Word.exe", "prompt")
+        n = pc.app("Notes.exe")
         out = profiles.apply(None, "gaming")
-        self.assertTrue(t.terminated and not t.alive)
-        self.assertTrue(s.terminated and s.alive)                      # it would not: reported, never killed harder
-        self.assertEqual((out["closed"], out["refused"]), (1, ["Stubborn"]))
+        self.assertTrue(t.alive and not t.terminated)
+        self.assertFalse(w.terminated)
+        self.assertFalse(n.alive)
+        self.assertEqual((out["closed"], out["refused"], out["tray"]), (1, ["Word"], ["Discord"]))
+        self.assertIn("Discord is still open in the tray.", profiles.summary(out))
+        self.assertEqual([c["exe"] for c in profiles._read()["closed"]], ["Notes.exe"])
+
+    def test_no_terminate_anywhere_in_the_engine(self):
+        with open(profiles.__file__, encoding="utf-8") as fh:
+            src = fh.read()
+        self.assertNotIn(".terminate(", src)
+        self.assertNotIn(".kill(", src)
 
     def test_denylist_and_own_processes_even_from_a_hand_edited_settings_file(self):
         bad = apps("explorer.exe", "ArmouryCrate.UserSessionHelper.exe", "StellarHub.exe", "avguard.exe", "audiodg.exe",
@@ -524,9 +536,9 @@ class Simulated(unittest.TestCase):
             profiles._release()
             profiles._runonce(True)
             p = Proc(mock.Mock(root=tempfile.gettempdir()), "x.exe")
-            closed, refused = profiles._close_apps([({"exe": "x.exe", "name": "x"}, [p])])
+            closed, refused, tray = profiles._close_apps([({"exe": "x.exe", "name": "x"}, [p])])
         self.assertEqual(touched, [])
-        self.assertEqual((len(closed), refused, p.terminated, p.alive), (1, [], False, True))
+        self.assertEqual((len(closed), refused, tray, p.terminated, p.alive), (1, [], [], False, True))
 
 
 class Denylist(unittest.TestCase):

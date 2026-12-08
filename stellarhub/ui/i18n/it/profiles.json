@@ -15,6 +15,8 @@
   "1 app closed": "1 app chiusa",
   "{n} apps closed": "{n} app chiuse",
   "{app} didn’t close: it may have unsaved work.": "{app} non si è chiusa: potrebbe avere lavoro non salvato.",
+  "{app} is still open in the tray.": "{app} è ancora aperta nell’area di notifica.",
+  "An app that hides in the tray instead stays open.": "Un’app che si nasconde nell’area di notifica resta aperta.",
   "Couldn’t change the power mode. The rest is on.": "Impossibile cambiare la modalità di alimentazione. Il resto è attivo.",
   "Your power plan decides the power mode.": "La modalità di alimentazione dipende dalla combinazione per il risparmio di energia.",
   "StellarHub returned to the Normal profile when it closed.": "StellarHub è tornato al profilo normale quando si è chiuso.",

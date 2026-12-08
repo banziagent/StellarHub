@@ -15,6 +15,8 @@
   "1 app closed": "1 個のアプリを閉じました",
   "{n} apps closed": "{n} 個のアプリを閉じました",
   "{app} didn’t close: it may have unsaved work.": "{app} は閉じませんでした。保存されていない作業があるかもしれません。",
+  "{app} is still open in the tray.": "{app} は通知領域で開いたままです。",
+  "An app that hides in the tray instead stays open.": "通知領域に隠れるアプリは開いたままになります。",
   "Couldn’t change the power mode. The rest is on.": "電源モードを変更できませんでした。ほかはオンです。",
   "Your power plan decides the power mode.": "電源モードは電源プランによって決まります。",
   "StellarHub returned to the Normal profile when it closed.": "StellarHub は終了時に通常プロファイルに戻りました。",

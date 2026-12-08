@@ -20,7 +20,9 @@ Safety:
   (a RunOnce entry that runs `--restore-profile`).
 - Only the user's own apps are closed (autopilot._closable), never Windows', security, audio, handheld-control software
   or StellarHub (DENY, the antivirus that Windows Security Center reports), nor whatever is in full screen now. They are
-  asked to close (WM_CLOSE); one that still shows a window (unsaved work) is left alone, never killed.
+  asked to close (WM_CLOSE), as if the user closed them, and nothing more: one that still shows a window (unsaved
+  work) is left alone, and one that only hid in the tray (Discord, OBS, which may be recording) keeps running and is
+  reported as still open in the tray. No app is ever ended (terminate) or killed (#30).
 - An isolated test copy (STELLARHUB_ISOLATED=1) only pretends: the state changes, Windows is never touched."""
 import ctypes
 import json
@@ -41,7 +43,6 @@ GAMEBAR = r"Software\Microsoft\GameBar"
 RUNONCE = r"Software\Microsoft\Windows\CurrentVersion\RunOnce"
 RUNONCE_VALUE = "StellarHubProfileRestore"
 CLOSE_WAIT = 5.0       # s for the apps to close after WM_CLOSE
-TERM_WAIT = 3.0        # s for a windowless (tray) app after terminate()
 
 # never closed, whatever the saved list says (settings.json is a file any program of the user's can edit). Lower case,
 # without .exe; a trailing * is a prefix. The antivirus Windows Security Center reports is added at run time.
@@ -440,15 +441,15 @@ def _exe_path(procs):
     return ""
 
 
-def _close_apps(targets, progress=None, wait=None, term_wait=None):
-    """Graceful close. 1) WM_CLOSE to every visible top-level window of each app; wait up to `wait` s. 2) An app that
-    still shows a window (a "Save?" prompt, unsaved work) is left alone. 3) One still running with no window (a tray
-    app) is asked to end (terminate), `term_wait` s. Never a forced kill of a windowed app.
-    Returns (closed [{exe, name, path}], refused [names])."""
+def _close_apps(targets, progress=None, wait=None):
+    """Graceful close, and only that. 1) WM_CLOSE to every visible top-level window of each app; wait up to `wait` s.
+    2) An app that still shows a window (a "Save?" prompt, unsaved work) is left alone (refused). 3) One still running
+    with no window hid in the tray when asked to close (Discord, OBS: it may be recording or in a call): it keeps
+    running and is reported as such (tray). No app is ever ended or killed (#30).
+    Returns (closed [{exe, name, path}], refused [names], tray [names])."""
     if _simulated():
-        return [{"exe": a["exe"], "name": a["name"], "path": _exe_path(procs)} for a, procs in targets], []
+        return [{"exe": a["exe"], "name": a["name"], "path": _exe_path(procs)} for a, procs in targets], [], []
     wait = CLOSE_WAIT if wait is None else wait
-    term_wait = TERM_WAIT if term_wait is None else term_wait
     wins = _windows()
     posted = False
     for _a, procs in targets:
@@ -462,7 +463,7 @@ def _close_apps(targets, progress=None, wait=None, term_wait=None):
     while time.monotonic() < deadline and any(_alive(pr) for _a, procs in targets for pr in procs):
         time.sleep(.2)
     wins = _windows() if posted else wins
-    closed, refused, term = [], [], []
+    closed, refused, tray = [], [], []
     for a, procs in targets:
         left = [pr for pr in procs if _alive(pr)]
         entry = {"exe": a["exe"], "name": a["name"], "path": _exe_path(procs)}
@@ -471,25 +472,10 @@ def _close_apps(targets, progress=None, wait=None, term_wait=None):
         elif any(wins.get(pr.pid) for pr in left):
             refused.append(a["name"])          # a window is still up: never killed
         else:
-            term.append((a, entry, left))
-    if term:
-        for _a, _e, left in term:
-            for pr in left:
-                try:
-                    pr.terminate()
-                except Exception:  # noqa: BLE001
-                    pass
-        deadline = time.monotonic() + term_wait
-        while time.monotonic() < deadline and any(_alive(pr) for _a, _e, left in term for pr in left):
-            time.sleep(.2)
-        for a, entry, left in term:
-            if any(_alive(pr) for pr in left):
-                refused.append(a["name"])
-            else:
-                closed.append(entry)
+            tray.append(a["name"])             # hid in the tray: left running, never ended
     if progress:
         progress(.85, "apps")
-    return closed, refused
+    return closed, refused, tray
 
 
 def _running_exes():
@@ -554,7 +540,7 @@ def _ask_first(name):
 
 def _counts(steps):
     a = next((s for s in steps if s.get("k") == "apps"), None)
-    return {"closed": a["n"] if a else 0, "refused": a["refused"] if a else []}
+    return {"closed": a["n"] if a else 0, "refused": a["refused"] if a else [], "tray": (a.get("tray") or []) if a else []}
 
 
 def _switch(name, prog=None):
@@ -597,10 +583,10 @@ def _switch(name, prog=None):
         if targets:
             rec["closed"] = [{"exe": a["exe"], "name": a["name"], "path": _exe_path(procs)} for a, procs in targets]
             _save(rec)      # what may be closed, before closing (a crash mid-close still reopens them)
-            closed, refused = _close_apps(targets, prog)
+            closed, refused, tray = _close_apps(targets, prog)
             rec["closed"] = closed
             _save(rec)
-            steps.append(_step("apps", "warn" if refused else "ok", n=len(closed), refused=refused))
+            steps.append(_step("apps", "warn" if refused else "ok", n=len(closed), refused=refused, tray=tray))
         if prog:
             prog(1, "done")
         _emit()
@@ -843,6 +829,8 @@ def summary(out):
         parts.append(tr("1 app closed") if n == 1 else tr("{n} apps closed", n=n))
     for app in out.get("refused") or []:
         parts.append(tr("{app} didn’t close: it may have unsaved work.", app=app))
+    for app in out.get("tray") or []:
+        parts.append(tr("{app} is still open in the tray.", app=app))
     for s in out.get("steps") or []:
         if s.get("k") == "power" and s.get("st") == "bad":
             parts.append(tr("Couldn’t change the power mode. The rest is on."))
