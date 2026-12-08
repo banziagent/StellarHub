@@ -23,6 +23,7 @@ Object.assign(SH, { $, $$, anim, EASE, ic, esc, assemble: noop, effInt: () => 'm
   toast: (x, o) => toasts.push(x), on: (ev, fn) => (handlers[ev] ||= []).push(fn), emit: (ev, d) => (handlers[ev] || []).forEach(f => f(d)),
   engine: async (mod, fn, ...a) => { calls.push([mod, fn, ...a]); if (fn === 'schedule') status.plan = { what: a[0], at: Date.now() / 1000 + 1800, repeat: 'once' }; return { ...status, now: Date.now() / 1000 }; } });
 SH.sound.claim = noop;
+SH.inApp = true;
 eval(require('fs').readFileSync(process.env.MINISHEET_JS, 'utf8'));
 eval(require('fs').readFileSync(process.env.POWER_JS, 'utf8'));
 const box = $('.ms');
