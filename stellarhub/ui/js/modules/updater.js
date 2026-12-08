@@ -1,6 +1,11 @@
 /* StellarHub · Program Updater.
    Inside the app everything is REAL (stellarhub/engine/updater.py): winget, Windows Update, Store, components, pip and npm.
-   Outside the app (browser, design tests) it uses the sample data below, with the same shape. */
+   Outside the app (browser, design tests) it uses the sample data below, with the same shape.
+   4.0.0 (macOS, Linux): there the engine hands the same searches to the system's package managers
+   (stellarhub/platform/<os>/packages.py) and their rows have the same shape (kind 'pkg'): Programs (Homebrew and the Mac
+   App Store; Flatpak and snaps) and System, the tab that is Windows Update here (macOS' Software Update, listed only and
+   installed in System Settings; PackageKit, or pacman on Arch: only all together, after saying so). NATIVE() is
+   SH.has('updater.winget'), always true on Windows: nothing changes there. */
 'use strict';
 (() => {
 const { $, $$, state, Spring, EASE, anim, tickers, ic, esc, fmt1 } = SH;
@@ -13,9 +18,12 @@ SH.icons.add({
   refresh: '<path d="M20 11a8 8 0 1 0-2.3 6.1"/><path d="M20 4v7h-7"/>',
   plug: '<path d="M9 3v5M15 3v5M6.5 8h11v3a5.5 5.5 0 0 1-11 0z"/><path d="M12 16.5V21"/>',
   gamepad: '<rect x="2.5" y="7" width="19" height="11" rx="5"/><path d="M7.5 10.5v4M5.5 12.5h4M15.5 11.5h.01M18 13.5h.01"/>',
+  os: '<rect x="3" y="4.5" width="18" height="12" rx="2"/><path d="M8.5 20h7M12 16.5V20"/>',
 });
 let REAL = false;
 SH.apiReady.then(a => { REAL = !!a; });
+const NATIVE = () => SH.has('updater.winget');
+const OSK = () => (SH.caps && SH.caps.os) || 'windows';
 
 /* ---------------- categories ---------------- */
 const CATS = {
@@ -27,6 +35,9 @@ const CATS = {
   dev: { n: t('Development'), l: t('development'), u: t('Update development'), ic: 'code', tab: 'dev' },
 };
 const CAT_ORDER = ['security', 'apps', 'windows', 'store', 'runtimes', 'dev'];
+/* macOS / Linux: the system's own updates (Software Update, PackageKit, pacman), on the tab that is Windows Update here */
+CATS.system = { n: t('System'), l: t('system'), u: t('Update the system'), ic: 'os', tab: 'windows' };
+const catOrder = () => NATIVE() ? CAT_ORDER : ['security', 'system', 'apps'];
 
 /* ---------------- sample data (only outside the app) ---------------- */
 const N = (o) => ({ admin: false, reboot: false, notes: [], kind: 'mock', ...o });
@@ -58,6 +69,38 @@ const MOCK = {
     history: [['October cumulative update (KB5068861)', '2026-10-15', true], ['September cumulative preview (KB5066198)', '2026-09-25', false]].map(([t, d, ok]) => ({ t, d, ok, hr: '0x800F0922' })),
     defender: { on: true, sig: '1.441.212.0' }, build: '26200.7019', version: '25H2', product: 'Windows 11 Pro', ts: Date.now() / 1000 }),
   dev: () => ({ python: '3.13.14', pip: [['pip', '26.1.2', '26.3'], ['pywebview', '6.2.1', '6.3.0'], ['pillow', '12.0.0', '12.1.0']], node: '24.19.0', npm: [['typescript', '5.9.3', '6.0.2']], git: '2.56.0', tools: [['WSL', '3.0.5.0']] }),
+};
+/* macOS / Linux sample data: the rows the package managers give there (platform/posix/packages.py) */
+const P = o => N({ kind: 'pkg', ...o });
+const MOCK_POSIX = {
+  apps: () => {
+    const mac = OSK() === 'macos';
+    const items = mac ? [
+      P({ id: 'brew:cask:firefox', mgr: 'brew', scope: 'cask', ref: 'firefox', cat: 'apps', name: 'Firefox', pub: 'Homebrew Cask', from: '146.0', to: '146.0.1', mb: 88, color: '#FFB27A' }),
+      P({ id: 'brew:cask:visual-studio-code', mgr: 'brew', scope: 'cask', ref: 'visual-studio-code', cat: 'apps', name: 'Visual Studio Code', pub: 'Homebrew Cask', from: '1.106.2', to: '1.107.0', mb: 140, color: '#4FB3FF' }),
+      P({ id: 'brew:formula:git', mgr: 'brew', scope: 'formula', ref: 'git', cat: 'apps', name: 'git', pub: 'Homebrew', from: '2.52.0', to: '2.53.0', notes: ['Distributed revision control system'] }),
+      P({ id: 'mas:497799835', mgr: 'mas', ref: '497799835', cat: 'apps', name: 'Xcode', pub: 'Mac App Store', from: '26.1', to: '26.2' }),
+    ] : [
+      P({ id: 'flatpak:user:org.mozilla.firefox//stable', mgr: 'flatpak', scope: 'user', ref: 'org.mozilla.firefox//stable', cat: 'apps', name: 'Firefox', pub: 'Flatpak · flathub', from: '146.0', to: '146.0.1', mb: 64, color: '#FFB27A' }),
+      P({ id: 'flatpak:system:org.gimp.GIMP//stable', mgr: 'flatpak', scope: 'system', ref: 'org.gimp.GIMP//stable', cat: 'apps', name: 'GIMP', pub: 'Flatpak · flathub', from: '3.0.4', to: '3.0.6', mb: 120 }),
+      P({ id: 'snap:vlc', mgr: 'snap', ref: 'vlc', cat: 'apps', name: 'vlc', pub: 'Snap · videolan', from: '3.0.21', to: '3.0.22', mb: 330, batch: 'snap' }),
+    ];
+    const managers = mac ? [{ id: 'brew', name: 'Homebrew', found: true, scope: 'apps' }, { id: 'mas', name: 'Mac App Store (mas)', found: true, scope: 'apps' }, { id: 'softwareupdate', name: 'Software Update', found: true, scope: 'system' }]
+      : [{ id: 'flatpak', name: 'Flatpak', found: true, scope: 'apps' }, { id: 'snap', name: 'Snap', found: false, scope: 'apps', install: 'snapd' }, { id: 'packagekit', name: 'PackageKit', found: true, scope: 'system' }];
+    return { tool: true, managers, errors: {}, items, pins: {}, unknown: [], storeOk: [], runtimesOk: [], devOk: [], ts: Date.now() / 1000 };
+  },
+  win: () => {
+    const mac = OSK() === 'macos';
+    const updates = mac ? [
+      P({ id: 'softwareupdate:macOS Tahoe 26.2-25C56', mgr: 'softwareupdate', ref: 'macOS Tahoe 26.2-25C56', cat: 'system', name: 'macOS Tahoe 26.2', pub: 'Apple', to: '26.2', mb: 7680, reboot: true, manual: true }),
+      P({ id: 'softwareupdate:Command Line Tools for Xcode-26.2', mgr: 'softwareupdate', ref: 'Command Line Tools for Xcode-26.2', cat: 'system', name: 'Command Line Tools for Xcode', pub: 'Apple', to: '26.2', mb: 880, manual: true }),
+    ] : [
+      P({ id: 'packagekit:openssl.amd64', mgr: 'packagekit', ref: 'openssl;3.0.13-0ubuntu3.6;amd64;ubuntu-security', cat: 'security', name: 'openssl', pub: 'ubuntu-security', to: '3.0.13-0ubuntu3.6', batch: 'packagekit' }),
+      P({ id: 'packagekit:tzdata.all', mgr: 'packagekit', ref: 'tzdata;2025b-0ubuntu1;all;ubuntu-updates', cat: 'system', name: 'tzdata', pub: 'ubuntu-updates', to: '2025b-0ubuntu1', batch: 'packagekit' }),
+      P({ id: 'packagekit:libgtk-3-0t64.amd64', mgr: 'packagekit', ref: 'libgtk-3-0t64;3.24.41-4ubuntu1.3;amd64;ubuntu-updates', cat: 'system', name: 'libgtk-3-0t64', pub: 'ubuntu-updates', to: '3.24.41-4ubuntu1.3', batch: 'packagekit' }),
+    ];
+    return { updates, history: [], reboot: false, pause: null, defender: null, product: SH.caps.osName, tool: mac ? 'softwareupdate' : 'packagekit', manual: mac, whole: false, ts: Date.now() / 1000 };
+  },
 };
 const wait = ms => new Promise(r => setTimeout(r, ms));
 
@@ -94,7 +137,7 @@ function autoScan(...kinds) {
 /* the development tools' own Check (their tab has no other way to search them) */
 function checkDev() { if (S.devScanning) return; SH.sound('scan_start'); scanDev(true, 'user').then(() => { if (!S.errs.dev) SH.sound('scan_complete'); }); paintNotChecked(); }
 const CHECK_BTN = () => ({ label: t('Check for updates'), click: '#v-updater [data-check]', icon: 'refresh', pri: true, big: true });
-const ovSkel = () => CAT_ORDER.map((c, k) => `<div class="pan u-group" data-asm><div class="u-gh"><span class="sk" style="width:32px;height:32px;border-radius:var(--r-s)"></span><span class="sk" style="width:${120 + k * 18}px;height:12px"></span></div>${[0, 1].map(i => `<div class="sk-row" style="border:0;padding:8px 4px"><div class="sk a" style="--dl:${i * .1}s"></div><div class="sk b" style="--w:46%"></div><div class="sk c"></div></div>`).join('')}</div>`).join('');
+const ovSkel = () => catOrder().map((c, k) => `<div class="pan u-group" data-asm><div class="u-gh"><span class="sk" style="width:32px;height:32px;border-radius:var(--r-s)"></span><span class="sk" style="width:${120 + k * 18}px;height:12px"></span></div>${[0, 1].map(i => `<div class="sk-row" style="border:0;padding:8px 4px"><div class="sk a" style="--dl:${i * .1}s"></div><div class="sk b" style="--w:46%"></div><div class="sk c"></div></div>`).join('')}</div>`).join('');
 const skRows3 = () => `<div class="sk-rows">${[0, 1, 2].map(() => '<div class="sk-row"><div class="sk a"></div><div class="sk b" style="--w:50%"></div></div>').join('')}</div>`;
 /* every place that waits for a check: a skeleton while it runs, an invitation before it ever ran, and above the overview
    the age of results kept from an earlier session */
@@ -105,7 +148,7 @@ function paintNotChecked() {
   const ov = tab('overview');
   if (ov && $('.u-groups', ov)) {
     if (!S.scanned) {
-      set($('.u-groups', ov), S.appsScanning ? ovSkel() : SH.emptyState({ art: 'first', title: t('Not checked yet'), text: t('Check for updates looks for new versions of your apps (winget), the Microsoft Store and Windows Update. Nothing is installed until you choose.'), action: CHECK_BTN(), cls: 'pan u-idle' }));
+      set($('.u-groups', ov), S.appsScanning ? ovSkel() : SH.emptyState({ art: 'first', title: t('Not checked yet'), text: NATIVE() ? t('Check for updates looks for new versions of your apps (winget), the Microsoft Store and Windows Update. Nothing is installed until you choose.') : OSK() === 'macos' ? t('Check for updates looks for new versions of your apps (Homebrew and the Mac App Store) and of macOS. Nothing is installed until you choose.') : t('Check for updates looks for new versions of your system packages, Flatpak apps and snaps. Nothing is installed until you choose.'), action: CHECK_BTN(), cls: 'pan u-idle' }));
       const cnt = $('.u-cnt', ov); if (cnt && !S.appsScanning) { SH.rollNumber(cnt, '—'); cnt.dataset.nc = '1'; }
       const sub = $('.u-sub', ov); if (sub && !S.appsScanning && !S.winScanning) sub.textContent = t('Not checked yet.');
     } else delete $('.u-groups', ov).dataset.nc;
@@ -128,7 +171,7 @@ function paintNotChecked() {
     const sk = '<div class="sk-row" style="border:0;padding:8px 4px"><div class="sk a"></div><div class="sk b" style="--w:52%"></div><div class="sk c"></div></div>';
     $$('.u-wl', wi).forEach(b => set(b, S.winScanning ? sk : `<div class="faint u-none">${t('Not checked yet.')}</div>`));
     set($('.u-hist', wi), S.winScanning ? sk : `<div class="faint u-none">${t('Not checked yet.')}</div>`);
-    const wb = $('.u-wbuild', wi); if (wb && !S.winScanning) wb.textContent = t('Not checked yet. Check now searches Windows Update; it takes a minute or two.');
+    const wb = $('.u-wbuild', wi); if (wb && !S.winScanning) wb.textContent = NATIVE() ? t('Not checked yet. Check now searches Windows Update; it takes a minute or two.') : t('Not checked yet. Check now asks for the system updates; it can take a minute.');
     const wc = $('[data-wcheck]', wi); if (wc) wc.classList.toggle('pri', !S.winScanning); if (wc) wc.classList.toggle('sec', !!S.winScanning);
   }
   const dv = tab('dev');
@@ -143,6 +186,8 @@ document.addEventListener('click', e => {
   if (b.matches('[data-devcheck]')) { checkDev(); return; }
   const h = $('#v-updater [data-check]'); if (h) h.click();
 });
+/* no tool to ask: winget on Windows; elsewhere not one package manager (not even the system's) */
+const noToolMsg = () => NATIVE() ? t("winget isn't available on this PC.") : t('No package manager was found on this computer.');
 const pending = () => S.items.filter(i => !i.done && !S.ignored.has(i.id) && !S.pinned.has(i.id));
 const pendingIn = cat => pending().filter(i => i.cat === cat && !i.optional);
 /* display name: no version tacked on the end (it is shown next to it anyway), and a readable name for package ids */
@@ -210,7 +255,7 @@ let pA = null, pW = null, pD = null;
    started by itself (opening the module or a tab) once it has run for a moment (bg). Inside the user's Check
    (S.checkAct) they add nothing; the light check at start-up and the refresh after installing stay silent ('quiet').
    A search already running is reused: the user asking for it makes it theirs, opening the module follows a quiet one. */
-const SCAN_ACT = { apps: [() => t('Looking for updates…'), 'overview'], win: [() => t('Searching Windows Update…'), 'windows'], dev: [() => t('Checking development tools…'), 'dev'] };
+const SCAN_ACT = { apps: [() => t('Looking for updates…'), 'overview'], win: [() => NATIVE() ? t('Searching Windows Update…') : t('Checking for system updates…'), 'windows'], dev: [() => t('Checking development tools…'), 'dev'] };
 function scanAct(kind, how) {
   if (how === 'quiet' || S.checkAct) return;
   const cur = S.acts[kind]; if (cur && cur.open && how !== 'user') return;
@@ -224,6 +269,7 @@ function scanEnd(kind, r) {
 }
 function winSummary() {
   const n = ((S.win && S.win.updates) || []).filter(u => !u.optional).length;
+  if (!NATIVE()) return n === 0 ? t('No system updates found.') : n === 1 ? t('1 system update found.') : t('{n} system updates found.', { n });
   return n === 0 ? t('No Windows updates found.') : n === 1 ? t('1 Windows update found.') : t('{n} Windows updates found.', { n });
 }
 /* sample mode: the searches take a moment and report progress, as the real ones do (Windows Update the longest) */
@@ -243,9 +289,9 @@ function setAppsScanning(on) {
 function scanApps(force, how) {
   if (pA && (!force || S.appsScanning)) { if (S.appsScanning) scanAct('apps', how); return pA; }  // a search already running is reused, never doubled
   setAppsScanning(true); scanAct('apps', how); paintNotChecked();
-  pA = (REAL ? SH.job(ID, 'scan_apps', [], { onProgress: m => scanProgress('apps', m) }) : mockScan('apps', 900, MOCK.apps))
-    .then(r => { r = r || { items: [] }; S.noWinget = r.winget === false; S.errs.apps = r.failed ? 'offline' : null; S.apps = S.noWinget ? { items: [] } : r; S.scanned = true; S.fromCache.apps = 0; if (!S.noWinget && !S.errs.apps) cachePut('apps', r); setAppsScanning(false); setItems();
-      const err = S.noWinget ? t("winget isn't available on this PC.") : S.errs.apps ? ERR_MSG.apps(S.errs.apps) : '';
+  pA = (REAL ? SH.job(ID, 'scan_apps', [], { onProgress: m => scanProgress('apps', m) }) : mockScan('apps', 900, NATIVE() ? MOCK.apps : MOCK_POSIX.apps))
+    .then(r => { r = r || { items: [] }; S.noWinget = r.winget === false || !!r.none; S.errs.apps = r.failed ? (r.tool ? String(r.failed) : 'offline') : null; S.apps = S.noWinget ? { items: [] } : r; S.scanned = true; S.fromCache.apps = 0; if (!S.noWinget && !S.errs.apps) cachePut('apps', r); setAppsScanning(false); setItems();
+      const err = S.noWinget ? noToolMsg() : S.errs.apps ? ERR_MSG.apps(S.errs.apps) : '';
       scanEnd('apps', err ? { ok: false, error: err } : { ok: true, summary: t('{n} pending updates.', { n: pending().filter(i => !i.optional).length }) });
       onData('apps'); return r; })
     .catch(e => { S.errs.apps = e.message; S.scanned = true; setAppsScanning(false); S.apps = S.apps || { items: [] }; setItems(); scanEnd('apps', e.cancelled ? { cancelled: true } : { ok: false, error: ERR_MSG.apps(e.message) }); onData('apps'); });
@@ -254,7 +300,7 @@ function scanApps(force, how) {
 function scanWindows(force, how) {
   if (pW && (!force || S.winScanning)) { if (S.winScanning) scanAct('win', how); return pW; }
   S.winScanning = true; S.winTold = false; scanAct('win', how); updateWinWait(); paintNotChecked();
-  pW = (REAL ? SH.job(ID, 'scan_windows', [], { onProgress: m => scanProgress('win', m) }) : mockScan('win', 4500, MOCK.win))
+  pW = (REAL ? SH.job(ID, 'scan_windows', [], { onProgress: m => scanProgress('win', m) }) : mockScan('win', 4500, NATIVE() ? MOCK.win : MOCK_POSIX.win))
     .then(r => { S.errs.win = null; S.win = r; S.winScanned = true; S.winScanning = false; S.reboot = !!r.reboot; S.paused = r.pause ? Date.parse(r.pause) : null; S.fromCache.win = 0; cachePut('win', r); setItems();
       S.winTold = scanEnd('win', { ok: true, summary: winSummary() }); onData('win'); return r; })
     .catch(e => { S.errs.win = e.message; S.winScanning = false; S.winScanned = true; S.winTold = scanEnd('win', e.cancelled ? { cancelled: true } : { ok: false, error: ERR_MSG.win(e.message) }); onData('win'); });
@@ -295,8 +341,23 @@ function rowBusy(id, label) {
 const Q = { list: [], running: false, paused: false, timer: 0, total: new Spring(0, 80, 17) };
 /* by id, not by object: a check while the queue runs makes new objects for the same updates, and the rows then offered
    Update again for what was installing, and Update all queued it a second time (two winget runs of one package) */
-const inQueue = it => Q.list.some(q => q.it.id === it.id && ['queued', 'down', 'inst'].includes(q.st));
+const inQueue = it => Q.list.some(q => (q.it.id === it.id || (q.it.members && q.it.members.includes(it.id))) && ['queued', 'down', 'inst'].includes(q.st));
+/* macOS / Linux: rows of one batch key chosen together (PackageKit's packages, snaps) go as one update: one transaction
+   and one password prompt instead of one per package. The batch's row stands for its members (members). */
+function batchIds(ids) {
+  const groups = {}, out = [];
+  ids.forEach(id => { const it = typeof id === 'object' ? id : S.byId[id]; if (it && it.batch && !it.done && !inQueue(it)) (groups[it.batch] = groups[it.batch] || []).push(it); else out.push(id); });
+  Object.entries(groups).forEach(([key, list]) => {
+    if (list.length === 1) { out.push(list[0].id); return; }
+    const size = list.every(i => i.mb != null) ? list.reduce((a, i) => a + i.mb, 0) : null;
+    out.push({ id: `batch:${key}:${Date.now()}`, kind: 'pkg', mgr: list[0].mgr, refs: list.map(i => i.ref), members: list.map(i => i.id),
+      name: key === 'snap' ? t('{n} snaps', { n: list.length }) : t('{n} system packages', { n: list.length }), cat: list[0].cat, pub: list[0].pub,
+      from: '', to: '', mb: size, notes: [], admin: false, reboot: list.some(i => i.reboot) });
+  });
+  return out;
+}
 function enqueue(ids) {
+  if (!NATIVE()) ids = batchIds(ids);
   let added = 0;
   ids.forEach(id => { const it = typeof id === 'object' ? id : S.byId[id]; if (!it || it.done || inQueue(it)) return;
     Q.list.push({ it, st: 'queued', p: 0, ph: 0, sp: new Spring(0, 140, 20) }); added++; });
@@ -312,6 +373,7 @@ function startQueue() {
 }
 /* --- real: one engine job per item (pause = don't start the next one; cancel = stop the download) --- */
 function payload(it) {
+  if (it.kind === 'pkg') return { kind: 'pkg', mgr: it.mgr, ref: it.ref, refs: it.refs, scope: it.scope, branch: it.branch, name: it.name, confirmed: it.confirmed === true };
   if (it.kind === 'winget') return { kind: 'winget', wid: it.wid, source: it.source, name: it.name, itype: it.itype || null };
   if (it.kind === 'wu') return { kind: 'wu', uid: it.uid, name: it.name };
   if (it.kind === 'defender') return { kind: 'defender', name: it.name };
@@ -334,6 +396,7 @@ function queueWorkerDone() {
   if (--Q.workers > 0) return;
   Q.running = false; renderQueueHead(); finishedToast(); publishPending();
   if (Q.list.some(q => q.st === 'done' && q.it.kind === 'winget')) setTimeout(() => scanApps(true, 'quiet'), 1500);
+  if (Q.list.some(q => q.st === 'done' && q.it.kind === 'pkg')) setTimeout(() => { scanApps(true, 'quiet'); if (S.winScanned) scanWindows(true, 'quiet'); }, 1500);
   if (Q.list.some(q => q.st === 'done' && (q.it.kind === 'pip' || q.it.kind === 'npm')) && S.devScanned) setTimeout(() => scanDev(true, 'quiet'), 1500);
 }
 async function queueWorker() {
@@ -395,19 +458,22 @@ function finishedToast() {
   if (!done && !fail && !adm) { if (act) act.end({ cancelled: true }); return; }
   const msg = [done === 1 ? t('{n} update installed.', { n: done }) : t('{n} updates installed.', { n: done })];
   if (fail) msg.push(t('{n} failed.', { n: fail })); if (adm) msg.push(t('{n} waiting for admin mode.', { n: adm }));
+  if (S.reboot && done && !NATIVE()) msg.push(t('Restart the computer when you can to finish.'));
   const kind = fail && !done ? 'error' : fail || adm ? 'warning' : 'success';
   if (act && act.end({ ok: !(fail && !done), summary: msg.join(' '), error: fail && !done ? msg.join(' ') : '', kind })) return;
-  SH.toast(msg.join(' '), S.reboot ? { kind, action: { label: t('Restart…'), run: () => SH.power ? SH.power.restartPrompt({ source: 'updater' }) : SH.toast(t('Save your work and restart from the Start menu when you can.')) }, group: 'upd-done' } : { kind, group: 'upd-done' });
+  SH.toast(msg.join(' '), S.reboot && NATIVE() ? { kind, action: { label: t('Restart…'), run: () => SH.power ? SH.power.restartPrompt({ source: 'updater' }) : SH.toast(t('Save your work and restart from the Start menu when you can.')) }, group: 'upd-done' } : { kind, group: 'upd-done' });
 }
 /* an update that ended without installing (failed, cancelled, waiting for admin mode): its rows offer Update again.
    They kept a disabled "Queued" until the tab was drawn again, and the pip and npm buttons kept it for good. */
 function unqueued(it) {
+  if (it.members) { it.members.forEach(id => { if (S.byId[id]) unqueued(S.byId[id]); }); return; }
   if (inQueue(it)) return;
   $$(`#v-${ID} [data-item="${CSS.escape(it.id)}"] .u-act button[disabled]`).forEach(b => { if (b.hasAttribute('data-queued') || b.dataset.one === it.id) b.outerHTML = `<button class="btn sm sec" data-one="${esc(it.id)}">${t('Update')}</button>`; });
   if ((it.kind === 'pip' || it.kind === 'npm') && !Q.list.some(q => q.it.kind === it.kind && ['queued', 'down', 'inst'].includes(q.st)))
     $$(`#v-${ID} [data-pkgo="${it.kind}"]`).forEach(g => { if (!g.disabled) return; g.disabled = false; g.innerHTML = `${ic('download')}${t('Update packages')}`; });
 }
 function onItemDone(it) {
+  if (it.members) { it.members.forEach(id => { const m = S.byId[id]; if (m && !m.done) { m.done = true; onItemDone(m); } }); return; }
   const now = S.byId[it.id]; if (now && sameUpdate(now, it)) now.done = true;  /* the same update, listed again by a check meanwhile */
   S.sel.delete(it.id);
   $$(`#v-${ID} [data-item="${CSS.escape(it.id)}"]`).forEach(row => markDone(row));
@@ -598,7 +664,7 @@ function confirmRun(ids, label, go) {
   d = document.createElement('div'); d.className = 'u-confirm';
   const adm = list.filter(i => i.admin && !state.admin).length, reb = list.some(i => i.reboot);
   d.innerHTML = `<div class="u-cbox pan" role="dialog" aria-modal="true"><h3>${esc(label)}</h3>
-    <p class="muted">${t('{n} updates will be installed, up to three at a time. Open programs may close while they install and Windows may ask for permission on some of them.', { n: list.length })}${reb ? ' ' + t('Some need a restart at the end.') : ''}${adm ? ' ' + t('{n} need admin mode.', { n: adm }) : ''}</p>
+    <p class="muted">${NATIVE() ? t('{n} updates will be installed, up to three at a time. Open programs may close while they install and Windows may ask for permission on some of them.', { n: list.length }) : t('{n} updates will be installed, one at a time. The system may ask for your password for some of them.', { n: list.length })}${reb ? ' ' + t('Some need a restart at the end.') : ''}${adm ? ' ' + t('{n} need admin mode.', { n: adm }) : ''}</p>
     <div class="u-clist">${list.slice(0, 8).map(i => `<div>${tile(i)}<span>${esc(i.name)}</span>${vers(i)}</div>`).join('')}${list.length > 8 ? `<div class="faint">${t('and {n} more', { n: list.length - 8 })}</div>` : ''}</div>
     <div class="u-cbtns"><button class="btn ghost" data-cno>${t('Not now')}</button><button class="btn pri" data-cyes>${ic('download')}${t('Update')}</button></div></div>`;
   v.appendChild(d);
@@ -612,19 +678,36 @@ function confirmRun(ids, label, go) {
   d.addEventListener('click', e => { if (e.target === d || e.target.closest('[data-cno]')) close(); if (e.target.closest('[data-cyes]') && close()) go(); });
 }
 /* what is already in the queue is not asked about (nor counted) again: everything pending is queued, the queue shows */
-function updateAll() { const all = pending().filter(i => !i.optional), ids = all.filter(i => !inQueue(i)).map(i => i.id); if (!ids.length) { if (all.length) goOverview(); else SH.toast(t('Everything is up to date.')); return; } confirmRun(ids, t('Update all'), () => { goOverview(); enqueue(ids); }); }
+function updateAll() { const all = pending().filter(i => !i.optional && !i.manual && !i.whole), ids = all.filter(i => !inQueue(i)).map(i => i.id); if (!ids.length) { if (all.length) goOverview(); else if (pending().some(i => i.manual || i.whole)) { SH.toast(t('System updates are installed on their own: see System.')); if (ctxRef) ctxRef.setTab('windows'); } else SH.toast(t('Everything is up to date.')); return; } confirmRun(ids, t('Update all'), () => { goOverview(); enqueue(ids); }); }
 function goOverview() { if (ctxRef) ctxRef.setTab('overview'); }
+/* Arch: pacman updates everything or nothing (a partial update can break the system), only after this question, which
+   says so; the engine refuses it without confirmed */
+async function archAll() {
+  const rows = S.items.filter(i => i.whole && !i.done);
+  if (!rows.length) { SH.toast(t('Everything is up to date.')); return; }
+  if (Q.list.some(q => q.it.mgr === 'pacman' && ['queued', 'down', 'inst'].includes(q.st))) { goOverview(); return; }
+  if (!await askUpd(t('Update all of Arch?'), t('On Arch, updating only some packages can break the system, so all {n} are updated together (pacman -Syu). The system asks for your password. Save your work first: some programs may need to be restarted.', { n: rows.length }), t('Update everything'))) return;
+  enqueue([{ id: 'pacman:all:' + Date.now(), kind: 'pkg', mgr: 'pacman', ref: '*', confirmed: true, members: rows.map(i => i.id), name: t('All Arch packages ({n})', { n: rows.length }),
+    cat: 'system', pub: 'pacman', from: '', to: '', mb: null, notes: [], admin: false, reboot: rows.some(i => i.reboot) }]);
+  goOverview();
+}
+/* macOS: its own updates are installed in System Settings > Software Update (an administrator, usually a restart) */
+async function openSystemUpdates() {
+  if (!REAL) { SH.toast(t('System Settings would open here.')); return; }
+  let ok = false; try { ok = await SH.engine(ID, 'open_system_updates'); } catch { ok = false; }
+  if (!ok) SH.toast(OSK() === 'macos' ? t("Couldn't open System Settings.") : t("Couldn't open the software centre."), { kind: 'error' });
+}
 
 /* ---------------- shared pieces ---------------- */
 function itemRow(it, o = {}) {
   const done = it.done; const queued = inQueue(it);
   const notes = it.notes && it.notes.length ? it.notes : null;
   return `<div class="u-row${done ? ' is-done' : ''}" data-item="${esc(it.id)}">
-    ${o.check !== false ? `<button class="check${S.sel.has(it.id) ? ' on' : ''}" data-sel="${esc(it.id)}" aria-label="${t('Select {name}', { name: esc(dn(it.name)) })}">${ic('check')}</button>` : ''}
+    ${o.check !== false && !it.manual && !it.whole ? `<button class="check${S.sel.has(it.id) ? ' on' : ''}" data-sel="${esc(it.id)}" aria-label="${t('Select {name}', { name: esc(dn(it.name)) })}">${ic('check')}</button>` : ''}
     ${tile(it)}
     <button class="u-name" data-notes="${esc(it.id)}" title="${esc(t('See the release notes'))}"><b>${esc(dn(it.name))}</b><span>${[esc(it.pub || ''), it.kb ? esc(it.kb) : '', it.reboot ? t('needs a restart') : ''].filter(Boolean).join(', ')}</span></button>
     ${vers(it)}<span class="u-size">${mb(it.mb)}</span>
-    <span class="u-act">${done ? `<span class="chip ok">${ic('check')}${t('Updated')}</span>` : queued ? `<button class="btn sm sec" disabled data-queued><span class="u-spin"></span>${t('Queued')}</button>` : `<button class="btn sm sec" data-one="${esc(it.id)}">${t('Update')}</button>`}${!done && o.menu !== false && it.kind !== 'wu' ? `<button class="iconbtn u-more" data-menu="${esc(it.id)}" aria-label="${esc(t('More options'))}">${ic('dots')}</button>` : ''}</span>
+    <span class="u-act">${done ? `<span class="chip ok">${ic('check')}${t('Updated')}</span>` : queued ? `<button class="btn sm sec" disabled data-queued><span class="u-spin"></span>${t('Queued')}</button>` : it.manual ? `<button class="btn sm sec" data-sysopen>${ic('external')}${t('Open Software Update')}</button>` : it.whole ? `<span class="chip">${t('All at once')}</span>` : `<button class="btn sm sec" data-one="${esc(it.id)}">${t('Update')}</button>`}${!done && o.menu !== false && it.kind !== 'wu' ? `<button class="iconbtn u-more" data-menu="${esc(it.id)}" aria-label="${esc(t('More options'))}">${ic('dots')}</button>` : ''}</span>
     <div class="u-notes"><div>${notes ? `<ul>${notes.map(n => `<li>${esc(n)}</li>`).join('')}</ul>` : `<ul class="u-nload"><li>${REAL && it.kind === 'winget' ? t('Looking for the release notes…') : t('No release notes from the publisher.')}</li></ul>`}</div></div>
   </div>`;
 }
@@ -652,8 +735,9 @@ function toggleSel(id, btn) {
 const live = i => i && !i.done && !S.ignored.has(i.id) && !S.pinned.has(i.id);
 function groupIds(key) {
   const ids = l => l.filter(live).map(i => i.id);
-  if (key.startsWith('cat:')) return pendingIn(key.slice(4)).map(i => i.id);
-  if (key === 'w:security') return ids(S.items.filter(i => i.cat === 'security' && i.kind !== 'defender'));
+  if (key.startsWith('cat:')) return pendingIn(key.slice(4)).filter(i => !i.manual && !i.whole).map(i => i.id);
+  if (key === 'w:security') return ids(S.items.filter(i => i.cat === 'security' && i.kind !== 'defender' && !i.manual && !i.whole));
+  if (key === 'w:system') return ids(S.items.filter(i => i.cat === 'system' && !i.optional && !i.manual && !i.whole));
   if (key === 'w:windows') return ids(S.items.filter(i => i.cat === 'windows' && !i.optional));
   if (key === 'w:optional') return ids(S.items.filter(i => i.optional));
   if (key === 'store') return ids(S.items.filter(i => i.cat === 'store'));
@@ -735,8 +819,8 @@ function collapseRow(row) {
   anim(row, [{ opacity: 1, transform: 'none', height: h + 'px' }, { opacity: 0, transform: 'translate3d(24px,0,0)', height: h + 'px', offset: .55 }, { opacity: 0, transform: 'translate3d(24px,0,0)', height: '0px', paddingTop: '0px', paddingBottom: '0px' }], { d: 420, e: EASE.out })
     .finished.then(() => row.remove()).catch(() => row.remove());
 }
-const ERR_MSG = { apps: error => error === 'offline' ? t("Couldn't check for updates (no internet?)") : t("Couldn't ask winget: {error}", { error }), win: error => t("Couldn't search Windows Update: {error}", { error }) };
-const errBox = k => k === 'apps' && S.noWinget && !S.errs.apps ? `<div class="u-err">${ic('alert')}<span>${t("winget isn't available on this PC, so StellarHub can't check your apps for updates. Install or update App Installer from the Microsoft Store, then check again.")}</span><button class="btn sm sec" data-url="https://apps.microsoft.com/detail/9nblggh4nns1">${ic('external')}${t('Open the Store')}</button><button class="btn sm sec" data-rescan="apps">${ic('refresh')}${t('Retry')}</button></div>` : S.errs[k] ? `<div class="u-err">${ic('alert')}<span>${ERR_MSG[k](esc(S.errs[k]))}</span><button class="btn sm sec" data-rescan="${k}">${ic('refresh')}${t('Retry')}</button></div>` : '';
+const ERR_MSG = { apps: error => error === 'offline' ? t("Couldn't check for updates (no internet?)") : NATIVE() ? t("Couldn't ask winget: {error}", { error }) : t("Couldn't check for updates: {error}", { error }), win: error => NATIVE() ? t("Couldn't search Windows Update: {error}", { error }) : t("Couldn't check for system updates: {error}", { error }) };
+const errBox = k => k === 'apps' && S.noWinget && !S.errs.apps && !NATIVE() ? `<div class="u-err">${ic('alert')}<span>${t("No package manager was found on this computer, so StellarHub can't check for updates. Programs > Sources says what to install.")}</span><button class="btn sm sec" data-rescan="apps">${ic('refresh')}${t('Retry')}</button></div>` : k === 'apps' && S.noWinget && !S.errs.apps ? `<div class="u-err">${ic('alert')}<span>${t("winget isn't available on this PC, so StellarHub can't check your apps for updates. Install or update App Installer from the Microsoft Store, then check again.")}</span><button class="btn sm sec" data-url="https://apps.microsoft.com/detail/9nblggh4nns1">${ic('external')}${t('Open the Store')}</button><button class="btn sm sec" data-rescan="apps">${ic('refresh')}${t('Retry')}</button></div>` : S.errs[k] ? `<div class="u-err">${ic('alert')}<span>${ERR_MSG[k](esc(S.errs[k]))}</span><button class="btn sm sec" data-rescan="${k}">${ic('refresh')}${t('Retry')}</button></div>` : '';
 
 /* ---------------- Overview ---------------- */
 function renderOverview(el) {
@@ -768,8 +852,8 @@ function renderOverview(el) {
 }
 function fillGroups(el, animate) {
   const groups = $('.u-groups', el); if (!groups) return;
-  const cats = CAT_ORDER.filter(c => S.items.some(i => i.cat === c && !i.optional));
-  groups.innerHTML = cats.length ? cats.map(c => groupHTML(c)).join('') : (S.scanned && !S.winScanning && !S.errs.apps && !S.noWinget && !S.errs.win ? `<div class="pan u-allok"><span class="u-qei">${ic('check')}</span><b>${t('Everything is up to date')}</b><span class="muted">${t('winget, the Store and Windows Update have nothing new for this PC.')}</span></div>` : '');
+  const cats = catOrder().filter(c => S.items.some(i => i.cat === c && !i.optional));
+  groups.innerHTML = cats.length ? cats.map(c => groupHTML(c)).join('') : (S.scanned && !S.winScanning && !S.errs.apps && !S.noWinget && !S.errs.win ? `<div class="pan u-allok"><span class="u-qei">${ic('check')}</span><b>${t('Everything is up to date')}</b><span class="muted">${NATIVE() ? t('winget, the Store and Windows Update have nothing new for this PC.') : t('Your package managers have nothing new for this computer.')}</span></div>` : '');
   const errs = $('.u-errs', el); if (errs) errs.innerHTML = errBox('apps') + errBox('win');
   if (animate) SH.assemble(groups, 0, 45, '.u-group, .u-allok');
   syncGroupChecks();
@@ -778,9 +862,10 @@ function groupHTML(c) {
   const all = S.items.filter(i => i.cat === c && !i.optional && !S.ignored.has(i.id) && !S.pinned.has(i.id));
   const pend = all.filter(i => !i.done);
   const show = all.slice(0, c === 'apps' ? 6 : 4);
+  const manualOnly = pend.length && pend.every(i => i.manual);   /* macOS' own updates: installed in System Settings */
   return `<div class="pan u-group${c === 'security' ? ' is-sec' : ''}" data-cat="${c}">
     <div class="u-gh">${groupCheck('cat:' + c, CATS[c].n)}<span class="u-gi">${ic(CATS[c].ic)}</span><b>${CATS[c].n}</b><span class="chip u-gc${c === 'security' && pend.length ? ' warn' : pend.length ? '' : ' ok'}">${pend.length ? t('{n} pending', { n: pend.length }) : t('Up to date')}</span>${c === 'security' && pend.length ? `<span class="faint u-rec">${t('Best installed first')}</span>` : ''}
-      <span class="sp"></span><button class="btn sm ghost" data-gotab="${CATS[c].tab}">${t('See all')}${ic('chev')}</button>${pend.length ? `<button class="btn sm sec" data-grp="${c}">${t('Update')}</button>` : ''}</div>
+      <span class="sp"></span><button class="btn sm ghost" data-gotab="${CATS[c].tab}">${t('See all')}${ic('chev')}</button>${pend.length ? `<button class="btn sm sec" data-grp="${c}">${manualOnly ? t('Open Software Update') : t('Update')}</button>` : ''}</div>
     <div class="u-gl">${show.map(it => itemRow(it, { menu: c === 'apps' })).join('')}</div>
     ${all.length > show.length ? `<button class="u-gmore" data-gotab="${CATS[c].tab}">${t('and {n} more', { n: all.length - show.length })}</button>` : ''}
   </div>`;
@@ -790,7 +875,7 @@ function updateOverviewCounts(first) {
   const p = pending().filter(i => !i.optional); const known = p.filter(i => i.mb != null); const tot = known.reduce((a, i) => a + i.mb, 0);
   const cnt = $('.u-cnt', el); if (cnt && (+(cnt.dataset.v || 0) !== p.length || cnt.dataset.nc)) { delete cnt.dataset.nc; SH.countUp(cnt, p.length, first ? 900 : 400); }
   const when = S.apps && S.apps.ts ? ago(S.apps.ts * 1000) : t('just now');
-  const sub = $('.u-sub', el); if (sub && !S.appsScanning) sub.textContent = [p.length ? (known.length && tot ? t('{size} known to download.', { size: mb(tot) }) : '') : S.errs.apps || S.noWinget ? t("Your apps couldn't be checked.") : t('Everything is up to date.'), t('Last checked {when}.', { when }), S.winScanning ? t('Windows Update is still searching.') : ''].filter(Boolean).join(' ');
+  const sub = $('.u-sub', el); if (sub && !S.appsScanning) sub.textContent = [p.length ? (known.length && tot ? t('{size} known to download.', { size: mb(tot) }) : '') : S.errs.apps || S.noWinget ? t("Your apps couldn't be checked.") : t('Everything is up to date.'), t('Last checked {when}.', { when }), S.winScanning ? (NATIVE() ? t('Windows Update is still searching.') : t('Still checking for system updates.')) : ''].filter(Boolean).join(' ');
   $$('.u-group', el).forEach(g => { const c = g.dataset.cat; const n = pendingIn(c).length; const chip = $('.u-gc', g); if (!chip) return; const txt = n ? t('{n} pending', { n }) : t('Up to date');
     if (chip.textContent !== txt) { chip.textContent = txt; chip.classList.toggle('warn', c === 'security' && !!n); chip.classList.toggle('ok', !n); anim(chip, [{ transform: 'scale(.8)', opacity: .4 }, { transform: 'scale(1)', opacity: 1 }], { d: 360, e: EASE.spring }); } });
 }
@@ -810,10 +895,10 @@ function renderApps(el) {
       <div class="u-scroll"><div class="u-applist rows"></div></div>
     </div>
     <aside class="u-aside">
-      <div class="pan u-asum" data-asm><h4>${t('With winget')} <em>${t('the Windows package manager')}</em></h4>
+      <div class="pan u-asum" data-asm><h4>${NATIVE() ? `${t('With winget')} <em>${t('the Windows package manager')}</em>` : `${t('Package managers')} <em>${esc(SH.caps.osName || '')}</em>`}</h4>
         <div class="u-asb"><div class="big"><span class="u-apend">0</span><small>${t('pending')}</small></div><span class="muted u-asz"></span></div>
         <button class="btn pri" data-grp="apps">${ic('download')}${t('Update all')}</button></div>
-      <div class="pan u-unknown u-fp" data-asm><h4>${t('Outside winget')} <em>${t('updated from their website')}</em></h4>
+      <div class="pan u-unknown u-fp" data-asm><h4>${NATIVE() ? `${t('Outside winget')} <em>${t('updated from their website')}</em>` : `${t('Sources')} <em>${t('what StellarHub asks')}</em>`}</h4>
         <div class="u-scroll"><div class="rows u-unk"><div class="sk-rows">${[0, 1, 2].map(() => '<div class="sk-row"><div class="sk a"></div><div class="sk b" style="--w:50%"></div></div>').join('')}</div></div></div></div>
     </aside></div>`;
   requestAnimationFrame(() => SH.placeSeg($('.u-filt', el), true));
@@ -821,7 +906,18 @@ function renderApps(el) {
   $('.u-filt', el).addEventListener('click', e => { const b = e.target.closest('button[data-f]'); if (!b || b.classList.contains('on')) return; $$('.u-filt button', el).forEach(x => x.classList.toggle('on', x === b)); SH.placeSeg($('.u-filt', el)); appsFilter = b.dataset.f; refreshAppsFilter(true); });
   hydrate(); autoScan('apps'); refreshAppsFilter(true); paintNotChecked();
 }
+/* macOS / Linux: the panel that lists what winget can't update says which package managers were asked, which are
+   missing (and what to install) and which could not answer */
+function fillSources(el) {
+  const box = $('.u-unk', el); if (!box || !S.apps) return;
+  const mans = S.apps.managers || [], errs = S.apps.errors || {};
+  const line = m => !m.found ? (m.install ? t('Not installed. To include it, install {pkg}.', { pkg: m.install }) : t('Not installed.'))
+    : errs[m.id] ? t("Couldn't check: {error}", { error: errs[m.id] }) : m.scope === 'system' ? t('System updates: see System.') : t('Checked.');
+  box.innerHTML = mans.length ? mans.map(m => `<div class="row"><span class="ri ${m.found && !errs[m.id] ? 'ok' : 'bad'}">${ic(m.found && !errs[m.id] ? 'check' : m.found ? 'alert' : 'x')}</span><div class="rt"><b>${esc(m.name)}</b><span>${esc(line(m))}</span></div></div>`).join('')
+    : `<div class="faint u-none">${t('Nothing else to show.')}</div>`;
+}
 function fillUnknown(el) {
+  if (!NATIVE()) { fillSources(el); return; }
   const box = $('.u-unk', el); if (!box || !S.apps) return;
   const u = S.apps.unknown || [];
   const h4 = $('.u-unknown>h4 em', el); if (h4) h4.textContent = t('{n} apps, updated from their website', { n: u.length });
@@ -849,7 +945,7 @@ function refreshAppsFilter(animate) {
   if (animate) $$('.u-row, .empty', list).slice(0, 14).forEach((r, i) => anim(r, [{ opacity: 0, transform: 'translate3d(0,10px,0)' }, { opacity: 1, transform: 'none' }], { d: 380, delay: i * 28, e: EASE.spring }));
   const pend = pendingIn('apps'); const cnt = $('.u-apend', el);
   if (cnt && +(cnt.dataset.v || 0) !== pend.length) SH.countUp(cnt, pend.length, 600);
-  const sz = $('.u-asz', el); if (sz) sz.textContent = pend.length ? t('They install silently, up to three at a time. Windows may ask for permission on some.') : t('Everything winget knows about is up to date.');
+  const sz = $('.u-asz', el); if (sz) sz.textContent = !NATIVE() ? (pend.length ? t('They install one at a time. The system may ask for your password for some.') : t('Everything your package managers know about is up to date.')) : pend.length ? t('They install silently, up to three at a time. Windows may ask for permission on some.') : t('Everything winget knows about is up to date.');
   const ac = $('.u-acount', el); if (ac) { const nOpt = apps.filter(i => i.optional).length; ac.textContent = nOpt && appsFilter === 'all' ? (apps.length === 1 ? t('{n} app, {m} optional', { n: 1, m: nOpt }) : t('{n} apps, {m} optional', { n: apps.length, m: nOpt })) : apps.length === 1 ? t('{n} app', { n: 1 }) : t('{n} apps', { n: apps.length }); }
   updateSelBars();
 }
@@ -886,6 +982,7 @@ function renderWindows(el) {
   paintNotChecked();
 }
 function fillWindows(el) {
+  if (!NATIVE()) { fillSystem(el); return; }
   const w = S.win; updateWinWait();
   if (!w) { $$('.u-wl', el).forEach(b => { b.innerHTML = errBox('win') || `<div class="faint u-none">${t('No data.')}</div>`; }); return; }
   $('.u-wprod', el).textContent = `${w.product || 'Windows'} ${w.version || ''}`.trim();
@@ -924,6 +1021,57 @@ async function doPause(weeks, el) {
   let r; try { r = await SH.engine(ID, 'set_pause', weeks); } catch (e) { SH.toast(t("Couldn't do it: {error}", { error: e.message }), { kind: 'error' }); return false; }
   if (r && r.needAdmin) { SH.requireAdmin(t('to pause Windows Update.')); return false; }
   S.paused = r && r.pause ? Date.parse(r.pause) : null; renderPause($('.u-pbody', el)); return true;
+}
+
+/* ---------------- System (macOS / Linux) ----------------
+   The tab that is Windows Update here: the system's own updates. macOS: Software Update's list, installed in System
+   Settings (an administrator, usually a restart). Linux: PackageKit's packages (several chosen together are one update
+   and one password prompt), or on Arch pacman's, only all together. No pause, history or antivirus there. */
+function renderSystem(el) {
+  el.classList.add('fill'); el.dataset.ready = '1';
+  const mac = OSK() === 'macos';
+  el.innerHTML = `<div class="u-win">
+    <div class="pan u-wstat" data-asm>
+      <span class="u-wlogo">${ic('os')}</span>
+      <div><b class="u-wprod">${esc(SH.caps.osName || '')}</b><span class="muted u-wbuild">${t('Checking for system updates…')}</span></div>
+      <span class="sp"></span><span class="chip u-rb">${t('No restart needed')}</span><span class="u-sysact"></span>
+      <button class="btn sec" data-wcheck>${ic('refresh')}${t('Check now')}</button>
+    </div>
+    <div class="u-wwait"><span></span><div class="bar"><span></span></div></div>
+    <div class="u-wcols">
+      <div class="u-wmain u-scroll">
+        <div class="pan" data-asm><h4>${groupCheck('w:security', t('Security'))}${t('Security')}</h4><div class="u-wl" data-wl="security"></div></div>
+        <div class="pan" data-asm><h4>${groupCheck('w:system', t('System'))}${mac ? 'macOS' : t('System packages')}</h4><div class="u-wl" data-wl="system"></div></div>
+        <div class="pan" data-asm><h4>${t('Optional')} <em>${t('only if you want them')}</em></h4><div class="u-wl" data-wl="optional"></div></div>
+      </div>
+      <div class="u-wside">
+        <div class="pan" data-asm><h4>${t('How it works')}</h4><p class="muted u-syshow"></p></div>
+      </div>
+    </div></div>`;
+  const sk = '<div class="sk-row" style="border:0;padding:8px 4px"><div class="sk a"></div><div class="sk b" style="--w:52%"></div><div class="sk c"></div></div>';
+  $$('.u-wl', el).forEach(b => { b.innerHTML = sk; });
+  hydrate(); autoScan('win'); updateWinWait();
+  if (S.winScanned) fillSystem(el);
+  paintNotChecked();
+}
+function fillSystem(el) {
+  const w = S.win; updateWinWait();
+  if (!w) { $$('.u-wl', el).forEach(b => { b.innerHTML = errBox('win') || `<div class="faint u-none">${t('No data.')}</div>`; }); return; }
+  const mac = OSK() === 'macos', ups = w.updates || [];
+  $('.u-wprod', el).textContent = w.product || SH.caps.osName || '';
+  $('.u-wbuild', el).textContent = t('Last checked {when}.', { when: ago((w.ts || 0) * 1000) });
+  const how = $('.u-syshow', el);
+  if (how) how.textContent = mac ? t('macOS updates are installed from System Settings, which asks for an administrator and restarts the Mac when needed. StellarHub lists them so you know they are there.')
+    : !w.tool ? t("StellarHub needs {pkg} to check the system's packages. Install it with your distribution's package manager, then check again.", { pkg: w.missing || 'PackageKit' })
+    : w.whole ? t('On Arch, packages are only updated all together (pacman -Syu): a partial update can break the system. StellarHub asks first, and the system asks for your password.')
+    : t("Your distribution's packages, through PackageKit. Several chosen together are updated at once, and the system asks for your password once.");
+  const act = $('.u-sysact', el);
+  if (act) act.innerHTML = mac ? `<button class="btn sec" data-sysopen>${ic('external')}${t('Open Software Update')}</button>` : w.whole && ups.length ? `<button class="btn pri" data-archall>${ic('download')}${t('Update everything')}</button>` : '';
+  const fill = (k, list) => { const box = $(`[data-wl="${k}"]`, el); box.innerHTML = list.length ? list.map(it => itemRow(it, { menu: false })).join('') : `<div class="faint u-none">${!w.tool && !mac ? t('Not checked: see How it works.') : k === 'security' ? t("Nothing pending. You're protected.") : t('Nothing pending.')}</div>`; $$('.u-row', box).forEach((r, i) => anim(r, [{ opacity: 0, transform: 'translate3d(0,8px,0)' }, { opacity: 1, transform: 'none' }], { d: 360, delay: i * 40, e: EASE.spring })); };
+  fill('security', S.items.filter(i => i.cat === 'security' && i.kind !== 'defender' && !i.optional));
+  fill('system', S.items.filter(i => i.cat === 'system' && !i.optional));
+  fill('optional', S.items.filter(i => i.optional && (i.cat === 'system' || i.cat === 'security')));
+  setReboot(el); syncGroupChecks();
 }
 
 /* ---------------- Store ---------------- */
@@ -1069,8 +1217,11 @@ function bindCommon(el) {
   el.addEventListener('click', async e => {
     if (queueClicks(e)) return;
     if (e.target.closest('[data-all]')) { updateAll(); return; }
+    if (e.target.closest('[data-sysopen]')) { openSystemUpdates(); return; }
+    if (e.target.closest('[data-archall]')) { archAll(); return; }
     const one = e.target.closest('[data-one]'); if (one) { if (enqueue([one.dataset.one])) { one.disabled = true; one.innerHTML = `<span class="u-spin"></span>${t('Queued')}`; SH.toast(t('{name} added to the queue.', { name: S.byId[one.dataset.one].name }), { action: { label: t('See the queue'), run: goOverview }, group: 'upd-add' }); } return; }
-    const grp = e.target.closest('[data-grp]'); if (grp) { const all = pendingIn(grp.dataset.grp), ids = all.filter(i => !inQueue(i)).map(i => i.id); if (!ids.length) { if (all.length) goOverview(); else SH.toast(t('That group is already up to date.')); return; } confirmRun(ids, CATS[grp.dataset.grp].u, () => { enqueue(ids); goOverview(); }); return; }
+    const grp = e.target.closest('[data-grp]'); if (grp && !NATIVE()) { const all = pendingIn(grp.dataset.grp); if (all.some(i => i.whole)) { archAll(); return; } if (all.length && all.every(i => i.manual)) { openSystemUpdates(); return; } }
+    if (grp) { const all = pendingIn(grp.dataset.grp), ids = all.filter(i => !inQueue(i) && !i.manual && !i.whole).map(i => i.id); if (!ids.length) { if (all.length) goOverview(); else SH.toast(t('That group is already up to date.')); return; } confirmRun(ids, CATS[grp.dataset.grp].u, () => { enqueue(ids); goOverview(); }); return; }
     const ga = e.target.closest('[data-gall]'); if (ga) { toggleGroup(ga); return; }
     const sel = e.target.closest('[data-sel]'); if (sel) { toggleSel(sel.dataset.sel, sel); return; }
     if (e.target.closest('[data-selclear]')) { [...S.sel].forEach(id => toggleSel(id)); return; }
@@ -1085,13 +1236,13 @@ function bindCommon(el) {
       const b = $('[data-pause]', el); b.innerHTML = `${ic('pause')}${pauseLabel()}`; return; }
     if (e.target.closest('[data-pause]')) { if (await doPause(pauseWeeks, el)) SH.toast(t('Windows updates paused.'), { action: { label: t('Undo'), sound: 'undo', run: () => doPause(0, el) } }); return; }
     if (e.target.closest('[data-resume]')) { if (await doPause(0, el)) SH.toast(t('Updates resumed.')); return; }
-    const wc =e.target.closest('[data-wcheck]'); if (wc) { if (wc.disabled || S.winScanning) return; SH.sound('scan_start'); scanWindows(true, 'user').then(() => { if (!S.winTold) SH.toast(S.errs.win ? ERR_MSG.win(S.errs.win) : S.items.some(i => i.kind === 'wu' || i.id === 'kb-cu') ? t('There are pending Windows updates.') : t('Windows is up to date.'), { kind: S.errs.win ? 'error' : 'scan_complete' }); }); }
+    const wc =e.target.closest('[data-wcheck]'); if (wc) { if (wc.disabled || S.winScanning) return; SH.sound('scan_start'); scanWindows(true, 'user').then(() => { if (!S.winTold) SH.toast(S.errs.win ? ERR_MSG.win(S.errs.win) : !NATIVE() ? (((S.win && S.win.updates) || []).length ? t('There are pending system updates.') : t('The system is up to date.')) : S.items.some(i => i.kind === 'wu' || i.id === 'kb-cu') ? t('There are pending Windows updates.') : t('Windows is up to date.'), { kind: S.errs.win ? 'error' : 'scan_complete' }); }); }
   });
 }
 /* Home's check-up (3.4, #45): the same search for program updates as Check for updates, quiet here (Home shows its
    progress); the Overview has the results, and updating stays there. */
 SH.checkup.add('apps', { order: 2, run: () => scanApps(true, 'quiet').then(() => {
-  if (S.noWinget || S.errs.apps) throw new Error(S.noWinget ? t("winget isn't available on this PC.") : ERR_MSG.apps(S.errs.apps));
+  if (S.noWinget || S.errs.apps) throw new Error(S.noWinget ? noToolMsg() : ERR_MSG.apps(S.errs.apps));
   return pending().filter(i => !i.optional).length;
 }) });
 SH.module({
@@ -1109,7 +1260,7 @@ SH.module({
           const html = all.innerHTML; all.disabled = true; all.innerHTML = `<span class="u-spin"></span>${t('Looking for updates…')}`;
           try { await scanApps(false, 'user'); } finally { all.disabled = false; all.innerHTML = html; }
         }
-        if (S.noWinget || S.errs.apps) { SH.toast(S.noWinget ? t("winget isn't available on this PC.") : ERR_MSG.apps(S.errs.apps), { kind: 'error' }); return; }
+        if (S.noWinget || S.errs.apps) { SH.toast(S.noWinget ? noToolMsg() : ERR_MSG.apps(S.errs.apps), { kind: 'error' }); return; }
         updateAll(); return;
       }
       const c = e.target.closest('[data-check]');
@@ -1120,14 +1271,14 @@ SH.module({
         const act = S.checkAct = SH.activity.start(ID, { key: 'check', label: t('Looking for updates…'), go: { tab: 'overview' } });
         for (const k of Object.keys(S.acts)) { S.acts[k].end({ quiet: true }); delete S.acts[k]; }  /* searches already running are now part of this check */
         try { await Promise.all([scanApps(true), scanWindows(true)]); } finally { c.disabled = false; c.classList.remove('u-busy'); c.innerHTML = html; S.checkAct = null; }
-        const err = S.noWinget ? t("winget isn't available on this PC.") : S.errs.apps ? ERR_MSG.apps(S.errs.apps) : S.errs.win ? ERR_MSG.win(S.errs.win) : '';
+        const err = S.noWinget ? noToolMsg() : S.errs.apps ? ERR_MSG.apps(S.errs.apps) : S.errs.win ? ERR_MSG.win(S.errs.win) : '';
         const msg = err || t('{n} pending updates.', { n: pending().filter(i => !i.optional).length });
         if (!act.end(err ? { ok: false, error: err } : { ok: true, summary: msg, kind: 'scan_complete' })) SH.toast(msg, { group: 'upd-check', kind: err ? 'error' : 'scan_complete' });
       }
     });
   },
   renderTab(tab, el) {
-    const R = { overview: renderOverview, apps: renderApps, windows: renderWindows, store: renderStore, runtimes: renderRuntimes, dev: renderDev }[tab];
+    const R = { overview: renderOverview, apps: renderApps, windows: NATIVE() ? renderWindows : renderSystem, store: renderStore, runtimes: renderRuntimes, dev: renderDev }[tab];
     if (R) R(el);
     if (tab !== 'dev') bindCommon(el);
   },
@@ -1146,11 +1297,11 @@ SH.on('boot', () => setTimeout(() => {
 }, 9000));
 SH.actions.add([
   { t: t('See the update queue'), go: ID, tab: 'overview', ic: 'download' },
-  { t: t('Update Python packages'), go: ID, tab: 'dev', ic: 'code' },
-  { t: t('Pause Windows updates'), go: ID, tab: 'windows', ic: 'pause' },
+  { t: t('Update Python packages'), go: ID, tab: 'dev', ic: 'code', cap: 'updater.dev' },
+  { t: t('Pause Windows updates'), go: ID, tab: 'windows', ic: 'pause', cap: 'updater.winget' },
   /* automatic updates are a Scheduled Tasks routine (its "Update apps" step); the Schedule tab that was here saved
      choices no engine ever read, so nothing ever ran: removed */
   { t: t('Schedule automatic updates'), go: 'autopilot', tab: 'routines', ic: 'calendar' },
-  { t: t("See apps winget can't update"), go: ID, tab: 'apps', ic: 'package' },
+  { t: t("See apps winget can't update"), go: ID, tab: 'apps', ic: 'package', cap: 'updater.winget' },
 ]);
 })();

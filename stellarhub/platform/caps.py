@@ -16,6 +16,8 @@ from . import OS
 MODULES = ("home", "monitor", "drivers", "remover", "updater", "hangar", "storage", "optimizer", "privacy",
            "benchmark", "tester", "autopilot")
 PORTABLE_MODULES = ("home", "monitor", "storage", "benchmark", "tester")
+# Phase 2 modules that have their macOS / Linux implementation (plan.md, phase 2; each one tested in CI on both)
+PHASE2_MODULES = ("updater",)   # 2.1: Program Updater through platform/<os>/packages.py
 
 # Parts of a module, or of the app, that exist on some systems only. Windows: all True.
 FEATURES = {
@@ -45,6 +47,11 @@ FEATURES = {
     "trayFree": "Settings > Performance > Free memory in the tray (pagefree.py)",
     "monitor.health": "Live Monitor > Health: Windows' event log and device problems",
     "health.antivirus": "Home's health card: the antivirus row",
+    # Program Updater (phase 2.1): Windows' sources; elsewhere the system's package managers (platform/<os>/packages.py)
+    "updater.winget": "Program Updater with winget, Windows Update (pause, history), Defender and pinning versions",
+    "updater.store": "Program Updater > Store (Microsoft Store apps)",
+    "updater.components": "Program Updater > Components (.NET, Visual C++, WebView2, the BIOS card)",
+    "updater.dev": "Program Updater > Development (pip, npm, Git, WSL)",
 }
 
 _POSIX_FEATURES = {
@@ -53,11 +60,12 @@ _POSIX_FEATURES = {
     "monitor.dns": False, "monitor.batteryReport": True, "storage.fastScan": False, "storage.restore": True,
     "health": True, "health.restorePoints": False, "weekly": True, "backups": False,
     "settings.tools": False, "power": False, "trayFree": False, "monitor.health": False, "health.antivirus": False,
+    "updater.winget": False, "updater.store": False, "updater.components": False, "updater.dev": False,
 }
 _TABLE = {
     "windows": ({m: True for m in MODULES}, {f: True for f in FEATURES}),
-    "macos": ({m: m in PORTABLE_MODULES for m in MODULES}, dict(_POSIX_FEATURES)),
-    "linux": ({m: m in PORTABLE_MODULES for m in MODULES}, dict(_POSIX_FEATURES)),
+    "macos": ({m: m in PORTABLE_MODULES or m in PHASE2_MODULES for m in MODULES}, dict(_POSIX_FEATURES)),
+    "linux": ({m: m in PORTABLE_MODULES or m in PHASE2_MODULES for m in MODULES}, dict(_POSIX_FEATURES)),
 }
 
 # Every engine module (stellarhub/engine/<name>.py or package) -> what lets the interface call it through
@@ -70,7 +78,7 @@ ENGINE = {
     "optimizer": "optimizer", "pcfit": True, "powerctl": False, "privacy": "privacy", "profiles": "profiles", "ps": False,
     "removal": "remover", "remover": "remover", "secstatus": "privacy", "selfupdate": "selfUpdate",
     "sensors": "cpuTempOffer", "startapps": "optimizer", "storage": "storage", "system": "home",
-    "telemetry": True, "updater": "updater", "weekly": "weekly", "wevt": False, "wingetfail": "updater",
+    "telemetry": True, "updater": "updater", "weekly": "weekly", "wevt": False, "wingetfail": "updater.winget",
     "wlan": False, "wmi": False,
 }
 

@@ -1,0 +1,35 @@
+{
+  "formulae": [
+
+  ],
+  "casks": [
+    {
+      "token": "firefox",
+      "full_token": "firefox",
+      "old_tokens": [],
+      "tap": "homebrew/cask",
+      "name": [
+        "Mozilla Firefox"
+      ],
+      "desc": "Web browser",
+      "homepage": "https://www.mozilla.org/firefox/",
+      "version": "133.0.3",
+      "installed": "133.0",
+      "outdated": true,
+      "auto_updates": true
+    },
+    {
+      "token": "visual-studio-code",
+      "full_token": "visual-studio-code",
+      "name": [
+        "Microsoft Visual Studio Code",
+        "VS Code"
+      ],
+      "desc": "Open-source code editor",
+      "version": "1.96.0",
+      "installed": "1.95.3",
+      "outdated": true,
+      "auto_updates": true
+    }
+  ]
+}

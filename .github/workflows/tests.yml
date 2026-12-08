@@ -86,8 +86,81 @@ jobs:
       - name: Portable tests
         run: python -m unittest discover -s tests -t . < /dev/null
 
+      # The Program Updater with the real package managers (tests/test_packages_live.py, phase 2.1): Homebrew on macOS;
+      # PackageKit (pkcon), Flatpak and snap on Linux. outdated() must answer in the page's format in < 30 s. A test
+      # package is installed in an older version inside the runner only, and the engine's install() updates it with the
+      # real tool: Linux, a .deb 1.0 with its 2.0 in a local apt repository (PackageKit); macOS, a formula of a local tap
+      # moved from 1.0 to 2.0 (brew upgrade). polkit lets the runner's user use PackageKit without a password: CI only
+      # (on a computer polkit asks for it). The raw outputs are printed to check the parsers' fixtures against them.
+      - name: Package managers and a test package (Linux)
+        if: ${{ !cancelled() && runner.os == 'Linux' }}
+        timeout-minutes: 10
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq packagekit packagekit-tools flatpak dpkg-dev
+          sudo mkdir -p /etc/polkit-1/rules.d
+          echo 'polkit.addRule(function (a, s) { if (s.user == "runner" && a.id.indexOf("org.freedesktop.packagekit.") == 0) return polkit.Result.YES; });' \
+            | sudo tee /etc/polkit-1/rules.d/49-stellarhub-ci.rules
+          sudo systemctl restart polkit || true
+          W=$RUNNER_TEMP/shpkg; R=/srv/stellarhub-ci
+          for v in 1.0 2.0; do
+            d=$W/build-$v; mkdir -p $d/DEBIAN $d/usr/share/doc/stellarhub-ci-test
+            printf 'Package: stellarhub-ci-test\nVersion: %s\nArchitecture: all\nMaintainer: CI <ci@example.invalid>\nDescription: StellarHub CI test package\n' $v > $d/DEBIAN/control
+            echo $v > $d/usr/share/doc/stellarhub-ci-test/VERSION
+            dpkg-deb --build --root-owner-group $d $W/stellarhub-ci-test_${v}_all.deb
+          done
+          sudo dpkg -i $W/stellarhub-ci-test_1.0_all.deb
+          sudo mkdir -p $R && sudo cp $W/stellarhub-ci-test_2.0_all.deb $R/
+          (cd $R && dpkg-scanpackages --multiversion . /dev/null | sudo tee Packages > /dev/null)
+          echo "deb [trusted=yes] file:$R ./" | sudo tee /etc/apt/sources.list.d/stellarhub-ci.list
+          sudo apt-get update -qq
+          pkcon --plain refresh > /dev/null || echo "pkcon refresh: $?"
+          echo "--- pkcon --plain get-updates (raw, tabs as ^I)"
+          pkcon --plain get-updates | cat -A | head -80
+          echo "--- flatpak remote-ls --updates --user / snap refresh --list"
+          flatpak remote-ls --updates --user --columns=application,branch,version,download-size,name 2>&1 | head -20 || true
+          snap refresh --list 2>&1 | head -20 || true
+
+      - name: A test package (macOS, a local Homebrew tap)
+        if: ${{ !cancelled() && runner.os == 'macOS' }}
+        timeout-minutes: 10
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: '1'
+          HOMEBREW_NO_INSTALL_CLEANUP: '1'
+          HOMEBREW_NO_ENV_HINTS: '1'
+        run: |
+          brew update --quiet || true
+          W=$RUNNER_TEMP/shbrew; mkdir -p $W
+          for v in 1.0 2.0; do
+            mkdir -p $W/src-$v; printf '#!/bin/sh\necho %s\n' $v > $W/src-$v/shci-test; chmod +x $W/src-$v/shci-test
+            tar -czf $W/shci-test-$v.tar.gz -C $W/src-$v shci-test
+          done
+          brew tap-new --no-git stellarhub/ci
+          T="$(brew --repository)/Library/Taps/stellarhub/homebrew-ci/Formula"
+          formula() {
+            sum=$(shasum -a 256 $W/shci-test-$1.tar.gz | cut -d' ' -f1)
+            printf 'class ShciTest < Formula\n  desc "StellarHub CI test formula"\n  homepage "https://example.invalid"\n  url "file://%s/shci-test-%s.tar.gz"\n  version "%s"\n  sha256 "%s"\n\n  def install\n    bin.install "shci-test"\n  end\nend\n' "$W" "$1" "$1" "$sum" > "$T/shci-test.rb"
+          }
+          formula 1.0
+          brew install --formula stellarhub/ci/shci-test
+          formula 2.0
+          echo "--- brew outdated --json=v2 --greedy-auto-updates (raw)"
+          brew outdated --json=v2 --greedy-auto-updates | head -c 3000; echo
+          echo "--- softwareupdate -l / mas"
+          softwareupdate -l 2>&1 | head -30 || true
+          command -v mas || echo "mas: not installed"
+
+      - name: Program Updater with the real package managers
+        if: ${{ !cancelled() }}
+        timeout-minutes: 15
+        env:
+          STELLARHUB_PKG_LIVE: '1'
+          STELLARHUB_PKG_PACKAGEKIT: ${{ runner.os == 'Linux' && '1' || '' }}
+          STELLARHUB_PKG_TEST: ${{ runner.os == 'Linux' && '{"where":"system","name":"stellarhub-ci-test","to":"2.0"}' || '{"where":"apps","name":"shci-test","to":"2.0"}' }}
+        run: python -m unittest -v tests.test_packages_live < /dev/null
+
       # The app itself starts with its window (tools/smoke_start.py, STELLARHUB_SMOKE): the page reaches ui_ready, SH.inApp,
-      # the dock is exactly home, monitor, storage, benchmark, tester, the six engine calls of the start answer ok from
+      # the dock is exactly home, monitor, updater, storage, benchmark, tester, the six engine calls of the start answer ok from
       # the page, telemetry has numeric cpu/ram/ramTotal, and the app quits by itself. Linux: Qt (PySide6/QtWebEngine)
       # under Xvfb, with the libraries Qt's xcb plugin and Chromium need; Chromium's sandbox (it wants user namespaces,
       # which the runner's AppArmor refuses) is turned off for CI only. macOS: cocoa (WKWebView) on the runner's own

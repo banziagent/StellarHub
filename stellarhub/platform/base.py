@@ -372,9 +372,62 @@ class benchio:
         Benchmark calls it where it exists (getattr); Windows never falls back to cached I/O."""
 
 
+# ------------------------------------------------------------------------------------------------------ packages
+class packages:
+    """The Program Updater's package managers (phase 2.1). Windows keeps its own engine unchanged (engine/updater.py:
+    winget, Windows Update, Defender, pip, npm): windows.packages.NATIVE is True and its functions answer "nothing".
+    On macOS/Linux NATIVE is False and engine/updater.py hands its searches and installs to these:
+      macOS: Homebrew (formulae, casks) and the Mac App Store through mas for apps; softwareupdate -l for the system,
+             listed only (installing is System Settings' job: open_system_updates()).
+      Linux: Flatpak (user and system) and snap for apps; PackageKit (pkcon) for the system, or on Arch checkupdates
+             and pacman -Syu, all or nothing.
+    (Installed programs, search, install and uninstall come with the Program Remover and App Hangar, phases 2.2-2.3.)
+
+    An update row is a dict in the shape of engine/updater.scan_apps' winget rows: {id (unique, "<mgr>:..."),
+    kind: "pkg", mgr ("brew" | "mas" | "softwareupdate" | "packagekit" | "flatpak" | "snap" | "pacman"), ref (the
+    manager's own id of the item), name, pub, from, to (versions; "" when unknown), source, cat ("apps" | "system" |
+    "security"), mb (download size in MB or None), admin (always False: privileges are asked per action), reboot,
+    notes [str], optional, unknownVersion, pinned, user, manual (listed only: macOS' own updates), whole (Arch: only
+    all of them together), batch (rows of one batch key may be updated together: one password prompt), and scope
+    (brew: "formula" | "cask"; flatpak: "user" | "system"), branch (flatpak) where they apply}.
+
+    Looking never changes anything and never asks for a password; a missing tool is found=False in managers() and no
+    rows, never an exception. Updating runs only what the page sends after the user chose it (posix/packages.py
+    checks every id against its manager's format; no shell)."""
+
+    NATIVE = True  # bool: engine/updater.py does it itself (Windows only)
+
+    def managers():
+        """[{id, name, found: bool, scope: "apps" | "system", install: what to install to have it ("" if found)}]:
+        what this system could ask, for the page's Sources panel. Quick (looks for programs only)."""
+
+    def outdated(job=None):
+        """{"items": [row], "pins": {row id: pinned version}, "errors": {manager id: its last line}, "managers":
+        managers()}: the apps' updates (macOS: Homebrew, mas; Linux: Flatpak, snap), every manager at once. Brings
+        the managers' lists up to date first (brew update). Slow is fine (seconds to a minute: a job); `job` (may be
+        None) is only read for job.cancelled."""
+
+    def system_updates(job=None):
+        """{"tool": manager id | None (none found), "items": [row], "error": str | None (the tool failed: never shown
+        as "up to date"), "missing": the package to install when the tool is not there | None, "manual": the rows are
+        installed elsewhere (macOS), "whole": only all together (Arch), "reboot": a restart is already pending}."""
+
+    def upgrade(job, item, on_line=None):
+        """(state: "done" | "fail" | "cancel", message: str | None (translated, for the queue's row), reboot: bool):
+        update one row as the page sends it ({mgr, ref, scope, branch} or {mgr, refs: [...]} for a batch; Arch:
+        {mgr: "pacman", ref: "*", confirmed: True}). Runs to its end (minutes); stops when job.cancelled; each line of
+        output goes to on_line(str). Privileges only where the manager needs them (pkexec, polkit, osascript).
+        Windows: NotAvailable (it never gets here)."""
+
+    def open_system_updates():
+        """bool: open the system's own updates page (macOS: System Settings > Software Update; Linux: the desktop's
+        software centre), False when there is none."""
+
+
 # -------------------------------------------------------------------------------------------- for the tests
 SPEC = {"paths": paths, "instance": instance, "shell": shell, "window": window, "tray": tray,
-        "autostart": autostart, "hwinfo": hwinfo, "sensors": sensors, "fs": fs, "benchio": benchio}
+        "autostart": autostart, "hwinfo": hwinfo, "sensors": sensors, "fs": fs, "benchio": benchio,
+        "packages": packages}
 
 
 def signatures(name, os=None):

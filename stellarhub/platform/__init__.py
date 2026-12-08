@@ -23,10 +23,11 @@ import sys
 OS = "windows" if sys.platform == "win32" else "macos" if sys.platform == "darwin" else "linux"
 POSIX = OS != "windows"
 
-# The interfaces of phase 1 (base.py documents each one) and the ones planned for later phases (their names are
+# The interfaces of phase 1 and the Program Updater's packages of phase 2.1 (base.py documents each one) and the ones planned for later phases (their names are
 # taken now so no package invents another; their modules do not exist yet).
-INTERFACES = ("paths", "instance", "shell", "window", "tray", "autostart", "hwinfo", "sensors", "fs", "benchio")
-LATER = ("packages", "cleaner", "startitems", "elevate", "notify", "selfupdate")
+INTERFACES = ("paths", "instance", "shell", "window", "tray", "autostart", "hwinfo", "sensors", "fs", "benchio",
+              "packages")
+LATER = ("cleaner", "startitems", "elevate", "notify", "selfupdate")
 
 
 class NotAvailable(PermissionError):

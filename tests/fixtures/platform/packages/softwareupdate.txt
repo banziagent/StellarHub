@@ -1,0 +1,12 @@
+Software Update Tool
+
+Finding available software
+Software Update found the following new or updated software:
+* Label: Command Line Tools for Xcode-16.2
+	Title: Command Line Tools for Xcode, Version: 16.2, Size: 922880KiB, Recommended: YES,
+* Label: macOS Sequoia 15.2-24C101
+	Title: macOS Sequoia 15.2, Version: 15.2, Size: 3189540KiB, Recommended: YES, Action: restart,
+* Label: Background Security Improvement 15.2 (a)-24C101a
+	Title: Background Security Improvement, Version: 15.2 (a), Size: 51200KiB, Recommended: YES,
+* Label: Safari Technology Preview-210
+	Title: Safari Technology Preview, Version: 210, Size: 102400K, Recommended: NO,

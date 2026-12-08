@@ -1,0 +1,4 @@
+Name      Version          Rev    Tracking         Publisher     Notes
+core22    20241001         1663   latest/stable    canonical✓    base
+firefox   133.0-2          5437   latest/stable/…  mozilla✓      -
+snapd     2.66.1           23258  latest/stable    canonical✓    snapd
