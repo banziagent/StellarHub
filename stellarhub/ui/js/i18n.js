@@ -29,7 +29,9 @@ const AREAS = ['common', 'shell', 'home', 'sheet', 'widget', 'monitor', 'drivers
   /* Liquid glass (js/glassfx.js, an experiment) */
   'glassfx',
   /* 3.3: Settings that suit this PC (js/pcfit.js, Settings > Performance) */
-  'pcfit'];
+  'pcfit',
+  /* 3.4: shutting down and restarting (js/power.js, engine/powerctl.py) */
+  'power'];
 const CODES = LANGS.map(l => l[0]);
 
 function systemLang() {

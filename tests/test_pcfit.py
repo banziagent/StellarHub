@@ -459,7 +459,7 @@ class Wiring(unittest.TestCase):
         self.assertIn("pcfit.js", scripts)
         self.assertLess(html.index('js/pcfit.js'), html.index("SH.boot();"))
         self.assertIn('href="css/pcfit.css"', html)
-        self.assertIn("'pcfit'];", read("js", "i18n.js"))
+        self.assertIn("'pcfit'", re.search(r"const AREAS = \[(.*?)\];", read("js", "i18n.js"), re.S).group(1))
         m3 = read("js", "home", "model3d.js")
         self.assertIn("const pixelRatio = () => softGL || lowQ() ? 1", m3)
         self.assertEqual(m3.count("antialias: !softGL && !lowQ(),"), 3)

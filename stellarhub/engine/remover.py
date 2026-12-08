@@ -17,6 +17,7 @@ import winreg
 from ctypes import wintypes
 
 from ..i18n import tc, tr
+from . import powerctl
 from .removal import (hunter, index, monitor, paths, quarantine, registry, scanner, settings, system, uninstaller)
 from .removal import icons as _icons
 from .removal import programs as _pm
@@ -426,10 +427,11 @@ def _uninstall(job, pid, opts=None):
         _step(job, "uninstall", "running")
         w = _watch(job, p)
         try:
-            r = uninstaller.uninstall(p, quiet=(mode == "quiet"), cancel=_Cancel(job), watch=w,
-                                      on_tick=lambda s, n: _step(job, "uninstall", "running",
-                                                                    tr("{s} s, 1 process", s=int(s)) if n == 1 else
-                                                                    tr("{s} s, {n} processes", s=int(s), n=n)))
+            with powerctl.guard(p["name"]):   # an uninstaller's own restart is stopped too (#35)
+                r = uninstaller.uninstall(p, quiet=(mode == "quiet"), cancel=_Cancel(job), watch=w,
+                                          on_tick=lambda s, n: _step(job, "uninstall", "running",
+                                                                        tr("{s} s, 1 process", s=int(s)) if n == 1 else
+                                                                        tr("{s} s, {n} processes", s=int(s), n=n)))
         finally:
             _unwatch(pid, w)
         out["uninstall"] = r
@@ -487,7 +489,8 @@ def _batch_uninstall(job, pids, opts=None):
             here = {"pid": pid, "index": n, "total": len(pids), "status": "running"}
             w = _watch(job, p, stage="uninstall", **here)
             try:
-                r = uninstaller.uninstall(p, quiet=quiet, cancel=_Cancel(job), watch=w)
+                with powerctl.guard(name):
+                    r = uninstaller.uninstall(p, quiet=quiet, cancel=_Cancel(job), watch=w)
             finally:
                 _unwatch(pid, w)
             entry["uninstall"] = r

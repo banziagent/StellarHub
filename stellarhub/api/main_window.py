@@ -222,6 +222,12 @@ class MainWindowApi:
             profiles.restore()
         except Exception as e:
             print("[quit] profile:", e)
+        try:  # a shutdown or restart still pending is handed to Windows, so quitting doesn't lose it (Discussion #39)
+            pc = sys.modules.get("stellarhub.engine.powerctl")
+            if pc is not None:
+                pc.quit_hand_over()
+        except Exception as e:
+            print("[quit] power:", e)
         try:
             hm = sys.modules.get("stellarhub.engine.health")   # the history keeps today's minutes (os._exit runs no atexit)
             if hm is not None:

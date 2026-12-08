@@ -1,0 +1,18 @@
+/* StellarHub · shutting down and restarting (3.4.0, js/power.js): the countdown, "Restart needed" and "Shut down or restart
+   at a time", inside the mini sheet. Tokens only (no colour literals): it works in both modes. */
+.pw-cd{display:flex;justify-content:center;padding:6px 0 2px}
+.pw-n{font:500 clamp(40px,8vw,56px)/1 var(--display);letter-spacing:-.03em;font-variant-numeric:tabular-nums;color:var(--ink)}
+.pw-busy{display:flex;align-items:center;gap:var(--sp-sm);color:var(--warn)}
+.pw-busy svg{width:var(--ic-m);height:var(--ic-m);flex:none}
+.pw-now{display:flex;align-items:center;gap:var(--sp-sm);padding:10px 12px;border-radius:var(--r-m);background:var(--raise);border:1px solid var(--line2)}
+.pw-now svg{width:var(--ic-m);height:var(--ic-m);color:var(--accent2);flex:none}
+.pw-f{display:grid;grid-template-columns:minmax(90px,auto) minmax(0,1fr);align-items:center;gap:var(--sp-md)}
+.pw-f[hidden]{display:none}
+.pw-l{color:var(--mute);font-size:var(--fs-sm)}
+.pw-f .field{justify-self:start;min-width:140px;color:var(--ink)}
+.pw-mins input{width:72px}
+.pw-mins em{font-style:normal;color:var(--faint)}
+.pw-note{font-size:var(--fs-sm)}
+/* Scheduled Tasks' header button while a shutdown is pending */
+.btn.pw-btn.on{color:var(--ink);border-color:var(--line2)}
+@media (max-width:720px){ .pw-f{grid-template-columns:1fr} }

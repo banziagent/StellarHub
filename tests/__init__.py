@@ -34,3 +34,8 @@ os.environ.setdefault("STELLARHUB_LANG", "en")
 from stellarhub import schtask as _schtask  # noqa: E402
 
 _schtask._service = lambda: None
+
+# Nor the PC's power (3.4.0, engine/powerctl.py): no test shuts down, restarts or sleeps this PC, nor stops a shutdown
+# someone else scheduled on it (the install guard's AbortSystemShutdown): with this variable every one of those calls is
+# only written to the log. The tests of powerctl replace the calls themselves and check what would have run.
+os.environ["STELLARHUB_NO_POWER"] = "1"

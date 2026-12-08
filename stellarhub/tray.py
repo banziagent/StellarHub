@@ -285,6 +285,8 @@ class Tray:
             Item(L("Check for updates"), go("updater", "overview")),
             Item(L("Analyze the disk"), go("storage", "map")),
             Menu.SEPARATOR,
+            # 3.4.0: while a shutdown or restart is scheduled or counting down, it can be cancelled from here too
+            Item(L("Cancel the scheduled shutdown or restart"), lambda i, it: self.power_cancel(), visible=lambda it: self.power_pending()),
             Item(L("Turn on administrator mode"), lambda i, it: self.to_admin(), visible=lambda it: not a.info()["admin"]),
             Item(L("Settings"), lambda i, it: (a.show_main(), a._js("SH.go('settings')"))),
             Menu.SEPARATOR,
@@ -309,6 +311,21 @@ class Tray:
         from .engine import profiles
         target = "normal" if profiles.active() == name else name
         threading.Thread(target=profiles.request, args=(target,), daemon=True, name="tray-profile").start()
+
+    @staticmethod
+    def power_pending():
+        try:
+            from .engine import powerctl
+            return powerctl.pending()
+        except Exception:
+            return False
+
+    def power_cancel(self):
+        from .engine import powerctl
+        from .i18n import tr
+        powerctl.cancel("plan")
+        powerctl.cancel("count")
+        self.notify(tr("The scheduled shutdown or restart was cancelled."))
 
     def to_admin(self):
         """The menu's "Turn on administrator mode". While something the user started still runs here, nothing is asked

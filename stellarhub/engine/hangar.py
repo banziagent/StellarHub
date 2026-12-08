@@ -26,7 +26,7 @@ import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 
 from ..i18n import tr
-from . import updater as U
+from . import powerctl, updater as U
 from .wingetfail import open_log, close_held  # noqa: F401  (the failed row's Details and "Close X and retry")
 
 EXPORTS = {"status", "cached", "icons_cached", "history", "history_clear", "history_restore", "export_kit", "import_kit",
@@ -648,7 +648,8 @@ def install(job, items, opts=None):
                          force=turn, cur=i, items=states)
         report("down", 0)
         try:
-            st, msg, extra = _install_one(job, it, opts, report)
+            with powerctl.guard(it.get("name") or it["id"]):   # an installer's own restart is stopped (#35)
+                st, msg, extra = _install_one(job, it, opts, report)
         except Exception as e:
             st, msg, extra = "fail", str(e)[:160], {}
         cur["st"], cur["msg"], cur["note"] = st, msg, None
@@ -669,6 +670,8 @@ def install(job, items, opts=None):
     ok = [it["id"] for it, s in zip(items, states) if s["st"] in ("done", "skip")]
     if ok and not dry:
         _mark_installed(ok)
+    if reboot and not dry:
+        powerctl.restart_needed("hangar")   # [Restart now] [Later]; never a restart by itself
     return {"items": states, "reboot": reboot, "dry": dry}
 
 

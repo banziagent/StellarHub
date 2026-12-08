@@ -736,5 +736,7 @@
   "skipped: this command runs as you, and StellarHub is running as administrator. Open StellarHub in normal mode to run it, or set it to run as administrator": "omitido: este comando se ejecuta con tu usuario y StellarHub se está ejecutando como administrador. Abre StellarHub en modo normal para ejecutarlo o configúralo para que se ejecute como administrador",
   "Date": "Fecha",
   "Routine": "Rutina",
-  "Status": "Estado"
+  "Status": "Estado",
+  "restart in {n} s, with a countdown on screen to postpone or cancel it": "reinicio en {n} s, con una cuenta atrás en pantalla para posponerlo o cancelarlo",
+  "shutdown in {n} s, with a countdown on screen to postpone or cancel it": "apagado en {n} s, con una cuenta atrás en pantalla para posponerlo o cancelarlo"
 }

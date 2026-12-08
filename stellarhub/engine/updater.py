@@ -19,6 +19,7 @@ import winreg
 from concurrent.futures import ThreadPoolExecutor
 
 from ..i18n import tr
+from . import powerctl
 from .ps import ps_json, gather, NO_WINDOW, kill_tree, run as _run, ToolError
 from .wingetfail import WINGET_CODES, WINGET_REBOOT_OK, describe, hexcode, parse_output, open_log, close_held  # noqa: F401
 
@@ -452,7 +453,8 @@ def scan_apps(job):
                                     "That's why it isn't included in Update all.")] if unk else []) +
                                ([tr("winget shortened this program's ID, so it can't be updated from here. "
                                     "Update it from the program itself.")] if cut else []),
-                      "pinned": u["id"] in pins, "user": bool((p or {}).get("user")), "_p": p})
+                      "pinned": u["id"] in pins, "user": bool((p or {}).get("user")), "_p": p,
+                      "itype": installer_family(p, u.get("name"))})
     # outside winget: registry programs (ARP) that winget can't update
     unknown, store_ok, rt_ok, dev_ok = [], [], [], []
     for r in installed:
@@ -826,6 +828,39 @@ def download_sizes(line):
 _BUSY_TRIES, _BUSY_WAIT = 6, 15
 
 
+# The installer's own "don't restart" switch (issue #35). winget already adds /norestart to MSI, WiX and Burn installers
+# and /NORESTART to Inno ones, but only when the package's manifest leaves the silent switches to winget; a manifest
+# that names its own ("/qn", "/quiet", "/VERYSILENT") drops it, and such an installer may restart the PC by itself. The
+# switch goes with --custom, which winget ADDS after the manifest's switches (never --override, which replaces them all,
+# silent ones included), and only for the families known to take it, told from how the installed program registered
+# itself (the uninstall entry: WindowsInstaller=1, a Burn bundle, an Inno "_is1" key; removal.programs.detect_kind),
+# which is the installer winget picks for an upgrade (it keeps the installed type). An MSI property at the end of
+# msiexec's line, and /norestart or /NORESTART, change nothing else. NSIS and plain .exe installers have no common
+# switch (an unknown argument can stop some of them with an error box): none is added there; the guard in powerctl
+# stops what they start instead.
+NO_RESTART = {"msi": "REBOOT=ReallySuppress", "burn": "/norestart", "inno": "/NORESTART"}
+
+
+def installer_family(p, name=None):
+    """The installer family of an installed program (its uninstall entry), when it has a known "don't restart" switch
+    and the entry surely is this program's: its name is the same (a name only alike, which _match also accepts, could
+    be another program installed another way)."""
+    kind = (p or {}).get("kind")
+    if kind not in NO_RESTART:
+        return None
+    if name is not None and _norm(p.get("name")) != _norm(str(name).replace("…", "")):
+        return None
+    return kind
+
+
+def no_restart_args(it):
+    """winget's --custom with the installer's "don't restart" switch, or nothing (see NO_RESTART)."""
+    sw = NO_RESTART.get(str(it.get("itype") or ""))
+    if not sw or it.get("interactive") or (it.get("source") or "").lower() == "msstore":
+        return []
+    return ["--custom", sw]
+
+
 def _install_busy(code, out):
     """Windows was busy with another installation: winget's own code for it (0x8A150102), or the installer's exit code
     1618 (ERROR_INSTALL_ALREADY_RUNNING) that winget passed on for a package whose manifest does not map it."""
@@ -844,6 +879,7 @@ def _winget_upgrade(job, it, report):
         cmd += ["--source", (it.get("source") or "").lower()]          # also ask the Store's (a network call) for a winget app
     if it.get("force"):
         cmd += ["--force"]
+    custom = no_restart_args(it)
     state = {"phase": "down", "p": 0.0, "mb": None}
 
     def on_text(s):
@@ -871,7 +907,10 @@ def _winget_upgrade(job, it, report):
     for attempt in range(_BUSY_TRIES):
         if attempt:
             report("down", 0, mb=state["mb"], wait=False)  # its turn: the row no longer says it is waiting
-        code, out = _stream(cmd, on_text, job=job, timeout=3600)
+        code, out = _stream(cmd + custom, on_text, job=job, timeout=3600)
+        if custom and ((code or 0) & 0xFFFFFFFF) == _BAD_ARGS and not job.cancelled:
+            custom = []   # a winget older than 1.4 has no --custom: it said so before running anything
+            code, out = _stream(cmd, on_text, job=job, timeout=3600)
         if job.cancelled:
             return "cancel", tr("Cancelled")
         if not _install_busy(code, out) or attempt == _BUSY_TRIES - 1:
@@ -989,8 +1028,9 @@ def install(job, items):
         report("down", 0)
         try:
             k = it.get("kind")
-            r = (_winget_upgrade if k == "winget" else _wu_install if k == "wu" else _defender_update if k == "defender"
-                 else _pkg_install)(job, it, report)
+            with powerctl.guard(it.get("name") or it.get("wid") or ""):  # an installer's own restart is stopped (#35)
+                r = (_winget_upgrade if k == "winget" else _wu_install if k == "wu" else _defender_update if k == "defender"
+                     else _pkg_install)(job, it, report)
         except Exception as e:
             r = ("fail", str(e)[:160])
         cur["st"], cur["msg"] = r[0], r[1]
@@ -1004,6 +1044,8 @@ def install(job, items):
             cur["p"] = 1
         job.progress(sum(1 for s in states if s["st"] in ("done", "fail", "admin", "cancel")) / len(states),
                      it.get("name", ""), force=True, cur=i, items=states)
+    if reboot:
+        powerctl.restart_needed("updater")   # [Restart now] [Later]; never a restart by itself
     return {"items": states, "reboot": reboot}
 
 

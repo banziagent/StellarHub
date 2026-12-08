@@ -736,5 +736,7 @@
   "skipped: this command runs as you, and StellarHub is running as administrator. Open StellarHub in normal mode to run it, or set it to run as administrator": "пропущено: эта команда выполняется от вашего имени, а StellarHub запущен от имени администратора. Откройте StellarHub в обычном режиме, чтобы выполнить её, или настройте запуск от имени администратора",
   "Date": "Дата",
   "Routine": "Сценарий",
-  "Status": "Состояние"
+  "Status": "Состояние",
+  "restart in {n} s, with a countdown on screen to postpone or cancel it": "перезагрузка через {n} с, с обратным отсчётом на экране, чтобы отложить или отменить",
+  "shutdown in {n} s, with a countdown on screen to postpone or cancel it": "выключение через {n} с, с обратным отсчётом на экране, чтобы отложить или отменить"
 }

@@ -567,8 +567,9 @@ function renderUpdates(el, ctx) {
     done.addEventListener('click', async e => {
       const b = e.target.closest('[data-x]'); if (!b) return;
       if (b.dataset.x === 'reboot') {
+        /* 3.4: the engine's countdown opens (Postpone, Cancel); the restart at its end lets programs save (powerctl) */
         if (REAL) await SH.engine('drivers', 'restart', 60);
-        SH.toast(t('The PC will restart in 1 minute.'), { ms: 9000, action: { label: t('Cancel'), run: async () => { if (REAL) await SH.engine('drivers', 'cancel_restart'); SH.toast(t('Restart cancelled.')); } } });
+        else SH.toast(t('The PC will restart in 1 minute.'), { ms: 9000, action: { label: t('Cancel'), run: () => SH.toast(t('Restart cancelled.')) } });
       }
       anim(done, [{ opacity: 1 }, { opacity: 0, transform: 'scale(.97)' }], { d: 220 }).finished.then(() => done.remove()).catch(() => done.remove());
     });

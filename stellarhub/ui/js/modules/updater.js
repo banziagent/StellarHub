@@ -312,7 +312,7 @@ function startQueue() {
 }
 /* --- real: one engine job per item (pause = don't start the next one; cancel = stop the download) --- */
 function payload(it) {
-  if (it.kind === 'winget') return { kind: 'winget', wid: it.wid, source: it.source, name: it.name };
+  if (it.kind === 'winget') return { kind: 'winget', wid: it.wid, source: it.source, name: it.name, itype: it.itype || null };
   if (it.kind === 'wu') return { kind: 'wu', uid: it.uid, name: it.name };
   if (it.kind === 'defender') return { kind: 'defender', name: it.name };
   return { kind: it.kind, pkgs: it.pkgs, name: it.name };
@@ -397,7 +397,7 @@ function finishedToast() {
   if (fail) msg.push(t('{n} failed.', { n: fail })); if (adm) msg.push(t('{n} waiting for admin mode.', { n: adm }));
   const kind = fail && !done ? 'error' : fail || adm ? 'warning' : 'success';
   if (act && act.end({ ok: !(fail && !done), summary: msg.join(' '), error: fail && !done ? msg.join(' ') : '', kind })) return;
-  SH.toast(msg.join(' '), S.reboot ? { kind, action: { label: t('Restart now'), run: () => SH.toast(t('Save your work and restart from the Start menu when you can.')) }, group: 'upd-done' } : { kind, group: 'upd-done' });
+  SH.toast(msg.join(' '), S.reboot ? { kind, action: { label: t('Restart…'), run: () => SH.power ? SH.power.restartPrompt({ source: 'updater' }) : SH.toast(t('Save your work and restart from the Start menu when you can.')) }, group: 'upd-done' } : { kind, group: 'upd-done' });
 }
 /* an update that ended without installing (failed, cancelled, waiting for admin mode): its rows offer Update again.
    They kept a disabled "Queued" until the tab was drawn again, and the pip and npm buttons kept it for good. */

@@ -736,5 +736,7 @@
   "skipped: this command runs as you, and StellarHub is running as administrator. Open StellarHub in normal mode to run it, or set it to run as administrator": "已跳过：此命令以你的身份运行，而 StellarHub 正以管理员身份运行。请在普通模式下打开 StellarHub 来运行它，或将其设置为以管理员身份运行",
   "Date": "日期",
   "Routine": "例程",
-  "Status": "状态"
+  "Status": "状态",
+  "restart in {n} s, with a countdown on screen to postpone or cancel it": "{n} 秒后重启，屏幕上有倒计时，可推迟或取消",
+  "shutdown in {n} s, with a countdown on screen to postpone or cancel it": "{n} 秒后关机，屏幕上有倒计时，可推迟或取消"
 }

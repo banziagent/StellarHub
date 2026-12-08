@@ -932,7 +932,7 @@ function finishedSummary(animate) {
     if (c.fail) parts.push(c.fail === 1 ? t('1 failed.') : t('{n} failed.', { n: c.fail }));
     if (c.cancel) parts.push(c.cancel === 1 ? t('1 cancelled.') : t('{n} cancelled.', { n: c.cancel }));
     html = `<h4>${c.fail ? t('Finished, with some errors') : t('Lift-off complete')}</h4><p class="muted">${parts.join(' ')}${Q.reboot ? ' ' + t('Restart the PC to finish some of them.') : ''}</p>
-      <div class="hg-sbtns">${c.fail + c.cancel ? `<button class="btn sm pri" data-qretry>${ic('refresh')}${t('Retry failed')}</button>` : ''}<button class="btn sm sec" data-qkit>${ic('plus')}${t('Save as a kit')}</button></div>`;
+      <div class="hg-sbtns">${Q.reboot && SH.power ? `<button class="btn sm sec" data-qreboot>${ic('power')}${t('Restart…')}</button>` : ''}${c.fail + c.cancel ? `<button class="btn sm pri" data-qretry>${ic('refresh')}${t('Retry failed')}</button>` : ''}<button class="btn sm sec" data-qkit>${ic('plus')}${t('Save as a kit')}</button></div>`;
   } else {
     html = `<h4>${t('How it works')}</h4><p class="muted">${t('Each app downloads from its publisher through winget and installs silently, one at a time. You can keep using StellarHub meanwhile.')}</p>
       <p class="hg-scopet">${ic('user')}${o.scope === 'machine' ? t('Installing for everyone on this PC.') : o.scope === 'user' ? t('Installing only for your account.') : t('Each app installs the way it prefers.')}</p>
@@ -984,6 +984,7 @@ function renderQueueTab(el) {
     const qo = e.target.closest('[data-qopen]'); if (qo) { const q = Q.list[+qo.dataset.qopen]; if (q && q.st === 'fail') { retryOne(q, true); SH.toast(t('The installer will open: follow its steps.'), { group: 'hg-q' }); } return; }
     const ql = e.target.closest('[data-qlog],[data-qdir]'); if (ql) { const q = Q.list[+(ql.dataset.qlog || ql.dataset.qdir)]; if (q) openLog(q, !!ql.dataset.qdir); return; }
     const rm = e.target.closest('[data-qrm]'); if (rm) { const q = Q.list[+rm.dataset.qrm]; if (q && q.st === 'queued') { q.st = 'cancel'; q.msg = null; updQRow(q); publishQ(); if (!Q.list.some(x => QACTIVE.includes(x.st))) queueEnded(); } return; }
+    if (e.target.closest('[data-qreboot]')) { SH.power.restartPrompt({ source: 'hangar' }); return; }
     if (e.target.closest('[data-qretry]')) { retryFailed(); return; }
     if (e.target.closest('[data-qkit]')) { saveKitDialog(Q.list.filter(q => q.st !== 'cancel').map(q => q.a)); return; }
     if (e.target.closest('[data-gocat]')) { ctxRef && ctxRef.setTab('catalog'); }

@@ -175,6 +175,15 @@ def main():
     except Exception as e:
         print("features:", e)
 
+    # 3.4.0: shutting down and restarting (issue #35, Discussion #39): the countdowns and "Shut down or restart at a
+    # time" reach the windows and the tray; a shutdown handed to Windows when StellarHub last quit is taken back
+    try:
+        from .engine import powerctl
+        powerctl.attach(**api._feature_hooks(), tray_refresh=lambda: api._tray and api._tray.refresh())
+        powerctl.start()
+    except Exception as e:
+        print("powerctl:", e)
+
     # freeze detector: if the window or the page stops answering, every thread's stack goes to the log once
     winmgr.watch_ui(window, lambda: max([s.busy_for() for s in list(api._senders.values())] or [0]),
                     quiet_fn=lambda: not api._on_screen())

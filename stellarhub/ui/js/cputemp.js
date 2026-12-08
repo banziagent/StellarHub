@@ -189,7 +189,7 @@ function done(r, err) {
   else { title = t('PawnIO is installed'); msg = r.dry ? t('Dry run: nothing was installed.') : t('The processor’s temperature shows up in a few seconds.'); kind = 'success'; }
   if (r && r.status) st = r.status;
   refresh(true);
-  if (here) { cur.update({ title, sub: '', actions: [{ label: t('Close'), pri: true }] }); cur.update(el => { el.innerHTML = `<p class="ms-p ct-res ${kind}">${esc(msg)}</p>`; }); SH.sound(kind); }
+  if (here) { cur.update({ title, sub: '', actions: [...(r && r.ok && r.reboot && SH.power ? [{ label: t('Restart…'), icon: 'power', run: () => SH.power.restartPrompt({ source: 'hangar' }) }] : []), { label: t('Close'), pri: true }] }); cur.update(el => { el.innerHTML = `<p class="ms-p ct-res ${kind}">${esc(msg)}</p>`; }); SH.sound(kind); }
   else SH.toast(`${title}. ${msg}`, { kind });
 }
 

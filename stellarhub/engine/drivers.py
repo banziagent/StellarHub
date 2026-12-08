@@ -19,6 +19,7 @@ import threading
 import time
 
 from ..i18n import tr
+from . import powerctl
 from .jobs import Cancelled
 from .ps import ps_json, run, kill_tree, NO_WINDOW
 
@@ -571,14 +572,18 @@ def install(job, ids, restore_point=True):
                 job.progress(1, tr("Those drivers are no longer available"), step="search", phase="none", force=True)
     script = _INSTALL.replace("__IDS__", json.dumps(ids))
     try:
-        run(["powershell.exe", "-NoProfile", "-NonInteractive", "-Command",
-             "[Console]::OutputEncoding=[Text.Encoding]::UTF8; $ProgressPreference='SilentlyContinue'; " + script],
-            on_line=on_line, job=job, timeout=3600)
+        # Windows Update's installer never restarts the PC itself; a driver package's own setup can (issue #35)
+        with powerctl.guard("drivers"):
+            run(["powershell.exe", "-NoProfile", "-NonInteractive", "-Command",
+                 "[Console]::OutputEncoding=[Text.Encoding]::UTF8; $ProgressPreference='SilentlyContinue'; " + script],
+                on_line=on_line, job=job, timeout=3600)
     except Exception:
         _prune_installed(results)
         raise
     # what was installed is no longer pending, even if the user cancelled (or it failed) halfway through
     last = _prune_installed(results)
+    if reboot:
+        powerctl.restart_needed("drivers")
     job.check()
     return {"results": list(results.values()), "reboot": reboot, "restorePoint": rp, "pending": len(last["updates"])}
 
@@ -594,13 +599,15 @@ def _prune_installed(results):
 
 
 def restart(seconds=60):
-    subprocess.run(["shutdown", "/r", "/t", str(int(seconds)), "/c", tr("StellarHub is restarting the PC to finish installing drivers.")],
-                   creationflags=NO_WINDOW)
+    """"Restart in 1 minute" after installing drivers (the user's click): StellarHub's own countdown, with Postpone and
+    Cancel, then a restart that lets programs save (powerctl). It was `shutdown /r /t 60`, which closes programs
+    without asking at the end (a countdown above 0 implies /f)."""
+    powerctl.request("restart", seconds, source="drivers", name=tr("StellarHub is restarting the PC to finish installing drivers."))
     return True
 
 
 def cancel_restart():
-    subprocess.run(["shutdown", "/a"], creationflags=NO_WINDOW)
+    powerctl.cancel("count")
     return True
 
 
@@ -832,9 +839,12 @@ def restore_backup(job, path):
         if re.search(r"\.inf", line, re.I):
             done[0] += 1
             job.progress(min(1, done[0] / total), line.strip()[:160], n=done[0], total=total)
-    code, out = run(["pnputil", "/add-driver", os.path.join(path, "*.inf"), "/subdirs", "/install"], on_line=on_line,
-                    encoding="oem", job=job, timeout=3600)
+    with powerctl.guard("drivers"):   # pnputil never restarts by itself (no /reboot); a co-installer could
+        code, out = run(["pnputil", "/add-driver", os.path.join(path, "*.inf"), "/subdirs", "/install"], on_line=on_line,
+                        encoding="oem", job=job, timeout=3600)
     _cache["at"] = 0
+    if code == 3010:
+        powerctl.restart_needed("drivers")
     return {"ok": code in (0, 3010), "reboot": code == 3010, "msg": out.strip().splitlines()[-1] if out.strip() else ""}
 
 
@@ -989,8 +999,11 @@ def rollback(job, instance_id, inf, hwid=None):
     job.progress(.1, tr("Creating a restore point"), force=True)
     rp = _restore_point(tr("StellarHub: before rolling back a driver"))
     job.progress(.4, tr("Installing the previous version"), force=True)
-    ok, reboot, err = _install_on_device(str(instance_id), path)
+    with powerctl.guard("drivers"):
+        ok, reboot, err = _install_on_device(str(instance_id), path)
     _cache["at"] = 0
+    if ok and reboot:
+        powerctl.restart_needed("drivers")
     return {"ok": bool(ok), "reboot": bool(reboot), "restorePoint": rp, "msg": None if ok else tr("Windows returned error {code}.", code=f"0x{err:08X}")}
 
 

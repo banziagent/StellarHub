@@ -1338,10 +1338,13 @@ def _act(job, a, r):
     if k == "power":
         what, count = p.get("what", "sleep"), int(float(p.get("count") or 0))
         if what in ("restart", "off"):
-            subprocess.run(["shutdown", "/r" if what == "restart" else "/s", "/t", str(max(0, count)),
-                            "/c", tc("autopilot", "StellarHub Scheduled Tasks. To cancel: shutdown /a")], creationflags=NO_WINDOW)
-            return "ok", (_m("restart scheduled in {n} s (cancel with shutdown /a)", n=count) if what == "restart"
-                          else _m("shutdown scheduled in {n} s (cancel with shutdown /a)", n=count)), 0, 0
+            # StellarHub's own countdown (at least a minute) with Postpone and Cancel on screen, then a restart or
+            # shutdown that lets programs save (issue #35). It was `shutdown /t N`, whose end closes them unsaved.
+            from . import powerctl
+            n = max(powerctl.MIN_COUNT, count)
+            powerctl.request(what, n, source="routine", name=r.get("name", ""))
+            return "ok", (_m("restart in {n} s, with a countdown on screen to postpone or cancel it", n=n) if what == "restart"
+                          else _m("shutdown in {n} s, with a countdown on screen to postpone or cancel it", n=n)), 0, 0
         if count:
             _say_notify(tc("autopilot", "StellarHub Scheduled Tasks"), tc("autopilot", "The PC will sleep in {n} s. Move the mouse or press Cancel in StellarHub to stop it.", n=count))
             end = time.time() + count
@@ -1530,10 +1533,10 @@ def _sep():
 
 
 def _after_power(what, r):
-    """"When it finishes: sleep / shut down". Shutting down gives 60 s to cancel (shutdown /a)."""
+    """"When it finishes: sleep / shut down". Shutting down shows StellarHub's countdown (60 s, Postpone and Cancel)."""
     if what == "off":
-        subprocess.run(["shutdown", "/s", "/t", "60", "/c", tc("autopilot", "StellarHub finished the scheduled task “{name}”. To cancel: shutdown /a", name=r.get("name", ""))],
-                       creationflags=NO_WINDOW)
+        from . import powerctl
+        powerctl.request("off", 60, source="routine", name=r.get("name", ""))
     elif what == "sleep":
         _say_notify(tc("autopilot", "StellarHub Scheduled Tasks"), tc("autopilot", "“{name}” finished. The PC will sleep in 60 s unless you use it.", name=r.get("name", "")))
         def later():
