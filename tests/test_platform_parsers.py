@@ -246,7 +246,7 @@ class LinuxSensors(TempRoot):
         write(self.root, "rapl/max_energy_range_uj", "262143328850\n")
         lsn._rapl.update(e=None, t=None, max=None)
         self.addCleanup(lsn._rapl.update, e=None, t=None, max=None)
-        with mock.patch.object(lsn.time, "monotonic", side_effect=[100.0, 101.0]):
+        with mock.patch.object(lsn, "time", mock.Mock(monotonic=mock.Mock(side_effect=[100.0, 101.0]))):
             self.assertIsNone(lsn.cpu_power(os.path.join(self.root, "rapl")))          # the first reading
             write(self.root, "rapl/energy_uj", "16000000\n")
             self.assertEqual(lsn.cpu_power(os.path.join(self.root, "rapl")), 15.0)

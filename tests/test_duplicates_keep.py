@@ -100,7 +100,7 @@ const calls = []; let clicked = null; let handler = null; const ST = { real: tru
 const T = (s, v) => s; const fmtB = b => b + ' B'; const ic = () => '';
 const $ = () => null; const $$ = () => []; const anim = () => ({ finished: Promise.resolve() }); const EASE = {};
 const updDups = () => {}; const ID = 'storage';
-const SH = { toast() {}, logActivity() {}, sound() {},
+const SH = { caps: { os: 'windows' }, toast() {}, logActivity() {}, sound() {},
   engine: async (mod, fn, ...args) => { calls.push([fn, ...args]);
     if (clicked) { const f = clicked; clicked = null; f(); }       // the user picks another copy while the first one goes
     return fn === 'can_delete' ? { ok: true } : { ok: true, size: 1 }; } };

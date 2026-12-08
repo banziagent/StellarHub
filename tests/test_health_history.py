@@ -481,8 +481,12 @@ class Rules(Base):
         self.assertNotIn("T1", self.fired(recs(60, 88, n_recent=4)))     # too few recent days
         row = [r for r in health.analyze(recs(50, 70), TODAY)["rows"] if r["id"] == "temp:cpu"][0]
         self.assertEqual(row["text"], "Typical processor temperature: 50 °C, steady.")
-        none = health.analyze([rec(n) for n in range(9, -1, -1)], TODAY)["rows"]
+        with mock.patch.object(health, "_posix", return_value=False):
+            none = health.analyze([rec(n) for n in range(9, -1, -1)], TODAY)["rows"]
         self.assertEqual([r["text"] for r in none if r["group"] == "temps"], ["Windows doesn’t report the temperatures on this PC."])
+        with mock.patch.object(health, "_posix", return_value=True), mock.patch.object(health, "_os_family", return_value="Linux"):
+            none = health.analyze([rec(n) for n in range(9, -1, -1)], TODAY)["rows"]
+        self.assertEqual([r["text"] for r in none if r["group"] == "temps"], ["Linux doesn’t report the temperatures on this computer."])
 
     def test_b1_slower_startup(self):
         def recs(base_s, recent_s, n_base=5):
@@ -557,9 +561,14 @@ class Rules(Base):
         recs = [rec(n, dsk={"u": {"n": "USB stick", "bus": "USB", "h": "Healthy", "w": None},
                             "s": {"n": "Old SATA", "bus": "SATA", "h": "Healthy", "w": None, "adm": False},
                             "t": {"n": "Other SATA", "bus": "SATA", "h": "Healthy", "w": None, "adm": False}}) for n in range(9, -1, -1)]
-        texts = {r["title"]: r["text"] for r in health.analyze(recs, TODAY)["rows"]}
+        with mock.patch.object(health, "_posix", return_value=False):
+            texts = {r["title"]: r["text"] for r in health.analyze(recs, TODAY)["rows"]}
         self.assertEqual(texts["USB stick"], "USB stick has no health counters Windows can read.")
         self.assertEqual(sorted((v for k, v in texts.items() if "SATA" in k), key=str), [None, "Wear is only readable in administrator mode for this disk."])
+        with mock.patch.object(health, "_posix", return_value=True), mock.patch.object(health, "_os_family", return_value="macOS"):
+            texts = {r["title"]: r["text"] for r in health.analyze(recs, TODAY)["rows"]}
+        self.assertEqual(texts["USB stick"], "USB stick has no health counters macOS can read.")
+        self.assertCountEqual([v for k, v in texts.items() if "SATA" in k], [None, "Disk wear can only be read with administrator rights on macOS."])
         known = [rec(n, dsk=disk(12, bus="SATA")) for n in range(9, 1, -1)] + [rec(n, dsk=disk(None, bus="SATA")) for n in (1, 0)]
         row = health.analyze(known, TODAY)["rows"][0]
         self.assertEqual(row["value"], "12%")                            # the last known wear is kept

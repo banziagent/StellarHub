@@ -86,7 +86,7 @@ class IntelLaptop(Machine):
         with mock.patch.object(lsn, "_ls", side_effect=AssertionError("listed a folder again")):
             self.put("class/hwmon/hwmon4/temp1_input", 67000)
             self.assertEqual(lsn.read()["cpuTemp"], 67.0)                         # the same file, read again
-        with mock.patch.object(lsn.time, "monotonic", return_value=lsn.time.monotonic() + lsn.DISCOVER_EVERY + 1):
+        with mock.patch.object(lsn, "time", mock.Mock(monotonic=mock.Mock(return_value=lsn.time.monotonic() + lsn.DISCOVER_EVERY + 1))):
             shutil.rmtree(os.path.join(self.sys, "class", "hwmon", "hwmon4"))      # the driver went away
             self.assertEqual(lsn.read()["cpuTempSrc"], "acpi")                    # looked again: ACPI's 48 °C
             self.assertEqual(lsn.read()["cpuTemp"], 48.0)
@@ -122,16 +122,16 @@ class ZenLaptop(Machine):
 
     def test_idle_dedicated_card_is_read_seldom(self):
         t0 = lsn.time.monotonic()
-        with mock.patch.object(lsn.time, "monotonic", return_value=t0):
+        with mock.patch.object(lsn, "time", mock.Mock(monotonic=mock.Mock(return_value=t0))):
             got = lsn.read()
         self.assertEqual((got["gpu"], got["vramTotal"], got["gpuTemp"], got["igpu"]), (0.0, 8, 45, 12.0))
         self.put("class/drm/card0/device/gpu_busy_percent", 55)
-        with mock.patch.object(lsn.time, "monotonic", return_value=t0 + 3):
+        with mock.patch.object(lsn, "time", mock.Mock(monotonic=mock.Mock(return_value=t0 + 3))):
             self.assertEqual(lsn.read()["gpu"], 0.0)                              # idle: left alone so it can sleep
-        with mock.patch.object(lsn.time, "monotonic", return_value=t0 + lsn.IDLE_EVERY + 1):
+        with mock.patch.object(lsn, "time", mock.Mock(monotonic=mock.Mock(return_value=t0 + lsn.IDLE_EVERY + 1))):
             self.assertEqual(lsn.read()["gpu"], 55.0)
         self.put("class/drm/card0/device/gpu_busy_percent", 70)
-        with mock.patch.object(lsn.time, "monotonic", return_value=t0 + lsn.IDLE_EVERY + 2):
+        with mock.patch.object(lsn, "time", mock.Mock(monotonic=mock.Mock(return_value=t0 + lsn.IDLE_EVERY + 2))):
             self.assertEqual(lsn.read()["gpu"], 70.0)                             # in use: every sample
         self.put("class/drm/card0/device/power/runtime_status", "suspended")
         self.assertEqual(lsn.read()["gpuState"], "asleep")

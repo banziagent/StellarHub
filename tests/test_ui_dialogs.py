@@ -146,7 +146,7 @@ const t = (s, v) => v ? s.replace(/\{(\w+)\}/g, (m, k) => k in v ? v[k] : m) : s
 const anim = () => ({ finished: Promise.resolve(), cancel: noop });
 const EASE = {}, ic = n => '', tick = ms => new Promise(r => setTimeout(r, ms));
 const sounds = [];
-globalThis.SH = { sound: e => sounds.push(e), t };
+globalThis.SH = { sound: e => sounds.push(e), t, caps: { os: 'windows' } };
 const out = x => { process.stdout.write(JSON.stringify(x)); process.exit(0); };
 """
 
