@@ -16,6 +16,8 @@ Rules for every implementation:
 - Windows modules only hand the call to the code that exists today (stellarhub/*.py, stellarhub/engine/*.py): same
   results, same cost.
 - What a package has not written yet is `todo(...)`: it raises NotImplementedError naming the package that owns it.
+- A member marked @posix_only is required of macos/ and linux/ only: on Windows the code it stands for is still
+  inside engine/*.py, and the app asks the layer for it only off Windows (or with getattr / hasattr).
 
 Owners in phase 1 (plan.md, section 5): WP-A = paths, instance, shell, window, tray, autostart; WP-B = hwinfo,
 sensors, fs, benchio. The four folders: windows/, macos/, linux/, and posix/ (code macOS and Linux share; macos/ and
@@ -30,6 +32,14 @@ def todo(where, owner):
     missing.__name__ = where.rsplit(".", 1)[-1]
     missing.todo = owner
     return missing
+
+
+def posix_only(f):
+    """Marks a member of the contract that only macOS and Linux define: the app asks for it only there, or through
+    getattr / hasattr (the Windows code it stands for is still inside engine/*.py). signatures(name, os="windows")
+    leaves it out."""
+    f.posix_only = True
+    return f
 
 
 # ---------------------------------------------------------------------------------------------------------- paths
@@ -56,6 +66,11 @@ class paths:
     def machine_dir():
         """str: what Windows keeps in %ProgramData%\\StellarHub (backups that belong to this PC)."""
 
+    @posix_only
+    def lock_dir():
+        """str: where posix/instance.py keeps its lock file. macOS: local_dir(); Linux: $XDG_RUNTIME_DIR when it is
+        an absolute, existing folder (per user and login, cleared at sign-out), else local_dir()."""
+
 
 # ------------------------------------------------------------------------------------------------------- instance
 class instance:
@@ -73,8 +88,10 @@ class instance:
         Windows: instance.mutex_exists()."""
 
     def session_id(pid=None):
-        """int: the login session of `pid` (this process when None); 0 when the system does not say.
-        Windows: instance.session_id(pid). POSIX: os.getsid(pid) (0 on error)."""
+        """int: who `pid` (this process when None) belongs to, as the single instance and its local port need it; 0
+        when the system does not say. Windows: the login session, instance.session_id(pid). POSIX: the user's real
+        uid (os.getuid(), psutil's uids().real for another process; 0 for root and on error): every terminal and
+        launcher of one user must find the same running copy, and os.getsid() differs between two terminals."""
 
 
 # ---------------------------------------------------------------------------------------------------------- shell
@@ -169,6 +186,10 @@ class tray:
         def rebuild(self):
             """None: rebuild the menu (the language or the profile changed)."""
 
+        def refresh(self):
+            """None: update the menu's check marks (the widget opened or closed, a feature switched). Before start()
+            or without an icon: nothing."""
+
 
 # ------------------------------------------------------------------------------------------------------ autostart
 class autostart:
@@ -186,12 +207,17 @@ class autostart:
         """str | None: the command the entry holds now (same form as command()), None when there is no entry or it
         cannot be read."""
 
-    def write(on):
+    def write(on, *, now=...):
         """None: add (on=True) or remove the entry; an entry already as asked is not written again. OSError when the
-        system refuses."""
+        system refuses. `now` (keyword only): the entry as the caller has just read it with current()
+        (stellarhub/autostart.write), so it is not read twice; left out, write() reads it itself."""
 
     def program_of(value):
         """str: the program a stored command starts (the quoted first part, or everything before " --")."""
+
+    def remove_if_ours():
+        """None: the uninstaller's step (startup.py, --uninstall-cleanup): remove the entry when it starts this copy
+        (sys.executable); an entry of another copy stays. Never raises."""
 
 
 # --------------------------------------------------------------------------------------------------------- hwinfo
@@ -230,6 +256,11 @@ class hwinfo:
         """str: the root of the drive the system runs from: "C:\\" (SystemDrive) on Windows, "/" elsewhere (macOS: "/"
         is the sealed system volume; data lives on /System/Volumes/Data, which psutil.disk_usage("/") reports)."""
 
+    @posix_only
+    def disks():
+        """[dict]: query()'s "disks" alone, quicker than the whole query (Live Monitor's disks, Health's SMART rows).
+        [] when unknown. (Windows: engine/monitor.py and health.py read them themselves.)"""
+
 
 # -------------------------------------------------------------------------------------------------------- sensors
 class sensors:
@@ -243,9 +274,11 @@ class sensors:
         """dict: any of these telemetry keys, a key left out (or None) when there is no reading; cheap enough for
         every sample (1 Hz):
           cpuFreq (GHz), cpuTemp (C), cpuTempSrc (str: "hwmon" | "acpi" | ...), cpuPower (W), fanCpu (rpm),
-          gpu (% of the main GPU), igpu (% of the integrated one), gpuTemp (C), gpuPower (W), gpuClock (MHz),
-          vram, vramTotal (GB), fanGpu (%), gpuState ("active" | "idle" | "asleep" | "integrated" | None),
-          gpus ([{name, gpu, vram, vramTotal, temp, power, clock, fan, state}] when more than one dedicated card),
+          gpu (% of the main GPU), igpu (% of the integrated one), gpuTemp (C), gpuPower (W), gpuClock (GHz, as
+          Windows' NVML / ADL readings: MHz / 1000), vram, vramTotal (GB), fanGpu (%),
+          gpuState ("active" | "idle" | "asleep" | "integrated" | None), gpuHotspot (C), gpuMemTemp (C),
+          gpuVolt (V), gpuMemClock (GHz),
+          gpus ([{name, gpu, vram, vramTotal, temp, power, clock (GHz), fan, state}] when more than one dedicated card),
           batteryPower (W, negative while discharging), batteryHealth (%), batteryCycles, batteryDesignWh,
           batteryFullWh, wifiSignal (0-100).
         (Live Monitor's battery report, Windows' powercfg, stays in engine/monitor.py: WP-B decides its POSIX form.)"""
@@ -282,6 +315,16 @@ class fs:
     def drive_type(path):
         """str: "fixed" | "removable" | "network" | "other" for the drive that holds `path`."""
 
+    @posix_only
+    def mount_of(path, parts=None):
+        """(mount point: str, fstype: str, device: str) of the file system that holds `path`: the longest mount point
+        above it ("/", "", "" when none is known). `parts`: psutil.disk_partitions(all=True) already read (tests)."""
+
+    @posix_only
+    def mounts_inside(root, parts=None):
+        """set[str]: the other file systems mounted below `root` (not root itself): a scan of a whole drive does not
+        walk into them, like du -x (Windows: drive letters do not nest)."""
+
 
 # ------------------------------------------------------------------------------------------------------- benchio
 class benchio:
@@ -292,10 +335,14 @@ class benchio:
 
     ALIGN = 4096  # int: offsets, sizes and buffers of direct I/O are multiples of this
 
+    class Handle:
+        """What open_direct() returns: an open test file, with .direct (bool) and .path (str), and the system's own
+        handle (Windows: .h, the file HANDLE; POSIX: .fd); only benchio's functions use that one."""
+
     def open_direct(path, size, write):
         """(handle, direct: bool): open (creating and sizing to `size` bytes when write=True) bypassing the OS
         cache. `direct` False when the system had to fall back to cached I/O (the result is then marked). OSError
-        on failure. The handle is what pread/pwrite/close take."""
+        on failure. The handle (a Handle) is what pread/pwrite/close take."""
 
     def aligned(n):
         """(buffer, memoryview): `n` bytes (a multiple of ALIGN) whose address is aligned to ALIGN; keep `buffer`
@@ -315,7 +362,14 @@ class benchio:
         unpinned."""
 
     def memcmp(a, b, n):
-        """int: 0 when the first n bytes of buffers a and b are equal (libc/msvcrt memcmp)."""
+        """int: 0 when the first n bytes of a and b are equal (libc/msvcrt memcmp). a, b: addresses (int, what the
+        Benchmark's memory test passes) or ctypes objects; POSIX also takes buffers (aligned()'s views)."""
+
+    @posix_only
+    def drop_cache(handle):
+        """bool: for a file open_direct() could only open cached (direct False): its pages written to the disk and
+        dropped from the OS cache (fsync + posix_fadvise DONTNEED), so the next reads come from the disk. The
+        Benchmark calls it where it exists (getattr); Windows never falls back to cached I/O."""
 
 
 # -------------------------------------------------------------------------------------------- for the tests
@@ -323,12 +377,15 @@ SPEC = {"paths": paths, "instance": instance, "shell": shell, "window": window, 
         "autostart": autostart, "hwinfo": hwinfo, "sensors": sensors, "fs": fs, "benchio": benchio}
 
 
-def signatures(name):
+def signatures(name, os=None):
     """{member: [argument names] or None for a constant or a class}: what interface `name` must define at module
-    level. A class (tray.Tray) also lists its methods as "Tray.method"."""
+    level. A class (tray.Tray) also lists its methods as "Tray.method". Keyword-only arguments are listed after the
+    others. os="windows" leaves out the members marked posix_only."""
     out = {}
     for k, v in vars(SPEC[name]).items():
         if k.startswith("_"):
+            continue
+        if os == "windows" and getattr(v, "posix_only", False):
             continue
         if inspect.isfunction(v):
             out[k] = list(inspect.signature(v).parameters)

@@ -193,12 +193,12 @@ def _module_names(path):
     out = {}
     for n in tree.body:
         if isinstance(n, ast.FunctionDef):
-            out[n.name] = [a.arg for a in n.args.args]
+            out[n.name] = [a.arg for a in n.args.args + n.args.kwonlyargs]
         elif isinstance(n, ast.ClassDef):
             out[n.name] = None
             for m in n.body:
                 if isinstance(m, ast.FunctionDef):
-                    out[f"{n.name}.{m.name}"] = [a.arg for a in m.args.args]
+                    out[f"{n.name}.{m.name}"] = [a.arg for a in m.args.args + m.args.kwonlyargs]
         elif isinstance(n, ast.Assign):
             for t in n.targets:
                 if isinstance(t, ast.Name):
@@ -222,11 +222,24 @@ class Contract(unittest.TestCase):
                 path = os.path.join(PLAT, osn, iface + ".py")
                 self.assertTrue(os.path.isfile(path), path)
                 have = _module_names(path)
-                for name, args in base.signatures(iface).items():
+                for name, args in base.signatures(iface, os=osn).items():
                     top = name.split(".")[0]
                     self.assertIn(top, have, f"{osn}/{iface}.py lacks {top}")
                     if args is not None and have.get(name) is not None:  # a def here: same arguments as the contract
                         self.assertEqual(have[name], args, f"{osn}/{iface}.py {name}")
+
+    def test_posix_only_members_and_keyword_arguments(self):
+        """The helpers the engine asks for only on macOS/Linux are in the contract for those two, not for Windows;
+        autostart.write takes the entry it was just read as now= (keyword only) everywhere."""
+        for iface, member in (("fs", "mount_of"), ("fs", "mounts_inside"), ("benchio", "drop_cache"),
+                              ("hwinfo", "disks"), ("paths", "lock_dir")):
+            self.assertIn(member, base.signatures(iface, os="linux"))
+            self.assertIn(member, base.signatures(iface, os="macos"))
+            self.assertNotIn(member, base.signatures(iface, os="windows"))
+        self.assertIn("Handle", base.signatures("benchio", os="windows"))
+        self.assertIn("Tray.refresh", base.signatures("tray", os="windows"))
+        self.assertIn("remove_if_ours", base.signatures("autostart", os="windows"))
+        self.assertEqual(base.signatures("autostart")["write"], ["on", "now"])
 
     def test_every_platform_module_imports_on_any_system(self):
         for d in ("", *SYSTEMS, "posix"):
@@ -287,15 +300,17 @@ class InApp(unittest.TestCase):
 class PosixSuite(unittest.TestCase):
     def test_windows_only_modules_become_one_skip_each(self):
         import tests
-        names = ["test_ed25519", "test_ntfs_mft", "test_storage_walker"]
-        with mock.patch.dict(os.environ, {"STELLARHUB_TESTS_ALL": ""}):
+        names = ["test_ed25519", "test_ntfs_mft", "test_weekly"]
+        # (NOT_YET_PORTABLE is empty since the phase 1 integration: a module is put on it for this test)
+        with mock.patch.dict(os.environ, {"STELLARHUB_TESTS_ALL": ""}), \
+                mock.patch.dict(tests.NOT_YET_PORTABLE, {"test_weekly": "WP-B"}):
             suite, skipped = tests.posix_suite(unittest.TestLoader(), names=names)
         self.assertEqual(skipped, 2)
         result = unittest.TestResult()
         flat = list(_flatten(suite))
         skips = [t for t in flat if type(t).__name__ == "SkippedModule"]
         self.assertEqual(sorted(t.__class__.__module__ for t in skips),
-                         ["tests.test_ntfs_mft", "tests.test_storage_walker"])
+                         ["tests.test_ntfs_mft", "tests.test_weekly"])
         unittest.TestSuite(skips).run(result)
         self.assertEqual(sorted(r for _t, r in result.skipped), ["Windows only", "Windows only until WP-B ports it"])
         self.assertTrue(any(t.__class__.__module__ == "tests.test_ed25519" for t in flat))
@@ -307,6 +322,7 @@ class PosixSuite(unittest.TestCase):
         self.assertFalse(tests.WINDOWS_ONLY & set(tests.NOT_YET_PORTABLE))
         self.assertEqual(sorted((tests.WINDOWS_ONLY | set(tests.NOT_YET_PORTABLE)) - files), [])
         self.assertTrue(set(tests.NOT_YET_PORTABLE.values()) <= {"WP-A", "WP-B", "WP-C"})
+        self.assertEqual(tests.NOT_YET_PORTABLE, {}, "phase 1 ends with every module ported or Windows only")
         self.assertNotIn("test_caps", tests.WINDOWS_ONLY | set(tests.NOT_YET_PORTABLE))
 
     def test_windows_runs_every_module_as_before(self):
