@@ -59,6 +59,10 @@ STUBS = r"""
     /* the column headers (SH.sortable, core.js): the usual order */
     sortable: () => ({ th: (c, l) => '<span>' + l + '</span>', sort: a => a, set() { return this; }, next() { return this; }, paint() {}, active: false, state: null }),
     emptyState: o => '<div class="empty">' + o.title + '</div>' });
+  /* the batch's question away from its tab (#27): ELSEWHERE = the user is in another module; winHidden = in the tray */
+  let winHidden = false; const calls2 = [];
+  SH.activity = Object.assign({}, SH.activity, { here: () => !globalThis.ELSEWHERE });
+  SH.call = (...a) => { calls2.push(a); return Promise.resolve(true); }; SH.go = (...a) => calls2.push(['go', ...a]); if (!SH.tc) SH.tc = (c, s) => s;
 """
 
 
@@ -390,6 +394,62 @@ class RemoverBatch(Node):
         self.assertEqual(out["calls"], [["uninstall_wait", "E1", "show"], ["uninstall_wait", "E1", "stop"]])
         self.assertEqual(out["chip"], "0 leftovers")
         self.assertIn("Foxit PDF Editor: its uninstaller left brave.exe open. StellarHub did not wait for it; close it when you like.", out["toasts"])
+
+    def test_the_batch_can_be_stopped_and_its_question_reaches_you_elsewhere(self):
+        """#27: an uninstaller with no activity while the user is in another module gets a toast whose View comes back
+        to the batch; with the window in the tray, a Windows notification. Stop the batch cancels the job; the
+        programs not started say so."""
+        src = read("js", "modules", "remover.js")
+        code = "\n".join([js_line(src, "const PL = "), js_line(src, "const wait = "), js_line(src, "const fmtMB = "),
+                          js_line(src, "const mmss = "), js_line(src, "const durTxt = "), js_line(src, "const CHK = "),
+                          js_line(src, "const ALLCHK = "), js_function(src, "setTri"), js_line(src, "const triKeys = "),
+                          js_line(src, "const QUEUE_EMPTY = "),
+                          src[src.index("const mapItem = "):src.index("});", src.index("const mapItem = ")) + 3],
+                          js_line(src, "let unRuns = "), js_line(src, "const unBusy = "), js_line(src, "const unBusySay = "),
+                          js_function(src, "renderBatch")])
+        out = self.run_js(STUBS + r"""
+          const byEid = new Map(), openFlow = noop; const toastOpts = [];
+          const toast0 = SH.toast; SH.toast = (m, o = {}) => { toastOpts.push(o); return toast0(m, o); };
+          El.prototype.insertAdjacentHTML = function (pos, h) { const tmp = new El('div'); tmp.innerHTML = h; for (const k of tmp.children.slice()) this.appendChild(k); };
+          El.prototype.replaceWith = function (n) { const p = this.parentElement; const i = p.children.indexOf(this); n.parentElement = p; p.children[i] = n; this.parentElement = null; };
+          PROGRAMS.push({ id: 'r1', eid: 'E1', name: 'One', pub: 'A', mb: 10, silent: true }, { id: 'r2', eid: 'E2', name: 'Two', pub: 'B', mb: 20, silent: true });
+          PROGRAMS.forEach(p => byEid.set(p.eid, p));
+          let send, finish, cancelled = 0; const snap = {};
+          SH.job = (m, fn, args, o) => { const p = new Promise(res => { send = d => o.onProgress({ kind: 'progress', data: d }); finish = res; }); p.cancel = () => { cancelled++; }; return p; };
+          const el = document.body.appendChild(new El('section'));
+          """ + code + r"""
+          renderBatch(el); await tick(5);
+          snap.idle = $('#rbStop', el).hidden !== false;   /* the stand-in DOM reads the attribute as undefined */
+          $('.pr[data-p="r1"]', el).click(); $('.pr[data-p="r2"]', el).click(); $('#rbGo', el).click(); await tick(5);
+          snap.running = $('#rbStop', el).hidden;
+          globalThis.ELSEWHERE = true;
+          send({ pid: 'E1', stage: 'uninstall', status: 'running', stalled: 160, retry: false });
+          snap.toast = toasts.slice(-1)[0]; toastOpts.slice(-1)[0].action.run();
+          send({ pid: 'E1', stage: 'uninstall', status: 'running', stalled: 0 });
+          winHidden = true;
+          send({ pid: 'E1', stage: 'uninstall', status: 'running', stalled: 200, retry: false });
+          winHidden = false; globalThis.ELSEWHERE = false;
+          $('#rbStop', el).click(); await tick(5);
+          snap.stopping = [cancelled, $('#rbStop', el).disabled];
+          finish({ cancelled: true, results: [{ program: { id: 'E1', name: 'One' }, cancelled: true, uninstall: { ok: false, cancelled: true } },
+                                              { program: { id: 'E2', name: 'Two' }, skipped: true }] });
+          await tick(20);
+          const chip = id => $('.qi[data-p="' + id + '"] .chip', el).textContent;
+          out(JSON.parse(JSON.stringify({ snap, calls2, chips: [chip('r1'), chip('r2')], toasts: toasts.map(t => t[0]), acts }).replace(/…/g, '...')));
+        """)
+        s = out["snap"]
+        self.assertEqual((s["idle"], s["running"]), (True, False))
+        self.assertIn("One has shown no activity for 2 min 40 s.", s["toast"][0])
+        self.assertEqual(s["toast"][1], "warning")
+        self.assertIn(["go", "remover", {"tab": "batch"}], out["calls2"])
+        note = [c for c in out["calls2"] if c[0] == "notify_activity"]
+        self.assertEqual(len(note), 1)
+        self.assertEqual(note[0][2:], ["remover", "batch"])
+        self.assertIn("One has shown no activity for 3 min 20 s.", note[0][1])
+        self.assertEqual(s["stopping"], [1, True])
+        self.assertEqual(out["chips"], ["Not waited for", "Not started"])
+        self.assertIn("Batch stopped. The uninstaller that was running stays open; the programs not started are still installed.", out["toasts"])
+        self.assertEqual(out["acts"], [])                       # nothing was uninstalled: no "0 programs" line
 
 
 if __name__ == "__main__":

@@ -458,7 +458,9 @@ def _uninstall(job, pid, opts=None):
 
 
 def batch_uninstall(job, pids, opts=None):
-    """The programs one after another; not while another uninstall or batch runs (Busy)."""
+    """The programs one after another; not while another uninstall or batch runs (Busy). Cancel (the batch's Stop, #27)
+    stops waiting for the uninstaller that runs (it is left open, nothing is closed) and starts no other: those come
+    back as skipped, and the result says cancelled."""
     with _OneAtATime():
         return _batch_uninstall(job, pids, opts)
 
@@ -473,6 +475,7 @@ def _batch_uninstall(job, pids, opts=None):
     results = []
     for n, pid in enumerate(pids):
         if job.cancelled:
+            results += [{"program": _ui_or_id(x), "skipped": True} for x in pids[n:]]
             break
         name = str(pid)
         entry = {"program": {"id": pid, "name": name}}
@@ -495,7 +498,12 @@ def _batch_uninstall(job, pids, opts=None):
                 _unwatch(pid, w)
             entry["uninstall"] = r
             settings.log("uninstall", p["name"], {"ok": r.get("ok"), "mode": "batch"})
-            if r.get("abandoned") and r.get("still_registered", True):
+            if r.get("cancelled"):
+                # the batch was stopped while this uninstaller ran: it is left open, and no leftovers are looked for
+                # in a program that may still be uninstalling
+                entry["cancelled"] = True
+                status = "warn"
+            elif r.get("abandoned") and r.get("still_registered", True):
                 # "Stop waiting": the uninstaller is left open and the batch goes on; no leftovers are looked for in a
                 # program that is still being uninstalled
                 entry["abandoned"] = True
@@ -515,7 +523,15 @@ def _batch_uninstall(job, pids, opts=None):
         results.append(entry)
         job.progress((n + 1) / max(1, len(pids)), name, force=True, index=n, total=len(pids), pid=pid, status=status,
                      stage="end", stalled=0)
-    return {"results": results}
+    return {"results": results, "cancelled": bool(job.cancelled)}
+
+
+def _ui_or_id(pid):
+    """A program not started (the batch was stopped): as the UI knows it, or just its id when it is gone."""
+    try:
+        return _ui(_get(pid))
+    except Exception:  # noqa: BLE001
+        return {"id": pid, "name": str(pid)}
 
 
 # ------------------------------------------------------------ watched install

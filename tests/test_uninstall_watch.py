@@ -124,6 +124,31 @@ class Batch(unittest.TestCase):
         self.assertEqual(scan.call_count, 1)
         self.assertEqual([d["status"] for d in job.sent if d.get("stage") == "end"], ["warn", "done"])
 
+    def test_stopping_the_batch_leaves_the_running_uninstaller_and_starts_no_other(self):
+        """#27: the batch's Stop cancels the job; the uninstaller that runs is not waited for (nothing is closed), gets
+        no leftover search, and the programs after it come back as not started."""
+        progs = {k: {"id": k, "name": k.title()} for k in "abc"}
+        job = Job()
+        ran = []
+
+        def run(p, **k):
+            ran.append(p["id"])
+            job.cancelled = True                  # the user stops the batch while a's uninstaller runs
+            return {"ok": False, "cancelled": True}
+        with mock.patch.object(remover, "_get", lambda pid: progs[pid]), \
+                mock.patch.object(remover.uninstaller, "close_processes"), \
+                mock.patch.object(remover.uninstaller, "uninstall", side_effect=run), \
+                mock.patch.object(remover.uninstaller, "still_registered", return_value=True), \
+                mock.patch.object(remover.scanner, "scan", return_value={"items": []}) as scan, \
+                mock.patch.object(remover.settings, "log"), mock.patch.object(remover, "_all", return_value=[]):
+            r = remover.batch_uninstall(job, ["a", "b", "c"], {"restore_point": False})
+        self.assertEqual(ran, ["a"])
+        scan.assert_not_called()
+        self.assertTrue(r["cancelled"])
+        self.assertEqual([(x["program"]["id"], bool(x.get("cancelled")), bool(x.get("skipped"))) for x in r["results"]],
+                         [("a", True, False), ("b", False, True), ("c", False, True)])
+        self.assertEqual([d["status"] for d in job.sent if d.get("stage") == "end"], ["warn"])
+
     def test_the_answer_reaches_the_running_uninstaller(self):
         self.assertFalse(remover.uninstall_wait("nobody", "stop"))
         self.assertEqual(remover.uninstall_wait("nobody", "show"), 0)

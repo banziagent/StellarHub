@@ -409,6 +409,10 @@ let ctxRef = null;
 let unRuns = 0;
 const unBusy = () => unRuns > 0;
 const unBusySay = () => SH.toast(T('Another uninstall is running. Wait for it to finish.'), { kind: 'warning' });
+/* the window hidden in the tray or minimized: a batch's question then goes to a Windows notification (#27) */
+let winHidden = false;
+SH.on('window', d => { winHidden = !(d && d.shown); });
+SH.on('shown', d => { winHidden = !(d && d.shown); });
 const sectionEl = () => $('#v-remover .mod');
 
 /* ================= uninstall flow ================= */
@@ -787,10 +791,20 @@ function renderBatch(el) {
     <div class="pan rq" data-asm><h4 class="pan-h">${T('Uninstall queue')} <em id="rbN">0</em></h4><div class="opts">${segHTML([['silent', T('Silent when possible')], ['normal', T('With windows')]], 'silent')}</div>
       <div class="list" id="rbQueue">${QUEUE_EMPTY}</div>
       <div class="rq-stall" id="rbStall" role="alert" hidden></div>
-      <div class="rd-acts"><p class="rq-say" id="rbSay" aria-live="polite" hidden></p><button class="btn pri lg" id="rbGo" disabled>${ic('remover')}<span class="bl">${T('Uninstall')}</span></button></div></div>`;
+      <div class="rd-acts"><p class="rq-say" id="rbSay" aria-live="polite" hidden></p><button class="btn pri lg" id="rbGo" disabled>${ic('remover')}<span class="bl">${T('Uninstall')}</span></button><button class="btn ghost" id="rbStop" hidden title="${esc(T('StellarHub stops waiting for the uninstaller that is running (it stays open, nothing is closed) and does not start the rest.'))}">${ic('x')}${T('Stop the batch')}</button></div></div>`;
   const list = $('#rbList', el), queue = $('#rbQueue', el); const sel = new Set(); let mode = 'silent', running = false, q = '';
   /* finished: the batch ran and its leftovers wait for review (Review replaced Uninstall); the queue keeps its results */
   let finished = false;
+  /* Stop the batch (#27): stopRun is what stops the batch that runs (the job's cancel, or the sample loop's flag) */
+  let stopRun = null;
+  const stopBtn = $('#rbStop', el);
+  stopBtn.addEventListener('click', () => {
+    if (!stopRun) return;
+    SH.sound('toggle_off'); stopBtn.disabled = true; stopBtn.innerHTML = `${ic('x')}${T('Stopping…')}`;
+    const s = $('#rbSay', el); if (s) { s.textContent = T('StellarHub stops waiting for the uninstaller that is running (it stays open, nothing is closed) and does not start the rest.'); s.hidden = false; }
+    stopRun();
+  });
+  const stopShow = on => { stopBtn.hidden = !on; stopBtn.disabled = false; stopBtn.innerHTML = `${ic('x')}${T('Stop the batch')}`; if (!on) stopRun = null; };
   const avail = () => PROGRAMS.filter(p => !p.prot);
   function build() {
     list.innerHTML = srt.sort(avail()).map(p => `<button class="pr rv-cols" data-p="${p.id}">${CHK(sel.has(p.id))}<span class="nm">${pi(p)}<span style="min-width:0"><b>${esc(p.name)}</b><span>${esc(p.pub)}</span></span></span><span class="c sz">${fmtMB(p.mb)}</span><span class="c">${fmtDate(p.date)}</span></button>`).join('');
@@ -835,6 +849,16 @@ function renderBatch(el) {
       <div class="rq-sb"><button class="btn sm sec" data-w="show">${T('Show window')}</button>${retry ? `<button class="btn sm sec" data-w="windows">${T('Retry with windows')}</button>` : ''}<button class="btn sm ghost" data-w="stop">${T('Stop waiting')}</button></div>`;
     stallBox.hidden = false; anim(stallBox, [{ opacity: 0, transform: 'translate3d(0,6px,0)' }, { opacity: 1, transform: 'none' }], { d: 320, e: EASE.spring });
     const row = $(`.qi[data-p="${p.id}"]`, queue); if (row && row.scrollIntoView) row.scrollIntoView({ block: 'nearest' });  /* the queue is shorter now */
+    stallElsewhere(p, idle);
+  }
+  /* #27: the question above is only seen on this tab. Elsewhere in StellarHub a toast says it (View comes back here);
+     with the window hidden or minimized, a Windows notification whose click opens this tab */
+  function stallElsewhere(p, idle) {
+    const seen = !winHidden && !document.hidden && SH.activity.here('remover') && el.isConnected && (!el.getClientRects || el.getClientRects().length > 0);
+    if (seen) return;
+    const text = T("{name} has shown no activity for {time}. It may be waiting for an answer in a window you can't see.", { name: p.name, time: durTxt(idle) });
+    if (winHidden || document.hidden) { SH.call('notify_activity', text, 'remover', 'batch'); return; }
+    SH.toast(text, { kind: 'warning', ms: 12000, group: 'rm-stall', action: { label: SH.tc('shell', 'View'), run: () => SH.go('remover', { tab: 'batch' }) } });
   }
   stallBox.addEventListener('click', async e => {
     const b = e.target.closest('[data-w]'); const p = stallFor; if (!b || !p) return;
@@ -875,7 +899,7 @@ function renderBatch(el) {
       const endCur = () => { if (cur) { const it = $(`.qi[data-p="${cur.p.id}"] .rt span`, queue); if (it) it.textContent = subOf(cur.p); } cur = null; clearInterval(curTimer); curTimer = 0; };
       unRuns++;
       try {
-        const r = await SH.job('remover', 'batch_uninstall', [ps.map(p => p.eid), { quiet: mode === 'silent', level: 'moderate', restore_point: true }], { sound: 'task', onProgress: m => {
+        const jp = SH.job('remover', 'batch_uninstall', [ps.map(p => p.eid), { quiet: mode === 'silent', level: 'moderate', restore_point: true }], { sound: 'task', onProgress: m => {
           const d = m.data || {};
           if (d.pid == null) {                     // no program yet: the restore point step
             if (d.step !== 'restore') return;
@@ -898,16 +922,21 @@ function renderBatch(el) {
             setChip(p, d.status === 'done' ? T('Done') : d.status === 'warn' ? T('With warnings') : T('Failed'), d.status === 'error' ? 'bad' : d.status === 'warn' ? 'warn' : 'ok', 1);
           }
         } });
+        stopRun = () => jp.cancel(); stopShow(true);
+        const r = await jp;
         /* an uninstaller that failed or was cancelled keeps its warning (the program is still there), not a green count */
         let still = false; const left = [];
         (r.results || []).forEach(x => { const p = byEid.get(x.program.id); if (x.scan) all = all.concat(x.scan.items.map(mapItem(x.scan.key, p ? p.name : x.program.name)));
+          if (x.skipped || x.cancelled) { if (p) setChip(p, x.skipped ? T('Not started') : T('Not waited for'), x.skipped ? '' : 'warn'); return; }
           const warn = x.uninstall && x.uninstall.ok === false; if (warn && x.uninstall.still_registered && !x.abandoned) still = true;
           if (x.uninstall && x.uninstall.lingering && x.uninstall.lingering.length) left.push([p ? p.name : x.program.name, x.uninstall.lingering]);
           if (p && !x.error) setChip(p, x.abandoned ? T('Not waited for') : warn ? T('With warnings') : PL(x.scan ? x.scan.items.length : 0, '{n} leftover', '{n} leftovers'), x.abandoned || warn ? 'warn' : 'ok'); if (p && x.error) setChip(p, x.error.slice(0, 40), 'bad'); });
         if (still) SH.toast(T('The program is still registered: maybe you cancelled the uninstaller. Review the leftovers carefully.'), { ms: 6000, kind: 'warning' });
         left.forEach(([name, procs]) => SH.toast(T('{name}: its uninstaller left {apps} open. StellarHub did not wait for it; close it when you like.', { name, apps: procs.slice(0, 3).join(', ') }), { ms: 8000 }));
-        SH.logActivity(T('{n} programs uninstalled in a batch', { n: ps.length }), { ic: 'remover', go: 'remover', tab: 'history', x: { k: 'rm', n: ps.length } });
-      } catch (e) { SH.toast(jobErr(e), { kind: 'error' }); } finally { unRuns--; rpStop(); endCur(); stallSay(null); goSay('', 'remover'); }
+        const nDone = (r.results || []).filter(x => !x.skipped && !x.cancelled).length;
+        if (r.cancelled) SH.toast(T('Batch stopped. The uninstaller that was running stays open; the programs not started are still installed.'), { ms: 8000, kind: 'warning' });
+        if (nDone) SH.logActivity(T('{n} programs uninstalled in a batch', { n: nDone }), { ic: 'remover', go: 'remover', tab: 'history', x: { k: 'rm', n: nDone } });
+      } catch (e) { SH.toast(jobErr(e), { kind: 'error' }); } finally { unRuns--; rpStop(); endCur(); stallSay(null); stopShow(false); goSay('', 'remover'); }
       running = false; el.classList.remove('running');
       const done = document.createElement('div'); done.className = 'rd-acts'; done.style.marginTop = '8px';
       done.innerHTML = `<button class="btn sec lg" id="rbReview">${ic('eye')}${PL(all.length, 'Review {n} leftover', 'Review {n} leftovers')}</button>`;
@@ -916,15 +945,19 @@ function renderBatch(el) {
       ensureReal(true).then(refresh);
       return;
     }
+    let stopped = false; stopRun = () => { stopped = true; }; stopShow(true);
     await API.restorePoint();
     for (const p of ps) {
       const it = $(`.qi[data-p="${p.id}"]`, queue); const chip = $('.chip', it); const fill = $('.fill', it);
       const set = (t, c) => { chip.className = 'chip ' + (c || ''); chip.textContent = t; anim(chip, [{ opacity: 0, transform: 'scale(.85)' }, { opacity: 1, transform: 'none' }], { d: 280, e: EASE.spring }); };
+      if (stopped) { set(T('Not started')); continue; }
       set(T('Uninstalling'), 'acc'); anim(fill, [{ transform: 'scaleX(0)' }, { transform: 'scaleX(.7)' }], { d: 1600 });
       await API.runUninstaller(p, mode === 'silent' && p.silent ? 'silent' : 'normal');
       set(T('Looking for leftovers'), 'acc'); anim(fill, [{ transform: 'scaleX(.7)' }, { transform: 'scaleX(1)' }], { d: 700 }); await wait(700);
       const lo = leftoversFor(p); all = all.concat(lo); set(PL(lo.length, '{n} leftover', '{n} leftovers'), 'ok');
     }
+    stopShow(false); const s0 = $('#rbSay', el); if (s0) s0.hidden = true;
+    if (stopped) SH.toast(T('Batch stopped. The uninstaller that was running stays open; the programs not started are still installed.'), { ms: 8000, kind: 'warning' });
     running = false; el.classList.remove('running');
     const done = document.createElement('div'); done.className = 'rd-acts'; done.style.marginTop = '8px';
     done.innerHTML = `<button class="btn sec lg" id="rbReview">${ic('eye')}${PL(all.length, 'Review {n} leftover', 'Review {n} leftovers')}</button>`;
