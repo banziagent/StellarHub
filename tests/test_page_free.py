@@ -143,6 +143,12 @@ class Native(unittest.TestCase):
         p = mock.patch.dict(sys.modules, {"System": sysmod, "webview.platforms.edgechromium": ec})
         p.start()
         self.addCleanup(p.stop)
+        # `from webview.platforms import edgechromium` reads the package's attribute first once another test imported it
+        pkg = sys.modules.get("webview.platforms")
+        if pkg is not None:
+            p = mock.patch.object(pkg, "edgechromium", ec, create=True)
+            p.start()
+            self.addCleanup(p.stop)
         self.addCleanup(pagefree._kept.clear)
 
     def test_unload_closes_the_control_and_reload_makes_one_in_the_same_folder(self):

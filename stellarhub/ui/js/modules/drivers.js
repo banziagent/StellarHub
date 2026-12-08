@@ -579,8 +579,9 @@ function renderUpdates(el, ctx) {
   let listed = false;
   el._du = { ready: () => listed && !st.busy, has: id => st.updates.some(u => u.id === id), select(ids) { st.sel = new Set(ids); drawList(false); } };
   /* a search made elsewhere (Home's check-up) finished: its results, unless this tab is busy with its own */
-  el._duRefresh = () => { if (st.busy || st.searching || !listed) return; DATA.lastSearch().then(r => { if (st.busy || st.searching) return; st.updates = r.updates; st.sel = preselected(r.updates); head(r.updates.length, r.when); drawList(true, REAL && !r.at); }).catch(() => {}); };
-  DATA.lastSearch().then(r => { st.updates = r.updates; st.sel = preselected(r.updates); head(r.updates.length, r.when); drawList(true, REAL && !r.at); listed = true; })
+  const fromLast = r => { st.updates = r.updates; st.sel = preselected(r.updates); head(r.updates.length, r.when); drawList(true, REAL && !r.at); };
+  el._duRefresh = () => { if (st.busy || st.searching || !listed) return; DATA.lastSearch().then(r => { if (!st.busy && !st.searching) fromLast(r); }).catch(() => {}); };
+  DATA.lastSearch().then(r => { fromLast(r); listed = true; })
     .catch(e => { $('#duTitle', el).textContent = t('Look for new drivers'); list.innerHTML = errBox(e.message); });
 }
 

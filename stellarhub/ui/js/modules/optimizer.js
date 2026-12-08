@@ -209,7 +209,6 @@ async function startupSet(s, want) {
   const ids = want ? (s.offIds && s.offIds.length ? s.offIds : all) : (s.onIds && s.onIds.length ? s.onIds : all);
   await eng('startup_set', ids, want);
   if (want) { s.onIds = ids; s.offIds = null; } else { s.offIds = ids; s.onIds = []; }
-  s.on = !!want; publishStartup();
 }
 /* Home's "slows down the start" row (3.4, #45), once the check-up counted it: kept in step with what is turned off */
 function publishStartup() { if ((SH.state.settings.pending || {}).startup) SH.setPending('startup', recStartup().length); }
@@ -682,6 +681,7 @@ async function realStep(s, msg, setP) {
   if (s.id === 'startup') {
     const rec = recStartup(); last.startupChanged = [];
     for (let i = 0; i < rec.length; i++) { msg.textContent = t('Removing {name} from startup', { name: rec[i].name }); await startupSet(rec[i], false); rec[i].on = false; last.startupChanged.push(rec[i]); setP((i + 1) / rec.length); }
+    publishStartup();
     msg.textContent = t('{n} apps removed from startup', { n: rec.length }); return { log: t('Startup: {n} apps removed', { n: rec.length }) };
   }
   if (s.id === 'services') {
@@ -713,6 +713,7 @@ async function undo(el, btn) {
       const errs = [];
       if (last.startupChanged.length) phase(t('Putting startup apps back…'));
       for (const s of last.startupChanged) { try { await startupSet(s, true); s.on = true; } catch (e) { errs.push(s.name); } }
+      publishStartup();
       last.startupChanged = [];
       let svc = false;
       if (last.svcBackup) { phase(t('Restoring services…'));
