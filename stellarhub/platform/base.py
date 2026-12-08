@@ -259,7 +259,8 @@ class hwinfo:
     @posix_only
     def disks():
         """[dict]: query()'s "disks" alone, quicker than the whole query (Live Monitor's disks, Health's SMART rows).
-        [] when unknown. (Windows: engine/monitor.py and health.py read them themselves.)"""
+        The disk the system runs from ("/") also has "system": True, when it can be told. [] when unknown.
+        (Windows: engine/monitor.py and health.py read them themselves.)"""
 
     @posix_only
     def disk_health(ids=None):

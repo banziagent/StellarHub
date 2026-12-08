@@ -527,9 +527,11 @@ R.disks = (el, t) => {
     const tc = tab(t); tc.arcs = tc.arcs.filter(b => b.el.isConnected); tc.bars = tc.bars.filter(b => b.el.isConnected);
     S(el, 'dSpec').innerHTML = model;
     d = d === undefined ? MOCK_DISKS : d; if (!d) { S(el, 'dHealth').innerHTML = `<p class="mnote">${_t('Could not read the disk.')}</p>`; return; }
-    /* one health card per physical disk, the system disk (the one holding C:) first; volumes grouped by disk */
+    /* one health card per physical disk, the system disk (the one holding C:) first; volumes grouped by disk.
+       macOS / Linux: the one the engine marks as the system's (the disk "/" is on: the startup volume's) */
     const vAll = d.volumes || [];
-    const sysNo = (vAll.find(v => String(v.letter || '').toUpperCase() === 'C') || {}).disk;
+    const sysNo = SH.caps.os === 'windows' ? (vAll.find(v => String(v.letter || '').toUpperCase() === 'C') || {}).disk
+      : ((d.physical || []).find(x => x && x.system) || {}).id;
     const phys = (d.physical || []).slice().sort((a, b) => (String(b.id) === String(sysNo)) - (String(a.id) === String(sysNo)));
     const p = phys[0] || {};
     const hd = S(el, 'dHealth'); const many = phys.length > 1;
@@ -791,7 +793,7 @@ R.processes = (el, t) => {
     const b = e.target.closest('[data-pact]'); if (!b) return; const id = b.closest('.pr').dataset.id;
     const p = procList().find(x => String(x.id) === id); if (!p) return;
     if (b.dataset.pact === 'loc') { if (REAL()) eng('open_location', p.path).then(r => { if (!r) SH.toast(SH.caps.os === 'windows' ? _t('Windows does not show where that program is located.') : _t('{os} does not show where that program is located.', { os: SH.osFamily() })); }); else SH.toast(_t('Opening {path}', { path: p.path })); }
-    if (b.dataset.pact === 'end') askEnd(p);
+    if (b.dataset.pact === 'end' && !p.sys && !p.own) askEnd(p);  /* the button is disabled there; the engine refuses too */
   });
   fn(t, () => renderProcs(!hoverTable));
 };

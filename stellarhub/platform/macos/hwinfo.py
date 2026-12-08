@@ -199,9 +199,25 @@ def sys_volume(data):
     return name or None
 
 
+def mark_system(disks, data):
+    """Marks "system": True on the disk that holds the startup volume ("/"): the drive SPStorageDataType names for it
+    (its device name), else the only disk there is. Returns `disks`."""
+    v = _root_volume(data)
+    if not v or not disks:
+        return disks
+    pd = v.get("physical_drive") if isinstance(v.get("physical_drive"), dict) else {}
+    name = str(pd.get("device_name") or "").strip()
+    hit = [d for d in disks if name and str(d.get("name") or "").strip() == name]
+    for d in hit if len(hit) == 1 else disks if len(disks) == 1 else []:
+        d["system"] = True
+    return disks
+
+
 def disks():
-    """The internal disks (query()'s format) alone, for Live Monitor."""
-    return parse_disks(profiler(("SPNVMeDataType", "SPSerialATADataType", "SPStorageDataType")))
+    """The internal disks (query()'s format) alone, for Live Monitor. The one the startup volume is on has
+    "system": True (Live Monitor puts it first)."""
+    data = profiler(("SPNVMeDataType", "SPSerialATADataType", "SPStorageDataType"))
+    return mark_system(parse_disks(data), data)
 
 
 def disk_health(ids=None):

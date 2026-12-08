@@ -298,11 +298,20 @@ def _lsblk():
 
 
 def disks():
-    """The physical disks (query()'s format) alone, for Live Monitor: lsblk, else /sys/block."""
+    """The physical disks (query()'s format) alone, for Live Monitor: lsblk, else /sys/block. The one the system runs
+    from ("/") has "system": True (Live Monitor puts it first)."""
     try:
-        return _lsblk() or _sysfs_disks()
+        out = _lsblk() or _sysfs_disks()
     except Exception:  # noqa: BLE001
         return []
+    try:
+        sd = _sys_disk()
+    except Exception:  # noqa: BLE001
+        sd = None
+    for d in out:
+        if sd and str(d.get("id")) == sd:
+            d["system"] = True
+    return out
 
 
 # ---------------------------------------------------------------------------------------------- disk health
@@ -468,10 +477,23 @@ def whole_disk(dev):
 
 
 def _sys_disk():
+    """The disk ("nvme0n1", "sda") the system runs from: the device of "/" in /proc/self/mounts (through device mapper
+    to the disk under it). Where that names no block device this system knows ("/dev/root", as on many cloud images
+    and the CI runner), the device number of "/" itself (/sys/dev/block/<major>:<minor>). None when neither says."""
     for line in (_read(PROC, "self", "mounts") or "").splitlines():
         parts = line.split()
         if len(parts) > 2 and parts[1] == "/" and parts[0].startswith("/dev/"):
-            return whole_disk(parts[0])
+            name = os.path.basename(os.path.realpath(parts[0]))
+            if os.path.exists(os.path.join(SYS, "class", "block", name)):
+                return whole_disk(parts[0])
+            break
+    try:
+        st = os.stat("/")
+        real = os.path.realpath(os.path.join(SYS, "dev", "block", f"{os.major(st.st_dev)}:{os.minor(st.st_dev)}"))
+        if os.path.exists(real):
+            return whole_disk(os.path.basename(real))
+    except (OSError, AttributeError, ValueError):   # (os.major: POSIX only)
+        pass
     return None
 
 

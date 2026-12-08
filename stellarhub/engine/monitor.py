@@ -46,6 +46,61 @@ ICON_BUDGET = 0.6    # max seconds spent extracting icons per call (the rest arr
 SYS_DIRS = (os.environ.get("SystemRoot", r"C:\Windows").lower(),)
 OWN = os.getpid()
 
+# macOS / Linux (4.0.0): what Live Monitor never ends there. SYS_DIRS only knows Windows; on these systems end_process
+# refuses (and the row offers no End task button, processes()' "sys") PID 0 and 1, the kernel and its threads (no
+# program file, or a child of kthreadd), launchd, kernel_task, WindowServer, loginwindow, init, systemd and its own
+# services, the display server and the desktop's shell (Xorg, Xwayland, gnome-shell, mutter, kwin_*, plasmashell), the
+# login / session managers (gdm, sddm, lightdm, gnome-session), D-Bus, polkit, StellarHub itself (and the processes it
+# started: its web view), every process of another user (uid) and every program under the system's own folders.
+POSIX_KEEP_NAMES = frozenset({
+    "launchd", "kernel_task", "windowserver", "loginwindow",                       # macOS
+    "init", "systemd", "kthreadd", "xorg", "x", "xwayland", "gnome-shell", "mutter", "plasmashell", "kwin",
+    "ksmserver", "gdm", "gdm3", "sddm", "lightdm", "dbus-daemon", "dbus-broker", "dbus-broker-launch", "polkitd",
+    "stellarhub",
+})
+POSIX_KEEP_PREFIXES = ("systemd-", "kwin_", "gdm-", "sddm-", "lightdm-", "gnome-session", "polkit", "dbus-")
+POSIX_KEEP_DIRS = ("/system/", "/usr/libexec/", "/sbin/", "/usr/sbin/", "/lib/systemd/", "/usr/lib/systemd/")
+_pstat = {}          # macOS / Linux: pid -> (ppid, kept by _posix_keep without the process tree), as _static
+
+
+def _my_uid():
+    return os.getuid() if hasattr(os, "getuid") else None
+
+
+def _posix_keep(pid, names, exe, uids, ppid):
+    """True when StellarHub must never end this process on macOS / Linux (POSIX_KEEP_* above). `names`: the process'
+    names as the system gives them (psutil's name, the program file's); `uids`: (real, effective, ...) or None when the
+    system does not say, which keeps it too. StellarHub's own process tree is checked by the callers (_own_tree)."""
+    if pid in (0, 1) or pid == OWN or ppid in (0, 2):      # the kernel, launchd / init, kthreadd and its threads
+        return True
+    if not exe:                                            # no program file: a kernel thread, or not ours to read
+        return True
+    low = exe.lower()
+    if low.startswith(POSIX_KEEP_DIRS):
+        return True
+    for n in list(names or ()) + [os.path.basename(exe)]:
+        n = (n or "").lower()
+        if n and (n in POSIX_KEEP_NAMES or n.startswith(POSIX_KEEP_PREFIXES)):
+            return True
+    me = _my_uid()
+    if me is None or not uids or len(uids) < 2 or uids[0] != me or uids[1] != me:
+        return True                                        # another user's (or a set-uid program running as one)
+    return False
+
+
+def _own_tree(parent_of):
+    """StellarHub's own process and every process under it (its web view's helpers), from {pid: ppid}."""
+    kids = {}
+    for pid, pp in parent_of.items():
+        kids.setdefault(pp, []).append(pid)
+    out, todo = {OWN}, [OWN]
+    while todo:
+        for k in kids.get(todo.pop(), ()):
+            if k not in out:
+                out.add(k)
+                todo.append(k)
+    return out
+
 
 def _file_desc(path):
     """FileDescription of the .exe (what Task Manager shows)."""
@@ -413,6 +468,9 @@ def processes(known=None):
                     pass
                 base = iname.split("#")[0]
                 st = _static[pid] = (os.path.basename(exe) if exe else base + ("" if _POSIX else ".exe"), exe)
+                if _POSIX:
+                    ppid, uids = _posix_facts(pid)
+                    _pstat[pid] = (ppid, _posix_keep(pid, (base,), exe, uids, ppid))
             name, exe = st
             key = name.lower()
             g = groups.get(key)
@@ -432,6 +490,13 @@ def processes(known=None):
         for pid in list(_static):
             if pid not in alive:
                 _static.pop(pid, None)
+                _pstat.pop(pid, None)
+        if _POSIX:
+            # a program can be ended when at least one of its processes may be (end_process ends those, and only
+            # those); a program all of whose processes are kept shows no End task button
+            tree = _own_tree({pid: v[0] for pid, v in _pstat.items()})
+            for g in groups.values():
+                g["sys"] = all(pid in tree or _pstat.get(pid, (None, True))[1] for pid in g["pids"])
         out = []
         t_icons = time.monotonic()
         for g in sorted(groups.values(), key=lambda g: -g["ram"]):
@@ -471,7 +536,10 @@ def icons(specs, budget=1.5):
 
 
 def end_process(key):
-    """Ends every process of a program. Refuses with Windows processes and with StellarHub itself."""
+    """Ends every process of a program. Refuses with Windows processes and with StellarHub itself (macOS / Linux: with
+    everything _posix_keep keeps, read again here: the page's button is never trusted)."""
+    if _POSIX:
+        return _end_process_posix(key)
     key = str(key).lower()
     killed, denied = 0, 0
     for p in psutil.process_iter(["pid", "name", "exe"]):
@@ -479,6 +547,49 @@ def end_process(key):
             continue
         exe = (p.info["exe"] or "").lower()
         if not exe or exe.startswith(SYS_DIRS):
+            denied += 1
+            continue
+        try:
+            p.terminate()
+            killed += 1
+        except psutil.Error:
+            denied += 1
+    return {"killed": killed, "denied": denied}
+
+
+def _posix_facts(pid):
+    """(ppid, uids) of a process; None for what the system does not say."""
+    try:
+        p = psutil.Process(pid)
+        with p.oneshot():
+            ppid = p.ppid()
+            try:
+                uids = tuple(p.uids())
+            except (psutil.Error, OSError):
+                uids = None
+        return ppid, uids
+    except (psutil.Error, OSError):
+        return None, None
+
+
+def _end_process_posix(key):
+    """end_process on macOS / Linux: the processes named `key` (processes()' key: the program file's name, else the
+    system's name for it) that _posix_keep lets go and that are not StellarHub's own; every other one is "denied"."""
+    key = str(key or "").lower()
+    if not key:
+        return {"killed": 0, "denied": 0}
+    procs, parent_of = [], {}
+    for p in psutil.process_iter(["pid", "name", "exe", "ppid", "uids"]):
+        i = p.info
+        parent_of[i["pid"]] = i.get("ppid")
+        exe = i.get("exe") or ""
+        if (i.get("name") or "").lower() == key or (exe and os.path.basename(exe).lower() == key):
+            procs.append((p, i, exe))
+    tree = _own_tree(parent_of)
+    killed, denied = 0, 0
+    for p, i, exe in procs:
+        uids = i.get("uids")
+        if i["pid"] in tree or _posix_keep(i["pid"], (i.get("name"),), exe, tuple(uids) if uids else None, i.get("ppid")):
             denied += 1
             continue
         try:
