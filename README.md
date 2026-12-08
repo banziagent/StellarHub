@@ -271,6 +271,44 @@ before changing a PC stays on that PC, so those changes can be undone there.
 > signature of the author, so you can check it is the original (see
 > [Verifying a download yourself](#verifying-a-download-yourself)).
 
+### ◇ macOS and Linux (4.0, first version)
+
+StellarHub 4.0 also runs on **macOS 13 or later on Apple Silicon** and on **64-bit Linux** (x86_64, glibc 2.35 or
+later: Ubuntu 22.04, Debian 12, Fedora, Arch and newer; X11 or Wayland). There it has Home, Live Monitor, Storage
+Checker, Benchmark Testing and Device Tester; the modules that change Windows itself stay on Windows.
+
+| | File | Updates itself |
+|---|---|---|
+| macOS (Apple Silicon) | `StellarHub-x.y.z-macos-arm64.dmg`: open it and drag StellarHub to Applications | yes (from `StellarHub-x.y.z-macos-arm64.zip`) |
+| Linux, any distribution | `StellarHub-x.y.z-x86_64.AppImage`: make it executable (`chmod +x`) and run it | yes, in place (if you can write its folder) |
+| Debian, Ubuntu, Mint, Pop!_OS | `stellarhub_x.y.z_amd64.deb`: `sudo apt install ./stellarhub_x.y.z_amd64.deb` | yes, asking for your password |
+
+Every file has its `.sha256` and its signature (`.sig`), like the Windows ones
+([Updates and security](#-updates-and-security)).
+
+**Opening it the first time on macOS.** The Mac version is not notarized by Apple yet (it is signed "ad hoc", which
+every app needs to run on Apple Silicon, but not with an Apple Developer ID). macOS therefore stops the first opening
+of a downloaded copy with "Apple could not verify StellarHub is free of malware". On **macOS 15 Sequoia and later**
+right-click > Open no longer gets past it; instead:
+
+1. Open StellarHub once (double-click) and close the warning.
+2. Go to **System Settings > Privacy & Security**, scroll down to "StellarHub was blocked..." and click
+   **Open Anyway**, then confirm with your password (or Touch ID).
+
+Or, in Terminal, remove the download's quarantine mark: `xattr -dr com.apple.quarantine /Applications/StellarHub.app`.
+You only do this once: StellarHub's own updates are downloaded by the app itself, checked against the author's
+signature, and are not quarantined, so macOS does not ask again. (macOS may also ask once whether StellarHub may find
+devices on your local network: its window talks to its engine through a local port.)
+
+**Chromium's sandbox on Linux.** StellarHub's window is Qt WebEngine (Chromium), whose sandbox needs unprivileged user
+namespaces. Ubuntu 23.10 and later allow them only to programs with an AppArmor profile that says so. The `.deb`
+installs such a profile for `/opt/stellarhub` only (`/etc/apparmor.d/stellarhub`, the same kind Ubuntu ships for
+Chrome and VS Code), so the installed StellarHub keeps the sandbox on. An AppImage can be anywhere, so no profile can
+name it: there StellarHub checks at start whether the system allows the sandbox and turns it off only when it does
+not (the log says `Chromium sandbox: off` and why). The window only ever shows StellarHub's own local files, never
+web pages, so this second wall is not what keeps you safe, but it is kept wherever the system allows it. Setting
+`QTWEBENGINE_DISABLE_SANDBOX` yourself always wins.
+
 ### ◇ Run it from source
 
 Needs Python 3.12 or later.
@@ -303,6 +341,12 @@ resource (`packaging\make_assets.py`) and an application manifest (`packaging\St
 
 Releases are built from this repository by GitHub Actions ([`.github/workflows/build.yml`](.github/workflows/build.yml)),
 with the same script.
+
+macOS and Linux: `bash packaging/build_macos.sh` (on a Mac with Apple Silicon: the `.app`, its `.zip` and the
+`.dmg`) and `bash packaging/build_linux.sh` (on Ubuntu 22.04: the AppImage and the `.deb`), each with pinned versions
+in its own clean environment, the tests first. GitHub Actions builds them with the same scripts
+([`.github/workflows/build-posix.yml`](.github/workflows/build-posix.yml)), checks that each built program starts,
+and runs an end-to-end update (an older build updates itself to the new one from a local server, with a test key).
 
 ### ◇ Administrator mode
 
@@ -374,7 +418,9 @@ start) are listed in [PRIVACY.md](PRIVACY.md), with how to turn each one off.
 
 ## 🔐 Updates and security
 
-Every file of a release (`StellarHub-Setup-x.y.z.exe`, `StellarHub-Portable-x.y.z.zip`) comes with a detached
+Every file of a release (`StellarHub-Setup-x.y.z.exe`, `StellarHub-Portable-x.y.z.zip`, and from 4.0
+`StellarHub-x.y.z-macos-arm64.dmg` / `.zip`, `StellarHub-x.y.z-x86_64.AppImage` and `stellarhub_x.y.z_amd64.deb`)
+comes with a detached
 signature (`.sig`) made by the author on his own PC with an Ed25519 key that never leaves it. StellarHub 2.0.0 and
 later carry the matching public key inside the program and install an update only if:
 
@@ -387,6 +433,8 @@ sign them. A release without a valid signature is never installed by StellarHub;
 page. The published `.sha256` files are for people; the signature is what the app relies on. The key list lives in
 `stellarhub/engine/selfupdate.py` and can be rotated by a release signed with the old key. The verification code is
 plain Python (`stellarhub/ed25519.py`, tested against all the RFC 8032 test vectors), with no extra dependencies.
+Each copy takes only its own system's file (a Mac never takes the AppImage, a `.deb` install never takes the Windows
+installer), and since the signature covers the file name, a signature made for another system's file is refused.
 
 ### Verifying a download yourself
 

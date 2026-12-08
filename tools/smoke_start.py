@@ -20,7 +20,10 @@ Linux under X11: ImageMagick's import; app._smoke_shot). A missing picture is no
 
 The app must also quit by itself once it reported: one that has to be killed fails the check.
 
-    python tools/smoke_start.py [--nowindow] [--timeout 150] [--keep] [--shot FILE.png]
+--exe PROGRAM: the same check on a built StellarHub (phase 3: the AppImage, the .deb's /opt/stellarhub/StellarHub,
+StellarHub.app/Contents/MacOS/StellarHub) instead of run.py from the source.
+
+    python tools/smoke_start.py [--nowindow] [--timeout 150] [--keep] [--shot FILE.png] [--exe PROGRAM]
 
 Exit code 0 when everything passed, 1 otherwise; the report and the app's output are printed."""
 import argparse
@@ -116,6 +119,8 @@ def main(argv=None):
     ap.add_argument("--timeout", type=float, default=150.0, help="seconds before the start counts as failed")
     ap.add_argument("--keep", action="store_true", help="keep the temp folder (data, report, log)")
     ap.add_argument("--shot", help="a PNG of the screen with the window, taken just before the app quits")
+    ap.add_argument("--exe", help="start this built program (an AppImage, StellarHub.app/Contents/MacOS/StellarHub, "
+                                  "/opt/stellarhub/StellarHub) instead of run.py from the source")
     a = ap.parse_args(argv)
 
     work = tempfile.mkdtemp(prefix="stellarhub_smoke_")
@@ -131,10 +136,11 @@ def main(argv=None):
         a.shot = os.path.abspath(a.shot)
         os.makedirs(os.path.dirname(a.shot), exist_ok=True)
         env["STELLARHUB_SMOKE_SHOT"] = a.shot
-    cmd = [sys.executable, os.path.join(ROOT, "run.py"), "--no-elevate"]
+    cmd = [os.path.abspath(a.exe) if a.exe else sys.executable] + ([] if a.exe else [os.path.join(ROOT, "run.py")])
+    cmd.append("--no-elevate")
     print("[smoke]", " ".join(cmd), "(nowindow)" if a.nowindow else "", flush=True)
     t0 = time.monotonic()
-    proc = subprocess.Popen(cmd, cwd=ROOT, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+    proc = subprocess.Popen(cmd, cwd=work if a.exe else ROOT, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                             stdin=subprocess.DEVNULL)
     killed = False
     try:

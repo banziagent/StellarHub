@@ -1,0 +1,18 @@
+# AppArmor profile installed by StellarHub's .deb (packaging/build_linux.sh puts it in
+# /usr/share/stellarhub/apparmor/stellarhub; the package's postinst copies it to /etc/apparmor.d/stellarhub and loads
+# it only where AppArmor 4 exists, i.e. where user namespaces may be restricted: Ubuntu 23.10 and later).
+#
+# Why: StellarHub's window is Chromium (QtWebEngine), whose sandbox needs unprivileged user namespaces. Ubuntu 23.10+
+# lets only programs with a profile that says `userns,` create usable ones (kernel.apparmor_restrict_unprivileged_userns
+# = 1). This is the same profile Ubuntu ships for Chrome, Brave or VS Code: it confines nothing else ("unconfined"
+# mode), it only allows user namespaces, and only to the two programs named here, inside /opt/stellarhub (owned by
+# root). With it the installed StellarHub keeps Chromium's sandbox on. (The AppImage can be anywhere, so no profile
+# can name it: there the sandbox is turned off only when the system refuses it; see the README.)
+abi <abi/4.0>,
+include <tunables/global>
+
+profile stellarhub @PROGRAMS@ flags=(unconfined) {
+  userns,
+
+  include if exists <local/stellarhub>
+}

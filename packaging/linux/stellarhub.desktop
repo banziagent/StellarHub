@@ -1,0 +1,20 @@
+[Desktop Entry]
+Type=Application
+Name=StellarHub
+GenericName=PC hub
+Comment=Monitor, clean and test your computer
+Comment[es]=Supervisa, limpia y prueba tu ordenador
+Comment[fr]=Surveillez, nettoyez et testez votre ordinateur
+Comment[it]=Monitora, pulisci e prova il tuo computer
+Comment[pt]=Monitorize, limpe e teste o seu computador
+Comment[ru]=Мониторинг, очистка и проверка компьютера
+Comment[uk]=Моніторинг, очищення та перевірка комп'ютера
+Comment[ja]=PC の監視、クリーンアップ、テスト
+Comment[zh_CN]=监控、清理和测试你的电脑
+Exec=stellarhub
+Icon=stellarhub
+Terminal=false
+Categories=System;Monitor;Utility;
+Keywords=monitor;storage;benchmark;cleaner;system;hardware;
+StartupNotify=true
+StartupWMClass=StellarHub

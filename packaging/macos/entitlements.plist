@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- Used only when StellarHub.app is signed with a Developer ID and the hardened runtime (decision D2;
+     packaging/build_macos.sh, packaging/StellarHub-macos.spec). Python needs both: ctypes/libffi makes executable
+     memory for its callbacks, and the bundled Python libraries and pyobjc extensions are signed by the same identity
+     only after PyInstaller collects them. -->
+<plist version="1.0">
+<dict>
+    <key>com.apple.security.cs.allow-unsigned-executable-memory</key>
+    <true/>
+    <key>com.apple.security.cs.disable-library-validation</key>
+    <true/>
+</dict>
+</plist>

@@ -1,0 +1,6 @@
+#!/bin/sh
+# The AppImage's entry point: starts StellarHub from the image the AppImage runtime mounted ($APPDIR). The runtime
+# also sets $APPIMAGE (the file itself), which StellarHub's updates use (stellarhub/platform/linux/selfupdate.py).
+# Chromium's sandbox: decided by the program itself (stellarhub/platform/linux/window.py, chromium_sandbox).
+HERE="$(dirname "$(readlink -f "$0")")"
+exec "$HERE/usr/lib/stellarhub/StellarHub" "$@"

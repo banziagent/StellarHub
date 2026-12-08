@@ -1,0 +1,23 @@
+#!/bin/sh
+# StellarHub's .deb, after its files are in place: the AppArmor profile that lets Chromium's sandbox work where user
+# namespaces are restricted (see /usr/share/stellarhub/apparmor/stellarhub), and the menu's caches.
+set -e
+
+if [ "$1" = "configure" ]; then
+    # only with AppArmor 4 (abi/4.0: Ubuntu 23.10+, Debian 13): older AppArmor has no `userns` rule and no restriction
+    if [ -e /etc/apparmor.d/abi/4.0 ]; then
+        cp /usr/share/stellarhub/apparmor/stellarhub /etc/apparmor.d/stellarhub
+        chmod 0644 /etc/apparmor.d/stellarhub
+        if [ -d /sys/kernel/security/apparmor ] && command -v apparmor_parser >/dev/null 2>&1; then
+            apparmor_parser --replace --write-cache --skip-read-cache /etc/apparmor.d/stellarhub \
+                || echo "StellarHub: the AppArmor profile could not be loaded (Chromium's sandbox will be off)" >&2
+        fi
+    fi
+    if command -v update-desktop-database >/dev/null 2>&1; then
+        update-desktop-database -q /usr/share/applications || true
+    fi
+    if command -v gtk-update-icon-cache >/dev/null 2>&1; then
+        gtk-update-icon-cache -q -t -f /usr/share/icons/hicolor || true
+    fi
+fi
+exit 0
