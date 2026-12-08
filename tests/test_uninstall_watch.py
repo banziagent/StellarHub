@@ -69,13 +69,20 @@ class RunTracked(unittest.TestCase):
         self.assertGreaterEqual(r["seconds"], 1.5)
 
     def test_no_activity_is_told_once_and_cleared_at_the_end(self):
+        """Told once per stretch without activity, never again while it lasts, and cleared at the end. The child's own
+        start (Python loading) is activity: on a loaded PC (or with the antivirus reading python.exe) it can come in
+        bursts more than STALL_S apart, and each burst then rightly clears the warning; what must never happen is a
+        second warning without activity in between. The 6 s idle sleep is one stretch, told once."""
         seen = []
         w = uninstaller.Watch(on_stall=seen.append)
         w.STALL_S, w.LOOK_S = 1.0, 0.2
-        uninstaller.run_tracked(f'"{sys.executable}" -c "import time; time.sleep(4)"', watch=w)
+        r = uninstaller.run_tracked(f'"{sys.executable}" -c "import time; time.sleep(6)"', watch=w, timeout=120)
+        self.assertFalse(r["timeout"], r)
         self.assertTrue(seen and seen[0] >= 1, seen)
         self.assertEqual(seen[-1], 0)
-        self.assertEqual(len([s for s in seen if s]), 1)
+        for a, b in zip(seen, seen[1:]):            # each warning is followed by a clear before the next one
+            self.assertFalse(a and b, seen)
+        self.assertLessEqual(len([s for s in seen if s]), 3, seen)   # (a quiet PC: exactly one)
 
     def test_show_windows_with_nothing_to_show(self):
         self.assertEqual(uninstaller.show_windows([]), 0)

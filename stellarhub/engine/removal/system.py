@@ -73,7 +73,7 @@ def _parse_task_xml(text, uri):
 _TASK_SPLIT = re.compile(r"<!-- (.*?) -->")
 
 
-def _tasks_schtasks(include_microsoft=False):
+def _tasks_schtasks(include_microsoft=False, timeout=60):
     """Every task in a single XML with schtasks: ~0.2 s versus ~2 s for Get-ScheduledTask.
 
     The console is switched to UTF-8 (chcp 65001) so names with accents come out right.
@@ -81,7 +81,7 @@ def _tasks_schtasks(include_microsoft=False):
     """
     try:
         r = subprocess.run("cmd /d /c chcp 65001 >nul & schtasks /query /xml ONE", capture_output=True,
-                           creationflags=NOWIN, timeout=60)
+                           creationflags=NOWIN, timeout=timeout)
         txt = r.stdout.decode("utf-8")
     except (OSError, subprocess.TimeoutExpired, UnicodeDecodeError):
         return None

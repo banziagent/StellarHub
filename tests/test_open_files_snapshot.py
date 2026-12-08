@@ -29,6 +29,27 @@ sys.stdin.read()
 """
 
 
+def bounded(test, fn, secs=120):
+    """fn()'s answer, asked on a thread of its own: a call that never returns (a handle whose name Windows never gives
+    back, psutil's own helper thread killed halfway, #40) fails the test after `secs` instead of hanging the suite.
+    The stuck thread is left behind (it is a daemon: the run still ends)."""
+    box = {}
+
+    def run():
+        try:
+            box["v"] = fn()
+        except BaseException as e:  # noqa: BLE001  (handed to the test as is)
+            box["e"] = e
+    th = threading.Thread(target=run, daemon=True, name="bounded")
+    th.start()
+    th.join(secs)
+    if th.is_alive():
+        test.fail(f"{getattr(fn, '__name__', fn)} did not return in {secs} s")
+    if "e" in box:
+        raise box["e"]
+    return box.get("v")
+
+
 @unittest.skipUnless(os.name == "nt", "Windows handle table")
 class OpenFilesSnapshot(unittest.TestCase):
     def setUp(self):
@@ -40,7 +61,12 @@ class OpenFilesSnapshot(unittest.TestCase):
             fh.write(b"x" * 100)
         self.child = subprocess.Popen([sys.executable, "-c", HOLDER, self.file, self.sub], stdin=subprocess.PIPE,
                                       stdout=subprocess.PIPE)
-        self.assertEqual(self.child.stdout.readline().strip(), b"ready")
+        self.addCleanup(self._end_child)
+        self.assertEqual(bounded(self, self.child.stdout.readline, 60).strip(), b"ready")
+
+    def _end_child(self):
+        if self.child.poll() is None:
+            self.child.kill()
 
     def tearDown(self):
         try:
@@ -63,7 +89,7 @@ class OpenFilesSnapshot(unittest.TestCase):
     def test_a_file_another_program_holds_is_found_but_not_its_folder(self):
         pids = self.holder_pids()
         t = time.monotonic()
-        got = handles.open_files(pids)
+        got = bounded(self, lambda: handles.open_files(pids))
         self.assertLess(time.monotonic() - t, 10)
         # a handle's name is the path as the program opened it, and TEMP may be an 8.3 path (CI): compare long forms,
         # as the cleaner does (cleaner._norm)
@@ -73,7 +99,7 @@ class OpenFilesSnapshot(unittest.TestCase):
 
     def test_the_cleaner_keeps_the_folder_of_a_held_file(self):
         for fn in (cleaner.in_use_paths, cleaner.in_use_isolated):
-            got = fn()
+            got = bounded(self, fn, 180)
             self.assertIn(cleaner._norm(self.file), got, fn.__name__)
             self.assertIn("python", got[cleaner._norm(self.file)].lower())
             self.assertEqual(cleaner._user_for(self.sub, got), got[cleaner._norm(self.file)])
@@ -103,7 +129,7 @@ class OpenFilesSnapshot(unittest.TestCase):
         if got is None:
             self.skipTest("psutil can't read this process")
         old = {os.path.normcase(p) for p in got}
-        new = {os.path.normcase(p) for p in handles.open_files([self.child.pid]).get(self.child.pid, [])}
+        new = {os.path.normcase(p) for p in bounded(self, lambda: handles.open_files([self.child.pid])).get(self.child.pid, [])}
         self.assertEqual(old, new)
 
 

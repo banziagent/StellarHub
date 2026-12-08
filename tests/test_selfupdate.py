@@ -147,6 +147,10 @@ class Manifest(unittest.TestCase):
         self.assertNotIn(PUB, su.TRUSTED_KEYS)
 
 
+def _get_slow(real, url, limit, timeout=15):
+    return real(url, limit, timeout=max(timeout, 120))
+
+
 class ServedUpdates(unittest.TestCase):
     """A local web server plays GitHub (serve), and the updater runs against it (run_it)."""
     NAME = "StellarHub-Setup-9.9.9.exe"
@@ -171,7 +175,10 @@ class ServedUpdates(unittest.TestCase):
         for p in (mock.patch.dict(os.environ, {"STELLARHUB_UPDATE_URL": s.base + "/latest.json",
                                                "STELLARHUB_UPDATE_DIR": self.tmp, "LOCALAPPDATA": self.tmp}),
                   mock.patch.object(su, "TRUSTED_KEYS", [PUB]), mock.patch.object(su, "FROZEN", True),
-                  mock.patch.object(su, "per_machine", lambda: False), mock.patch.object(su, "_app_running", lambda: False)):
+                  mock.patch.object(su, "per_machine", lambda: False), mock.patch.object(su, "_app_running", lambda: False),
+                  # the local server answers in milliseconds, but on a loaded 2-core PC its thread can wait its turn for
+                  # longer than the 15 s given to GitHub: a slow answer is not what these tests are about
+                  mock.patch.object(su, "_get", functools.partial(_get_slow, su._get))):
             p.start()
             self.addCleanup(p.stop)
         return s
@@ -186,8 +193,8 @@ class CheckAndDownload(ServedUpdates):
     def test_check_reports_a_newer_version(self):
         self.serve()
         r = su.check()
-        self.assertTrue(r["ok"])
-        self.assertTrue(r["newer"])
+        self.assertTrue(r["ok"], r)
+        self.assertTrue(r["newer"], r)
         self.assertEqual(r["latest"], "9.9.9")
         self.assertIn("thing", r["notes"])
         self.assertNotEqual(r.get("mode"), "page")

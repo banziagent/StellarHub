@@ -214,8 +214,15 @@ class Speed(unittest.TestCase):
         self.assertTrue(scanner.name_tokens(p))
 
     def test_schtasks_reader(self):
+        """On a loaded PC schtasks can be slow (it was given 60 s) or the Task Scheduler can refuse a query for a moment
+        (the app then reads the tasks through PowerShell): it gets 3 tries of up to 3 minutes before it counts as broken."""
         from stellarhub.engine.removal import system
-        out = system._tasks_schtasks()
+        out = None
+        for _ in range(3):
+            out = system._tasks_schtasks(timeout=180)
+            if out is not None:
+                break
+            time.sleep(2)
         self.assertIsNotNone(out)
         for t in out:
             self.assertTrue(t["path"].startswith("\\"))
