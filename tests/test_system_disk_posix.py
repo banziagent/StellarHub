@@ -80,8 +80,8 @@ class LinuxSystemDisk(unittest.TestCase):
 
     @unittest.skipUnless(hasattr(os, "major") and hasattr(os, "makedev"), "device numbers: POSIX only")
     def test_dev_root_through_the_device_number(self):
-        st = mock.Mock(st_dev=os.makedev(259, 2))
-        self.links[os.path.join(self.sys, "dev", "block", "259:2")] = os.path.join(
+        st = mock.Mock(st_dev=os.makedev(8, 2))   # (8: fits every dev_t; macOS keeps 8 bits of major)
+        self.links[os.path.join(self.sys, "dev", "block", "8:2")] = os.path.join(
             self.sys, "devices", "pci0000_00", "nvme", "nvme0n1", "nvme0n1p2")
         os.makedirs(os.path.join(self.sys, "class", "block", "nvme0n1p2"), exist_ok=True)
         with mock.patch("os.stat", side_effect=self.stat(st)):
