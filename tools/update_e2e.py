@@ -245,8 +245,9 @@ def cmd_run(a):
     wrong = "stellarhub_%s_amd64.deb" % ver if a.kind != "deb" else f"StellarHub-{ver}-x86_64.AppImage"
     url = srv.offer(ver, {new_name: a.new}, {new_name: sign(seed, wrong, ver, new_sha)})
     code, st = updater(url, "signature of another file name")
-    if code != 4 or st.get("why") != "signature" or installed_version() != "old":
-        bad.append(f"signature for another name: expected exit 4 / signature and nothing changed, got {code} {st}")
+    # (the state file is what the app reads; the updater's exit code is not passed on by startup.py, on any system)
+    if st.get("st") != "failed" or st.get("why") != "signature" or installed_version() != "old":
+        bad.append(f"signature for another name: expected failed / signature and nothing changed, got {code} {st}")
 
     # 3. the real update, through the page, and the new version's own start
     url = srv.offer(ver, {new_name: a.new}, {new_name: sign(seed, new_name, ver, new_sha)})
