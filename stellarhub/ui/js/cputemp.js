@@ -75,7 +75,8 @@ async function refresh(force) {
   asking = (async () => {
     let s;
     if (SAMPLE && !IN_APP) { const [k, el] = SAMPLES[SAMPLE] || SAMPLES.install; s = { state: k, elevated: el || state.admin, winget: SAMPLE !== 'nowinget', page: PAGE }; }
-    else { try { s = await SH.engine('lhm', 'status'); } catch (e) { console.error(e); s = null; } }
+    /* (macOS, Linux: asked before SH.caps arrives, the engine refuses it: that is not an error, there is no offer) */
+    else { try { s = await SH.engine('lhm', 'status'); } catch (e) { if (String(e && e.message) !== t('Not available on this system')) console.error(e); s = null; } }
     const was = JSON.stringify(st); st = s || null; asking = null;
     if (JSON.stringify(st) !== was) paint(true);
     return st;
