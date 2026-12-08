@@ -332,6 +332,26 @@ def _smoke_write(report):
             print("[smoke] cannot write", out, e, flush=True)
 
 
+def _smoke_shot():
+    """STELLARHUB_SMOKE_SHOT=<file.png>: a picture of the screen with the window on it, taken with the system's own
+    tool (macOS: screencapture; Linux under X11: ImageMagick's import) just before a window smoke start quits.
+    Nothing where that tool is missing or refuses (no screen recording permission, Wayland, Windows)."""
+    path = os.environ.get("STELLARHUB_SMOKE_SHOT")
+    if not path or WINDOWS:
+        return False
+    import shutil
+    import subprocess
+    cmd = (["screencapture", "-x", path] if platform.OS == "macos" else
+           ["import", "-window", "root", path] if shutil.which("import") and os.environ.get("DISPLAY") else None)
+    if not cmd or not shutil.which(cmd[0]):
+        return False
+    try:
+        subprocess.run(cmd, timeout=20, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    except (OSError, subprocess.SubprocessError) as e:
+        print("[smoke] no picture:", e, flush=True)
+    return os.path.isfile(path)
+
+
 def _smoke_base(api):
     return {"os": platform.OS, "phaseAt": round(_since(), 2), "uiReadyAt": getattr(api, "_smoke_ready_at", None),
             "tray": getattr(api, "_tray", None) is not None,

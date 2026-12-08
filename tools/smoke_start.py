@@ -15,7 +15,12 @@ then checks it:
 view can open (a Windows service session, a CI box without a display): the engine calls are made through the same Api
 from Python, and the dock and SH.inApp are not checked.
 
-    python tools/smoke_start.py [--nowindow] [--timeout 150] [--keep]
+--shot FILE.png: a picture of the screen with the window on it, just before the app quits (macOS: screencapture;
+Linux under X11: ImageMagick's import; app._smoke_shot). A missing picture is not a failure.
+
+The app must also quit by itself once it reported: one that has to be killed fails the check.
+
+    python tools/smoke_start.py [--nowindow] [--timeout 150] [--keep] [--shot FILE.png]
 
 Exit code 0 when everything passed, 1 otherwise; the report and the app's output are printed."""
 import argparse
@@ -110,6 +115,7 @@ def main(argv=None):
     ap.add_argument("--nowindow", action="store_true", help="start without a window (no desktop)")
     ap.add_argument("--timeout", type=float, default=150.0, help="seconds before the start counts as failed")
     ap.add_argument("--keep", action="store_true", help="keep the temp folder (data, report, log)")
+    ap.add_argument("--shot", help="a PNG of the screen with the window, taken just before the app quits")
     a = ap.parse_args(argv)
 
     work = tempfile.mkdtemp(prefix="stellarhub_smoke_")
@@ -121,15 +127,21 @@ def main(argv=None):
                STELLARHUB_SMOKE_OUT=out, STELLARHUB_SMOKE_JS=js, STELLARHUB_SMOKE_CALLS=json.dumps(CALLS),
                STELLARHUB_SMOKE_TIMEOUT=str(a.timeout),
                PYTHONUNBUFFERED="1")
+    if a.shot and not a.nowindow:
+        a.shot = os.path.abspath(a.shot)
+        os.makedirs(os.path.dirname(a.shot), exist_ok=True)
+        env["STELLARHUB_SMOKE_SHOT"] = a.shot
     cmd = [sys.executable, os.path.join(ROOT, "run.py"), "--no-elevate"]
     print("[smoke]", " ".join(cmd), "(nowindow)" if a.nowindow else "", flush=True)
     t0 = time.monotonic()
     proc = subprocess.Popen(cmd, cwd=ROOT, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                             stdin=subprocess.DEVNULL)
+    killed = False
     try:
         log, _ = proc.communicate(timeout=a.timeout + 30)
     except subprocess.TimeoutExpired:
         kill_tree(proc)
+        killed = True
         log, _ = proc.communicate()
         log = (log or b"") + b"\n[smoke] killed after the timeout\n"
     took = time.monotonic() - t0
@@ -147,6 +159,19 @@ def main(argv=None):
     else:
         bad = check(report, a.nowindow, posix=sys.platform != "win32")
         print("[smoke] report:", json.dumps(report, indent=1, default=str)[:6000], flush=True)
+    if killed:
+        bad.append(f"the app did not quit by itself (killed after {took:.0f} s)")
+    if a.shot and not a.nowindow:
+        print("[smoke] picture:", a.shot if os.path.isfile(a.shot) else "none", flush=True)
+    if bad:   # the app's own log files of this start (what did not reach its output)
+        for folder, _, files in os.walk(work):
+            for f in files:
+                if f.endswith(".log"):
+                    try:
+                        with open(os.path.join(folder, f), encoding="utf-8", errors="replace") as fh:
+                            print(f"[smoke] --- {f} ---\n" + fh.read()[-8000:], flush=True)
+                    except OSError:
+                        pass
     if not a.keep:
         shutil.rmtree(work, ignore_errors=True)
     else:

@@ -332,7 +332,7 @@ class Api(SettingsApi, MainWindowApi, WidgetApi, TrayPanelApi, EngineApi):
             page = dict(findings) if isinstance(findings, dict) else {}
             if page.pop("timeout", False):   # (app._smoke_arm: the page never answered in time)
                 report.update({"timeout": True, "uiReady": bool(page.pop("uiReady", False))})
-            report.update({"mode": "window", "page": page})
+            report.update({"mode": "window", "page": page, "shot": app._smoke_shot()})
             app._smoke_write(report)
             self.quit(True)
         threading.Thread(target=finish, daemon=True, name="smoke-report").start()

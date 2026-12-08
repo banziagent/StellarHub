@@ -3,7 +3,7 @@
 # release. On macOS/Linux, tests/__init__.py runs the portable test modules and lists the Windows-only ones as skipped
 # (WINDOWS_ONLY, NOT_YET_PORTABLE); a second step runs those too, only to show which ones already pass there, and a
 # third takes screenshots of the interface with this system's capabilities (tools/ui_shots.py, uploaded as ui-shots-*).
-# The start of the app itself (tools/smoke_start.py, under xvfb on Linux) joins at integration (plan.md, phase 1).
+# The start of the app itself, with its window (tools/smoke_start.py; Xvfb on Linux), runs after the portable tests.
 name: Tests (macOS, Linux)
 
 on:
@@ -85,6 +85,48 @@ jobs:
       # A test module that does not import here is one error of its own (tests/__init__.py): every other module still runs
       - name: Portable tests
         run: python -m unittest discover -s tests -t . < /dev/null
+
+      # The app itself starts with its window (tools/smoke_start.py, STELLARHUB_SMOKE): the page reaches ui_ready, SH.inApp,
+      # the dock is exactly home, monitor, storage, benchmark, tester, the six engine calls of the start answer ok from
+      # the page, telemetry has numeric cpu/ram/ramTotal, and the app quits by itself. Linux: Qt (PySide6/QtWebEngine)
+      # under Xvfb, with the libraries Qt's xcb plugin and Chromium need; Chromium's sandbox (it wants user namespaces,
+      # which the runner's AppArmor refuses) is turned off for CI only. macOS: cocoa (WKWebView) on the runner's own
+      # session. A picture of the screen just before it quits is uploaded (smoke-shot-*).
+      - name: System libraries for the window (Linux)
+        if: ${{ !cancelled() && runner.os == 'Linux' }}
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq xvfb xauth imagemagick libxkbcommon-x11-0 libxkbcommon0 libxcb-cursor0 \
+            libxcb-icccm4 libxcb-keysyms1 libxcb-image0 libxcb-render-util0 libxcb-xinerama0 libxcb-shape0 \
+            libxcb-randr0 libxcb-xfixes0 libxcb-sync1 libxcb-xkb1 libxcb-glx0 libx11-xcb1 libegl1 libgl1 libopengl0 \
+            libnss3 libnspr4 libxcomposite1 libxdamage1 libxrandr2 libxtst6 libxshmfence1 libgbm1 libdrm2 \
+            libasound2t64 libdbus-1-3 libfontconfig1 libxkbfile1 fonts-dejavu-core
+
+      - name: The app starts (Linux, Qt under Xvfb)
+        if: ${{ !cancelled() && runner.os == 'Linux' }}
+        continue-on-error: true
+        timeout-minutes: 8
+        env:
+          QT_QPA_PLATFORM: xcb
+          QTWEBENGINE_DISABLE_SANDBOX: '1'
+          QTWEBENGINE_CHROMIUM_FLAGS: --disable-gpu
+          LIBGL_ALWAYS_SOFTWARE: '1'
+        run: xvfb-run -a -s "-screen 0 1600x1000x24" python tools/smoke_start.py --timeout 150 --shot smoke-shot/linux.png
+
+      - name: The app starts (macOS, cocoa)
+        if: ${{ !cancelled() && runner.os == 'macOS' }}
+        continue-on-error: true
+        timeout-minutes: 8
+        run: python tools/smoke_start.py --timeout 150 --shot smoke-shot/macos.png
+
+      - name: Upload the start's picture
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: smoke-shot-${{ matrix.os }}
+          path: smoke-shot/
+          if-no-files-found: ignore
+          retention-days: 14
 
       - name: Windows-only test modules too (informational)
         if: ${{ !cancelled() }}
