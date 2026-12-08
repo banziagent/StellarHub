@@ -176,7 +176,11 @@ jobs:
           STELLARHUB_PKG_PACKAGEKIT: ${{ runner.os == 'Linux' && '1' || '' }}
           STELLARHUB_PKG_TEST: ${{ runner.os == 'Linux' && '{"where":"system","name":"stellarhub-ci-test","to":"2.0"}' || '{"where":"apps","name":"shci-test","to":"2.0"}' }}
         run: |
-          if [ "$RUNNER_OS" = "macOS" ]; then echo "shci-test listed before the tests: $(brew outdated --json=v2 | grep -c shci-test)"; fi
+          if [ "$RUNNER_OS" = "macOS" ]; then
+            n() { "$@" brew outdated --json=v2 --greedy-auto-updates 2>/dev/null | grep -c shci-test; }
+            echo "shci-test listed: plain $(n) / LC_ALL=C $(n env LC_ALL=C LANG=C) / TERM=dumb $(n env TERM=dumb) / NONINTERACTIVE $(n env NONINTERACTIVE=1) / NO_COLOR $(n env NO_COLOR=1 HOMEBREW_NO_COLOR=1 HOMEBREW_NO_EMOJI=1)"
+            echo "from python: $(python -c 'import subprocess; r=lambda **k: subprocess.run(["brew","outdated","--json=v2"],capture_output=True,text=True,stdin=subprocess.DEVNULL,**k).stdout.count("shci-test"); print(r(), "new session:", r(start_new_session=True))')"
+          fi
           python -m unittest -v tests.test_packages_live < /dev/null
 
       # The app itself starts with its window (tools/smoke_start.py, STELLARHUB_SMOKE): the page reaches ui_ready, SH.inApp,
