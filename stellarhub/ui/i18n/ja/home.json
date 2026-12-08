@@ -108,5 +108,8 @@
   "Show the next graphics card": "次のグラフィックス カードを表示",
   "{n} graphics cards": "{n} 枚のグラフィックス カード",
   "GB free": "GB 空き",
-  "shared with the system": "システムと共有"
+  "shared with the system": "システムと共有",
+  "Looks for program updates. Nothing changes: you review each result.": "プログラムの更新を探します。何も変更しません。結果はひとつずつ確認できます。",
+  "Check everything: program updates": "すべてチェック：プログラムの更新",
+  "Disks, temperatures and free space over time": "ディスク、温度、空き容量の推移"
 }

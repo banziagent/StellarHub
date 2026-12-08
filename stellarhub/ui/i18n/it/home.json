@@ -108,5 +108,8 @@
   "Show the next graphics card": "Mostra la scheda video successiva",
   "{n} graphics cards": "{n} schede video",
   "GB free": "GB liberi",
-  "shared with the system": "condivisa con il sistema"
+  "shared with the system": "condivisa con il sistema",
+  "Looks for program updates. Nothing changes: you review each result.": "Cerca aggiornamenti dei programmi. Non cambia nulla: sei tu a rivedere ogni risultato.",
+  "Check everything: program updates": "Controlla tutto: aggiornamenti dei programmi",
+  "Disks, temperatures and free space over time": "Dischi, temperature e spazio libero nel tempo"
 }

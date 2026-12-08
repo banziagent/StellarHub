@@ -8,7 +8,8 @@ const T = SH.t; // translations (t is used for other things in this file)
 /* 4.0.0: the system's file manager, by name (SH.caps.os) */
 const showIn = () => SH.caps.os === 'macos' ? T('Show in Finder') : SH.caps.os === 'linux' ? T('Show in the folder') : T('Show in Explorer');
 const ID = 'storage';
-const wp = s => esc(s).replace(/\\/g, '\\<wbr>'); // paths: only break after each backslash
+const P = SH.path;   /* 4.0.0: "C:\\Users" on Windows as always, "/home/me" on macOS / Linux (core.js) */
+const wp = s => esc(s).replace(P.posix(s) ? /\//g : /\\/g, '$&<wbr>'); // paths: only break after each separator
 const MB = 1024 ** 2, GB = 1024 ** 3;
 SH.icons.add({
   up: '<path d="M12 19V5m-6 6 6-6 6 6"/>',
@@ -178,7 +179,7 @@ const ST = { real: null, drives: [], target: null, info: null, job: null, dups: 
 async function isReal() {
   if (ST.real === null) {
     try { const d = await SH.engine('storage', 'drives'); ST.real = d !== undefined; ST.drives = d || []; } catch (e) { console.error(e); ST.real = false; }
-    if (ST.real && !ST.target) { const sys = ST.drives.find(d => d.system) || ST.drives[0]; ST.target = sys ? sys.root : 'C:\\'; }
+    if (ST.real && !ST.target) { const sys = ST.drives.find(d => d.system) || ST.drives[0]; ST.target = sys ? sys.root : sysRoot(); }
   }
   return ST.real;
 }
@@ -230,13 +231,23 @@ const API = {
     return { total: 953 * GB, used: tree().size, free: 953 * GB - tree().size, whole: true };
   },
 };
-const isWholeDrive = () => !ST.real || !ST.info || /^[A-Za-z]:\\?$/.test(ST.info.target);
+/* 4.0.0: the system's drive when the engine names none: C:\ on Windows, the root "/" on macOS / Linux */
+const sysRoot = () => SH.caps.os === 'windows' ? 'C:\\' : '/';
+/* macOS / Linux: a whole drive is a mount point (the engine's disk root for a scan, a root of its drives list) */
+const isMount = t => t === '/' || ST.drives.some(d => P.trim(d.root) === P.trim(t));
+const isWholeDrive = () => !ST.real || !ST.info || (P.posix(ST.info.target) ? P.trim(ST.info.target) === P.trim((ST.info.disk && ST.info.disk.root) || '/')
+  : /^[A-Za-z]:\\?$/.test(ST.info.target));
+/* a drive's short name: "C:"; macOS / Linux: what the drives list calls it ("/", "USB"), else the mount's folder name */
+const driveShort = t => { const d = ST.drives.find(x => P.trim(x.root) === P.trim(t)); return d ? d.letter : P.base(t); };
+/* what a target is called: "C:" or the drive's name for a whole drive, the folder's name otherwise */
+const targetLabel = t => P.posix(t) ? (isMount(t) ? driveShort(t) : P.base(t)) : /^[A-Za-z]:\\?$/.test(t) ? t.slice(0, 2) : t.split('\\').filter(Boolean).pop();
 /* short name: "C:" for a whole drive, the folder's name otherwise; targetName() says "Drive C:" for a drive */
-const targetShort = () => { if (!ST.real || !ST.info) return 'C:'; const t = ST.info.target; return isWholeDrive() ? t.slice(0, 2) : t.split('\\').filter(Boolean).pop(); };
+const targetShort = () => { if (!ST.real || !ST.info) return 'C:'; const t = ST.info.target; return P.posix(t) ? (isWholeDrive() ? driveShort(t) : P.base(t)) : isWholeDrive() ? t.slice(0, 2) : t.split('\\').filter(Boolean).pop(); };
 const targetName = () => isWholeDrive() ? T('Drive {d}', { d: targetShort() }) : targetShort();
 const pathOf = n => {
   if (n && n.path) return n.path;
   const p = []; let x = n; while (x) { p.unshift(x.name); x = x.parent; }
+  if (P.posix(p[0])) return p.slice(1).reduce(P.join, p[0]);   /* macOS / Linux: the root's name is its full path ("/", "/home/me") */
   if (ST.real && ST.info && !isWholeDrive()) { p[0] = ST.info.target.replace(/\\$/, ''); return p.join('\\'); }
   return p.join('\\').replace(/^([A-Za-z]:)\\?/, '$1\\');
 };
@@ -254,7 +265,7 @@ function badge(name, full, color) {
     : `<span class="st-bt" style="--c:${color}" data-ics="${esc(spec)}">${esc(e || '·')}</span>`;
 }
 async function paintIcons(root) {
-  if (!ST.real || !root) return;
+  if (!ST.real || !root || SH.caps.os !== 'windows') return;   /* the shell's icons: Windows only (the badges stay) */
   const els = $$('[data-ics]', root);
   const want = [...new Set(els.map(x => x.dataset.ics))].filter(k => !FICON.has(k) && (FTRIES.get(k) || 0) < 2).slice(0, 150);
   if (want.length) {
@@ -598,7 +609,7 @@ function idleCover(el) {
   el = el || RENDERED.map; if (!el) return;
   const map = $('.st-map', el), box = $('.st-idle', el); if (!map || !box) return;
   map.classList.add('idle'); $('.st-scan', el).classList.add('done');
-  const tgt = (ST.target || 'C:\\').replace(/\\$/, ''), L = ST.last;
+  const tgt = P.trim(ST.target || sysRoot()), L = ST.last;
   const html = (L ? SH.lastRun({ when: L.when, title: T('Last scan: {when}'), text: T('{size} in {n} files', { size: fmtB(L.size), n: fmtInt(L.files) }), cls: 'st-last' }) : '')
     + SH.emptyState({ art: 'first', title: T('See what takes up space on {target}', { target: esc(tgt) }),
       text: L ? T('The map shows the result of a new scan: it reads every folder again, so it is always current. Nothing is changed.') : T('The scan reads every folder and draws a map of the drive: the bigger the block, the more space it takes. Nothing is changed.'),
@@ -754,7 +765,7 @@ async function runScan(user) {
   if (TM.scanning) return; TM.scanning = true; scanProg = null;
   /* followed from anywhere (dock ring, Home, taskbar): the scan the user started at once, the one on entering the Map
      (bg) once it has run for a moment */
-  const what = !ST.real || !ST.target ? 'C:' : /^[A-Za-z]:\\?$/.test(ST.target) ? ST.target.slice(0, 2) : ST.target.split('\\').filter(Boolean).pop();
+  const what = !ST.real ? 'C:' : targetLabel(ST.target || sysRoot());
   const act = SH.activity.start(ID, { key: 'scan', label: T('Scanning {name}', { name: what }), go: { tab: 'map' }, cancel: () => API.cancel(), bg: !user });
   const el = $(`#v-${ID} .tab[data-tab="map"]`); const sc = el && $('.st-scan', el);
   const mapEl = el && $('.st-map', el); if (mapEl) mapEl.classList.remove('idle');
@@ -858,7 +869,7 @@ function scanFirst(el, what) {
     return;
   }
   el.innerHTML = `<div class="pan st-first" data-asm><span class="st-fi">${ic('storage')}</span><b>${T('Scan a drive first')}</b><span class="muted">${what}</span>
-    <button class="btn pri" data-goscan>${ic('search')}${T('Scan {target}', { target: esc((ST.target || 'C:\\').replace(/\\$/, '')) })}</button></div>`;
+    <button class="btn pri" data-goscan>${ic('search')}${T('Scan {target}', { target: esc(P.trim(ST.target || sysRoot())) })}</button></div>`;
   if (!el.dataset.b) { el.dataset.b = 1; el.addEventListener('click', e => { if (e.target.closest('[data-goscan]') && ctxRef) { SH.sound('scan_start'); ctxRef.setTab('map'); setTimeout(() => runScan(true), 260); } else if (e.target.closest('[data-gomap]') && ctxRef) ctxRef.setTab('map'); }); }
 }
 function trow(n, depth, base) {
@@ -968,7 +979,7 @@ async function renderTypes(el) {
 
 /* ---------------- Largest ---------------- */
 const BIG = { q: '', removed: new Set(), items: null };
-const fullPath = n => n.folder ? n.folder.replace(/\\$/, '') + '\\' + n.name : pathOf(n);
+const fullPath = n => n.folder ? P.join(n.folder, n.name) : pathOf(n);
 const folderOf = n => n.folder || pathOf(n.parent);
 async function bigItems() {
   if (ST.real) {
@@ -1186,7 +1197,7 @@ function showDupProgress(el) { const p = $('.st-dprog', el); if (!p) return; p.h
 function paintDupProg() {
   const m = ST.dupProg; const el = $(`#v-${ID} .tab[data-tab="duplicates"]`); if (!m || !el) return;
   const b = $('.st-dprog .bar>span', el); if (b) b.style.transform = `scaleX(${(m.pct || 0).toFixed(4)})`;
-  const t = $('.st-dpt', el); if (t) t.textContent = T('{pct}%, {n} groups found. {file}', { pct: Math.round((m.pct || 0) * 100), n: m.data && m.data.groups || 0, file: m.text ? m.text.split('\\').pop() : '' });
+  const t = $('.st-dpt', el); if (t) t.textContent = T('{pct}%, {n} groups found. {file}', { pct: Math.round((m.pct || 0) * 100), n: m.data && m.data.groups || 0, file: m.text ? m.text.split(P.sep(m.text)).pop() : '' });
 }
 async function cleanGroups(groups, el) {
   if (!groups.length) return;
@@ -1223,7 +1234,7 @@ async function cleanGroups(groups, el) {
   } } });
 }
 
-const copyPath = (d, c) => c[2] || (c[0] + '\\' + d.name);
+const copyPath = (d, c) => c[2] || P.join(c[0], d.name);
 const dupPaths = d => d.copies.filter((c, j) => j !== d.keep).map(c => copyPath(d, c));
 function finishGroup(d, el) {
   d.done = true; const b = $(`[data-dgo="${d.id}"]`, el); if (b) b.classList.add('done');
@@ -1277,10 +1288,10 @@ async function renderCompare(el) {
   }
   const CH = D.changes.map(([p, b, f]) => [p, b / GB, f]); const mx = Math.max(.01, ...CH.map(c => Math.abs(c[1])));
   /* the columns sort the folders (3.1); the usual order is the biggest change first, either way */
-  const srt = SH.sortable({ name: { get: c => c[0].split('\\').filter(Boolean).pop() }, change: { get: c => c[1], type: 'num' } }, { key: 'storage.changes', onChange: () => {
+  const srt = SH.sortable({ name: { get: c => P.base(c[0]) }, change: { get: c => c[1], type: 'num' } }, { key: 'storage.changes', onChange: () => {
     const box = $('.st-diff .st-scroll', el); if (!box) return; const rows = new Map($$('.st-dr', box).map(r => [r.dataset.c, r])); srt.sort(CH).forEach(c => { const r = rows.get(String(CH.indexOf(c))); if (r) box.appendChild(r); });
   } });
-  const NB = (D.newbig || []).map(([p, b, t]) => [p.split('\\').pop(), b / GB, p.split('\\').slice(0, -1).join('\\'), dshort(t * 1000)]);
+  const NB = (D.newbig || []).map(([p, b, t]) => { const s = P.sep(p); return [p.split(s).pop(), b / GB, p.split(s).slice(0, -1).join(s) || s, dshort(t * 1000)]; });
   const H = hist.length ? hist : [[dshort(Date.now()), 0]];
   const vals = H.map(h => h[1]); const lo = Math.min(...vals) - 4, hi = Math.max(...vals) + 4;
   const W = 320, HH = 90; const px = i => 10 + i * (W - 20) / Math.max(1, H.length - 1), py = v => HH - 14 - (v - lo) / Math.max(1, hi - lo) * (HH - 28);
@@ -1291,7 +1302,7 @@ async function renderCompare(el) {
       <div class="pan st-diff st-fp" data-asm>
         <div class="st-ph st-cph"><div class="big">${dg >= 0 ? '+' : '−'}${fmt1(Math.abs(dg))}<small>${T('GB since {date}', { date: dshort(D.prev) })}</small></div><p class="muted">${D.dfiles >= 0 ? T('{n} more files than in the previous scan. Biggest changes first.', { n: fmtInt(Math.abs(D.dfiles)) }) : T('{n} fewer files than in the previous scan. Biggest changes first.', { n: fmtInt(Math.abs(D.dfiles)) })}</p></div>
         <div class="tbl-head st-dh">${srt.th('name', T('Folder'))}<span class="st-axis"><span>${T('Shrank')}</span><span>${T('Grew')}</span></span>${srt.th('change', T('Change'), 'r')}</div>
-        <div class="st-scroll">${CH.length ? srt.sort(CH).map(c => { const [p, d, f] = c; return `<div class="st-dr" data-c="${CH.indexOf(c)}"><div class="st-bn"><b>${esc(p.split('\\').filter(Boolean).pop())}</b><span class="faint">${wp(p)}</span></div>
+        <div class="st-scroll">${CH.length ? srt.sort(CH).map(c => { const [p, d, f] = c; return `<div class="st-dr" data-c="${CH.indexOf(c)}"><div class="st-bn"><b>${esc(P.base(p))}</b><span class="faint">${wp(p)}</span></div>
           <span class="st-dv"><span class="${d > 0 ? 'up' : 'down'}" style="--v:${(Math.abs(d) / mx).toFixed(4)}"></span></span>
           <span class="st-dn ${d > 0 ? 'up' : 'down'}">${d > 0 ? '+' : '−'}${fmt1(Math.abs(d))} GB${f == null ? '' : `<small>${T('{n} files', { n: (f >= 0 ? '+' : '−') + fmtInt(Math.abs(f)) })}</small>`}</span></div>`; }).join('') : SH.emptyState({ art: 'ok', small: true, title: T('Almost nothing changed'), text: T('No folder changed by more than 64 MB.') })}</div></div>
     </div>
@@ -1299,7 +1310,7 @@ async function renderCompare(el) {
       <div class="pan st-hist" data-asm><h4>${T('Space used')} <em>${T('{n} scans', { n: H.length })}</em></h4>
         <svg viewBox="0 0 ${W} ${HH}" class="st-spark"><path class="area" d="${path} L${px(H.length - 1)},${HH} L${px(0)},${HH} Z"/><path class="ln" d="${path}"/>${H.map(([, v], i) => `<circle cx="${px(i)}" cy="${py(v)}" r="${i === H.length - 1 ? 4 : 2.5}"/>`).join('')}</svg>
         <div class="st-hx">${H.slice(-6).map(([d, v]) => `<span><b>${v}</b>${d}</span>`).join('')}</div></div>
-      <div class="pan st-new st-fp" data-asm><h4>${T('New large files')} <em>${T('{n} since the last scan', { n: NB.length })}</em></h4><div class="rows st-scroll">${NB.length ? NB.map(([n, g, p, d]) => `<div class="row">${badge(n, p + '\\' + n, T_(EXT2T[extOf(n)] || 'other').c)}<div class="rt"><b>${esc(n)}</b><span>${wp(p)}, ${d}</span></div><span class="st-bs">${fmt1(g)} GB</span></div>`).join('') : SH.emptyState({ art: 'ok', small: true, title: T('None'), text: T('No new file over 300 MB showed up.') })}</div></div>
+      <div class="pan st-new st-fp" data-asm><h4>${T('New large files')} <em>${T('{n} since the last scan', { n: NB.length })}</em></h4><div class="rows st-scroll">${NB.length ? NB.map(([n, g, p, d]) => `<div class="row">${badge(n, P.join(p, n), T_(EXT2T[extOf(n)] || 'other').c)}<div class="rt"><b>${esc(n)}</b><span>${wp(p)}, ${d}</span></div><span class="st-bs">${fmt1(g)} GB</span></div>`).join('') : SH.emptyState({ art: 'ok', small: true, title: T('None'), text: T('No new file over 300 MB showed up.') })}</div></div>
     </div></div>`;
   SH.assemble(el, 40); paintIcons(el);
   const ln = $('.st-spark .ln', el); const L = ln.getTotalLength(); ln.style.strokeDasharray = `${L} ${L}`; anim(ln, [{ strokeDashoffset: L }, { strokeDashoffset: 0 }], { d: 1200, delay: 200 });
@@ -1312,9 +1323,9 @@ async function renderCompare(el) {
 let actEl = null;
 function drivesHTML() {
   const ds = ST.real ? ST.drives : [{ root: 'C:\\', letter: 'C:', total: 953 * GB, free: 361 * GB, system: true }];
-  const custom = ST.target && !/^[A-Za-z]:\\$/.test(ST.target);
+  const custom = ST.target && (P.posix(ST.target) ? !ST.drives.some(d => d.root === ST.target) : !/^[A-Za-z]:\\$/.test(ST.target));
   return `<div class="seg st-drv"><span class="ind"></span>${ds.map(d => `<button data-drv="${esc(d.root)}"${!custom && ST.target === d.root || (!ST.real && d.system) ? ' class="on"' : ''} title="${T('{free} free of {total}', { free: fmtB(d.free), total: fmtB(d.total) })}${d.label ? ', ' + esc(d.label) : ''}">${ic('drive')}${esc(d.letter)} ${fmtInt(d.total / GB)} GB</button>`).join('')}
-    <button data-drv="pick"${custom ? ' class="on"' : ''} title="${custom ? esc(ST.target) : T('Choose a folder')}">${ic('folder')}${custom ? esc(ST.target.split('\\').filter(Boolean).pop()) : T('Other folder')}</button></div>
+    <button data-drv="pick"${custom ? ' class="on"' : ''} title="${custom ? esc(ST.target) : T('Choose a folder')}">${ic('folder')}${custom ? esc(P.base(ST.target)) : T('Other folder')}</button></div>
     <button class="btn pri" data-scan>${ic('search')}${T('Scan')}</button>`;
 }
 function paintActions() { if (!actEl) return; painted = drvSig(); actEl.innerHTML = drivesHTML(); requestAnimationFrame(() => SH.placeSeg($('.st-drv', actEl), true)); }

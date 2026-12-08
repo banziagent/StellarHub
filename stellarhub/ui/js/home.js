@@ -60,9 +60,9 @@ function render() {
   <header class="h-head" data-intro>
     <div class="h-id"><div class="model" id="hModel">${esc(PC.model)}</div><div class="sub">${subLine()}</div></div>
     <div class="facts">
-      ${SH.has('drivers') ? `<div><b data-count="${PC.facts.drivers ?? ''}">${PC.facts.drivers == null ? dash : 0}</b><span>${t('drivers')}</span></div>` : ''}
-      ${SH.has('remover') ? `<div><b data-count="${PC.facts.programs ?? ''}">${PC.facts.programs == null ? dash : 0}</b><span>${t('programs')}</span></div>` : ''}
-      <div><b data-count="${PC.facts.freeC ?? ''}">${PC.facts.freeC == null ? dash : 0}</b><span>${SH.caps.os === 'windows' ? t('GB free on C:') : t('GB free')}</span></div>
+      ${SH.has('drivers') ? `<div><b data-fact="drivers" data-count="${PC.facts.drivers ?? ''}">${PC.facts.drivers == null ? dash : 0}</b><span>${t('drivers')}</span></div>` : ''}
+      ${SH.has('remover') ? `<div><b data-fact="programs" data-count="${PC.facts.programs ?? ''}">${PC.facts.programs == null ? dash : 0}</b><span>${t('programs')}</span></div>` : ''}
+      <div><b data-fact="freeC" data-count="${PC.facts.freeC ?? ''}">${PC.facts.freeC == null ? dash : 0}</b><span>${SH.caps.os === 'windows' ? t('GB free on C:') : t('GB free')}</span></div>
     </div>
     <div class="h-quick"><button class="btn sec wbtn" data-widget-btn title="${t('Always-on-top widget')}"><span class="wdot"></span><span class="lbl">${t('Widget')}</span></button></div>
   </header>
@@ -79,7 +79,7 @@ function render() {
   </section>
 
   <aside class="h-col">
-    <div class="pan pending" data-intro${pendRows().length ? '' : ' hidden'}><h4>${t('To review')}<button class="btn sm ghost h-check" id="hCheck" title="${t('Looks for new drivers and program updates, measures what can be cleaned and what slows down the start, and checks privacy and security. Nothing changes: you review each result.')}">${ic('sparkle')}<span>${t('Check everything')}</span></button></h4><div id="actRows" class="act-rows"></div><div id="pendList"></div></div>
+    <div class="pan pending" data-intro${pendRows().length ? '' : ' hidden'}><h4>${t('To review')}<button class="btn sm ghost h-check" id="hCheck" title="${SH.caps.os === 'windows' ? t('Looks for new drivers and program updates, measures what can be cleaned and what slows down the start, and checks privacy and security. Nothing changes: you review each result.') : t('Looks for program updates. Nothing changes: you review each result.')}">${ic('sparkle')}<span>${t('Check everything')}</span></button></h4><div id="actRows" class="act-rows"></div><div id="pendList"></div></div>
     <div class="pan healthp" data-intro data-health role="button" tabindex="0" aria-label="${t('System health')}">
       <div class="hh">
         <svg class="g" viewBox="0 0 40 40"><circle cx="20" cy="20" r="16" fill="none" style="stroke:var(--raise2)" stroke-width="4"/><circle id="healthArc" cx="20" cy="20" r="16" fill="none" style="stroke:var(--accent2)" stroke-width="4" stroke-linecap="round" stroke-dasharray="100.5" stroke-dashoffset="100.5"/></svg>
@@ -155,7 +155,7 @@ home.addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ')
 home.addEventListener('click', e => {
   const v = e.target.closest('.vit[data-comp]'); if (v) { SH.openComponent(v.dataset.comp, v, v.dataset.card ? { card: v.dataset.card } : undefined); return; }
   const a = e.target.closest('[data-act-go]'); if (a) { SH.activity.open(a.dataset.actGo, { tab: a.dataset.tab || '' }); return; }
-  const hc = e.target.closest('.healthp[data-health]'); if (hc) { if (SH.health) SH.health.open(hc); else SH.go('monitor', { tab: 'health' }); return; }
+  const hc = e.target.closest('.healthp[data-health]'); if (hc) { if (SH.health) SH.health.open(hc); else SH.go('monitor', { tab: SH.has('monitor.health') ? 'health' : 'overview' }); return; }
   const p = e.target.closest('[data-go]'); if (p) SH.go(p.dataset.go, { tab: p.dataset.tab });
 });
 
@@ -215,7 +215,9 @@ async function checkAll() {
   SH.logActivity(t('Check-up'), { sub: msg, ic: 'scan', go: 'home' });
 }
 home.addEventListener('click', e => { const b = e.target.closest('#hCheck'); if (b && !b.disabled) { e.stopPropagation(); checkAll(); } }, true);
-SH.actions.add([{ t: t('Check everything: drivers, updates, cleanup, startup and privacy'), ic: 'sparkle', when: () => pendRows().length > 0, run: () => { SH.go('home'); checkAll(); } }]);
+/* 4.0.0: macOS / Linux have the Program Updater's check only (caps.py): the palette says so */
+SH.actions.add([{ t: t('Check everything: drivers, updates, cleanup, startup and privacy'), ic: 'sparkle', os: 'windows', when: () => pendRows().length > 0, run: () => { SH.go('home'); checkAll(); } },
+  { t: t('Check everything: program updates'), ic: 'sparkle', os: 'posix', when: () => pendRows().length > 0, run: () => { SH.go('home'); checkAll(); } }]);
 SH.on('pending', () => { renderPending(); if (state.view === 'home') $$('#pendList .pend').forEach((el, i) => anim(el, [{ opacity: .4 }, { opacity: 1 }], { d: 400, delay: i * 40, keep: true, settle: 'drop' })); });
 
 /* ---------- running now: what the modules are doing for the user (SH.activity), live, and what finished while the
@@ -269,7 +271,10 @@ async function loadHealth() {
   const ok = errs === 0 && (av || h.defender || !needAv);
   $('.healthp').dataset.status = ok ? 'good' : errs ? 'look' : 'noav';
   $('#hTitle').textContent = ok ? t('System health: good') : errs ? t('System health: needs a look') : t('System health: no antivirus');
-  $('#hSub').textContent = errs ? (errs > 1 ? t('{n} devices with errors', { n: errs }) : t('{n} device with errors', { n: errs })) : t('No device errors');
+  /* 4.0.0: macOS / Linux have no device manager StellarHub reads (deviceErrors is always 0 there): no "No device
+     errors"; the card opens Health over time, which says what it watches */
+  $('#hSub').textContent = errs ? (errs > 1 ? t('{n} devices with errors', { n: errs }) : t('{n} device with errors', { n: errs }))
+    : SH.caps.os === 'windows' ? t('No device errors') : t('Disks, temperatures and free space over time');
   $('#hSub').title = (h.errorNames || []).join('\n');
   $('#hAv').textContent = av || t('None active');
   $('#hRp').textContent = h.restore ? ago(Date.parse(h.restore)) : (h.restoreAccess ? t('none') : t('needs administrator'));
@@ -384,8 +389,8 @@ async function refreshPC(force) {
     if (!built) return;
     const m = $('#hModel'); if (m) m.textContent = PC.model;
     const sub = $('.h-id .sub', home); if (sub) sub.innerHTML = subLine();
-    $$('.facts b', home).forEach((b, i) => {
-      const v = [PC.facts.drivers, PC.facts.programs, PC.facts.freeC][i];
+    $$('.facts b', home).forEach(b => {
+      const v = PC.facts[b.dataset.fact];   /* by name: macOS / Linux show only the free space (4.0.0) */
       if (v == null) { b.dataset.count = ''; b.textContent = dash; } else { b.dataset.count = v; SH.countUp(b, +v); }
     });
     if (comps) {

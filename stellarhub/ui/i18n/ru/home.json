@@ -108,5 +108,8 @@
   "Show the next graphics card": "Показать следующую видеокарту",
   "{n} graphics cards": "Видеокарт: {n}",
   "GB free": "GB свободно",
-  "shared with the system": "общая с системой"
+  "shared with the system": "общая с системой",
+  "Looks for program updates. Nothing changes: you review each result.": "Ищет обновления программ. Ничего не меняется: каждый результат вы просматриваете сами.",
+  "Check everything: program updates": "Проверить всё: обновления программ",
+  "Disks, temperatures and free space over time": "Диски, температуры и свободное место в динамике"
 }

@@ -482,5 +482,14 @@
   "Match the light or dark setting of {os}": "Seguir o modo claro ou escuro do {os}",
   "Same as the system: {lang}": "Igual ao sistema: {lang}",
   "Open at sign-in": "Abrir ao entrar na sessão",
-  "What is taking up the disk": "O que ocupa o disco"
+  "What is taking up the disk": "O que ocupa o disco",
+  "Opening and quitting, updates, controllers, the widget and the keyboard test.": "Abrir e sair, atualizações, controles, o widget e o teste do teclado.",
+  "From a file you exported before. What you marked as safe and the switch that belongs to this PC (open at sign-in) stay as they are.": "De um arquivo que você exportou antes. O que você marcou como seguro e a opção própria deste PC (abrir ao entrar na sessão) ficam como estão.",
+  "Couldn't open the folder.": "Não foi possível abrir a pasta.",
+  "{os} did not allow changing automatic startup.": "O {os} não permitiu alterar a inicialização automática.",
+  "{os} denied access.": "O {os} negou o acesso.",
+  "Closing the window hides it; StellarHub keeps running in the menu bar. To quit: click its icon > Quit.": "Fechar a janela a oculta; o StellarHub continua rodando na barra de menus. Para sair: clique no ícone dele > Sair.",
+  "Closing the window hides it; StellarHub keeps running in the tray. To quit: open its menu > Quit.": "Fechar a janela a oculta; o StellarHub continua rodando na bandeja do sistema. Para sair: abra o menu dele > Sair.",
+  "Storage Checker and Program Updater check the PC as soon as you open them. Off: they show the last results and wait for you to press Analyze.": "Analisador de armazenamento e Atualizador de programas verificam o PC assim que você os abre. Desativado: mostram os últimos resultados e esperam você clicar em Verificar.",
+  "Python, pywebview and {engine}; three.js for the 3D model; Unbounded and Onest fonts.": "Python, pywebview e {engine}; three.js para o modelo 3D; fontes Unbounded e Onest."
 }

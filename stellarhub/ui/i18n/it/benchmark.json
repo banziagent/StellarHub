@@ -270,5 +270,6 @@
  "Date": "Data",
  "Result": "Risultato",
  "Like CrystalDiskMark: a temporary file on the chosen drive, read and written without the system’s cache. It is deleted when the test ends, also if you cancel.": "Come CrystalDiskMark: un file temporaneo sull'unità scelta, letto e scritto senza la cache del sistema. Viene eliminato alla fine del test, anche se lo annulli.",
- "{os} does not report this processor’s temperature, so its limit cannot be watched. Keep an eye on it and stop the test if the computer gets too hot.": "{os} non riporta la temperatura di questo processore, quindi il suo limite non può essere controllato. Tienilo d'occhio e ferma il test se il computer si scalda troppo."
+ "{os} does not report this processor’s temperature, so its limit cannot be watched. Keep an eye on it and stop the test if the computer gets too hot.": "{os} non riporta la temperatura di questo processore, quindi il suo limite non può essere controllato. Tienilo d'occhio e ferma il test se il computer si scalda troppo.",
+  "{drive}, {a} MB/s read": "{drive}, {a} MB/s in lettura"
 }

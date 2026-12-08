@@ -270,5 +270,6 @@
  "Date": "日期",
  "Result": "结果",
  "Like CrystalDiskMark: a temporary file on the chosen drive, read and written without the system’s cache. It is deleted when the test ends, also if you cancel.": "与 CrystalDiskMark 相同：在所选驱动器上创建一个临时文件，绕过系统缓存进行读写。测试结束时（包括取消时）会删除它。",
- "{os} does not report this processor’s temperature, so its limit cannot be watched. Keep an eye on it and stop the test if the computer gets too hot.": "{os} 不提供此处理器的温度，因此无法监视其上限。请留意，如果电脑过热请停止测试。"
+ "{os} does not report this processor’s temperature, so its limit cannot be watched. Keep an eye on it and stop the test if the computer gets too hot.": "{os} 不提供此处理器的温度，因此无法监视其上限。请留意，如果电脑过热请停止测试。",
+  "{drive}, {a} MB/s read": "{drive}，读取 {a} MB/s"
 }

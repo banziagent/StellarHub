@@ -482,5 +482,14 @@
   "Match the light or dark setting of {os}": "Suivre le réglage clair ou sombre de {os}",
   "Same as the system: {lang}": "Comme le système : {lang}",
   "Open at sign-in": "Ouvrir à l’ouverture de session",
-  "What is taking up the disk": "Ce qui occupe le disque"
+  "What is taking up the disk": "Ce qui occupe le disque",
+  "Opening and quitting, updates, controllers, the widget and the keyboard test.": "Ouverture et fermeture, mises à jour, manettes, le widget et le test du clavier.",
+  "From a file you exported before. What you marked as safe and the switch that belongs to this PC (open at sign-in) stay as they are.": "Depuis un fichier exporté auparavant. Ce que vous avez marqué comme sûr et l’option propre à ce PC (ouvrir à l’ouverture de session) restent inchangés.",
+  "Couldn't open the folder.": "Impossible d’ouvrir le dossier.",
+  "{os} did not allow changing automatic startup.": "{os} n’a pas autorisé la modification du démarrage automatique.",
+  "{os} denied access.": "{os} a refusé l’accès.",
+  "Closing the window hides it; StellarHub keeps running in the menu bar. To quit: click its icon > Quit.": "Fermer la fenêtre la masque ; StellarHub reste actif dans la barre des menus. Pour quitter : cliquez sur son icône > Quitter.",
+  "Closing the window hides it; StellarHub keeps running in the tray. To quit: open its menu > Quit.": "Fermer la fenêtre la masque ; StellarHub reste actif dans la zone de notification. Pour quitter : ouvrez son menu > Quitter.",
+  "Storage Checker and Program Updater check the PC as soon as you open them. Off: they show the last results and wait for you to press Analyze.": "L'analyseur de stockage et la Mise à jour des programmes vérifient le PC dès que vous les ouvrez. Désactivé : ils affichent les derniers résultats et attendent que vous cliquiez sur Analyser.",
+  "Python, pywebview and {engine}; three.js for the 3D model; Unbounded and Onest fonts.": "Python, pywebview et {engine} ; three.js pour le modèle 3D ; polices Unbounded et Onest."
 }

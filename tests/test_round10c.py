@@ -102,6 +102,9 @@ class Flows(unittest.TestCase):
         # (3.1: the reading became readDrives, called again on entering the tab and when a drive comes or goes)
         i = src.index("    const readDrives = async () => {\n      let L = null; if (REAL) { try { L = await SH.engine('benchmark', 'drives');")
         block = src[i:src.index("\n    };\n", i) + len("\n    };\n")] + "    const RUN = false; readDrives();"
+        # 4.0.0: the system drive's fallback and a drive's label depend on the system (SH.caps; Windows here)
+        helpers = "".join(src[src.index(k):src.index("\n", src.index(k)) + 1] for k in ("const sysDrive = ", "const driveLabel = "))
+        block = "SH.caps = { os: 'windows' };\n" + helpers + block
         out = self.run_js(r"""
           globalThis.Event = class { constructor(t) { this.type = t; } };
           const run = async (REAL, answer) => {

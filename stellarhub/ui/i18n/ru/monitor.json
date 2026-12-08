@@ -370,5 +370,6 @@
   "{os} does not show where that program is located.": "{os} не показывает, где находится эта программа.",
   "The system needs it": "Нужен системе",
   "Try the program name or its file name.": "Попробуйте имя программы или имя её файла.",
-  "{os} did not allow closing {name}.": "{os} не разрешила закрыть {name}."
+  "{os} did not allow closing {name}.": "{os} не разрешила закрыть {name}.",
+  "Not available": "Недоступно"
 }

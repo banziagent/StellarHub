@@ -769,6 +769,8 @@ const P = {
 };
 const ic = (n, cls = 'i') => `<svg class="${cls}" viewBox="0 0 24 24" aria-hidden="true">${P[n] || P.dots}</svg>`;
 const icons = { add(o) { Object.assign(P, o); }, has: n => n in P };
+/* 4.0.0: the system on macOS / Linux (a plain window; Windows keeps its four panes) */
+icons.add({ os: '<rect x="3.5" y="4.5" width="17" height="15" rx="2.5"/><path d="M3.5 9h17M7 6.8h.01M9.6 6.8h.01"/>' });
 
 /* ---------- empty states: one component for "all done", "nothing found", "nothing yet" and "could not read" ----------
    SH.emptyState({ art, title, text, action, small }) returns the HTML (title and text are ready-made HTML: escape what is not yours).
@@ -1496,7 +1498,7 @@ Object.defineProperty(sound, 'ducked', { get: () => !!(snd.loop && snd.loop.duck
 /* i18n.js ran first and already put SH.t and SH.i18n here: keep them */
 /* the icon of a PC component: the network adapter is drawn as a cable port when it is wired (Ethernet), Windows for
    the system */
-const compIcon = c => !c ? 'cpu' : c.id === 'sys' ? 'windows'
+const compIcon = c => !c ? 'cpu' : c.id === 'sys' ? (caps.os === 'windows' ? 'windows' : 'os')
   : c.id === 'wifi' && /ethernet|gbe\b|gigabit|\blan\b|2\.5 ?g|10 ?g/i.test(`${c.title || ''} ${(c.rows || []).flat().join(' ')}`) && !/wi-?fi|wireless|802\.11/i.test(c.title || '') ? 'ethernet' : c.id;
 window.SH = Object.assign(window.SH || {}, {
   inApp: IN_APP,
@@ -1529,6 +1531,26 @@ Object.defineProperty(SH, 'caps', { get: () => caps, configurable: true });
 Object.defineProperty(SH, 'osName', { get: () => caps.osName, configurable: true });
 /* 4.0.0: what Windows-only sentences become on macOS / Linux. On Windows every one of these is the text it always was */
 const onWin = () => caps.os === 'windows';
+/* 4.0.0: SH.path, file paths as the engine sends them. A path that starts with "/" is a macOS / Linux one ("/",
+   "/home/me", "/Volumes/USB"); any other is Windows' ("C:\Users", "\\server\share") and is handled exactly as before.
+   The engine's paths are used as they come: these only join, split and trim them.
+     SH.path.join('C:\\Users', 'me') -> 'C:\Users\me'    SH.path.join('/', 'home') -> '/home'
+     SH.path.base('/home/me/a.iso') -> 'a.iso'          SH.path.dir('/home/me/a.iso') -> '/home/me'
+     SH.path.trim('C:\\') -> 'C:' (as always)          SH.path.trim('/media/usb/') -> '/media/usb', '/' stays '/'
+     SH.path.isRoot('D:\\') / ('/'): the root of a drive (POSIX: of the file system; a mount point is told by the
+     drives list, the Storage Checker asks it) */
+const pathKit = {
+  posix: p => typeof p === 'string' && p[0] === '/',
+  sep: p => pathKit.posix(p) ? '/' : '\\',
+  join(a, b) { a = String(a); const s = pathKit.sep(a); return a.endsWith(s) ? a + b : a + s + b; },
+  base(p) { p = String(p); return p.split(pathKit.sep(p)).filter(Boolean).pop() || p; },
+  dir(p) {
+    p = String(p); const s = pathKit.sep(p), parts = pathKit.trim(p).split(s); parts.pop();
+    return pathKit.posix(p) ? parts.join('/') || '/' : parts.join('\\');
+  },
+  trim: p => pathKit.posix(p) ? (p.replace(/\/+$/, '') || '/') : String(p).replace(/\\$/, ''),
+  isRoot: p => pathKit.posix(p) ? p === '/' : /^[A-Za-z]:\\?$/.test(p),
+};
 Object.assign(SH, {
   /* "macOS" / "Linux" inside sentences ("{os} does not report it"); SH.osName is the full name with its version */
   osFamily: () => ({ macos: 'macOS', linux: 'Linux' })[caps.os] || 'Windows',
@@ -1544,5 +1566,6 @@ Object.assign(SH, {
      system memory (Apple silicon, integrated graphics, a VM). Never in sample mode */
   sharedVram: () => !onWin() && !(SH.tele && SH.tele.simulated) && !(SH.tele && SH.tele.v && SH.tele.v.vramTotal)
     && !((SH.PC && SH.PC.components || []).find(c => c.id === 'gpu') || {}).vram,
+  path: pathKit,
 });
 })();

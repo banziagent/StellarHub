@@ -31,7 +31,9 @@ const KB_LANGS = {
   'pt-BR': { n: t('Portuguese (Brazil)'), iso: true, abnt: true, names: 'en', map: { Backquote: "'", Minus: '-', Equal: '=', BracketLeft: '´', BracketRight: '[', Semicolon: 'Ç', Quote: '~', Backslash: ']', IntlBackslash: '\\', Comma: ',', Period: '.', Slash: ';', IntlRo: '/' } },
 };
 const KB_FORMATS = { laptop: t('Laptop'), laptopnum: t('Laptop + numpad'), full: t('Full 100%'), tkl: 'TKL 80%', p75: '75%', p65: '65%' };
-function kbLabel(L, c) { return L.map[c] ?? KB_COMMON[c] ?? KB_NAMES[L.names][c] ?? (c.startsWith('Key') ? c.slice(3) : c.startsWith('Digit') ? c.slice(5) : /^F\d+$/.test(c) ? c : c); }
+/* 4.0.0: the system key is ⌘ on a Mac and Super on Linux ("Win" on Windows, from KB_NAMES) */
+const sysKeyLabel = c => /^Meta(Left|Right)$/.test(c) ? ({ macos: '⌘', linux: 'Super' })[SH.caps.os] : undefined;
+function kbLabel(L, c) { return L.map[c] ?? KB_COMMON[c] ?? sysKeyLabel(c) ?? KB_NAMES[L.names][c] ?? (c.startsWith('Key') ? c.slice(3) : c.startsWith('Digit') ? c.slice(5) : /^F\d+$/.test(c) ? c : c); }
 function kbLayout(fmt, lang) {
   const L = KB_LANGS[lang] || KB_LANGS['es-ES']; const K = [];
   const add = (code, x, y, w = 1, h = 1, cls = '') => K.push({ code, label: kbLabel(L, code), x, y, w, h, cls });

@@ -482,5 +482,14 @@
   "Match the light or dark setting of {os}": "Светлый или тёмный режим, как в {os}",
   "Same as the system: {lang}": "Как в системе: {lang}",
   "Open at sign-in": "Запускать при входе в систему",
-  "What is taking up the disk": "Что занимает диск"
+  "What is taking up the disk": "Что занимает диск",
+  "Opening and quitting, updates, controllers, the widget and the keyboard test.": "Открытие и выход, обновления, геймпады, виджет и проверка клавиатуры.",
+  "From a file you exported before. What you marked as safe and the switch that belongs to this PC (open at sign-in) stay as they are.": "Из ранее экспортированного файла. Элементы, отмеченные как безопасные, и собственная настройка этого компьютера (запуск при входе в систему) останутся без изменений.",
+  "Couldn't open the folder.": "Не удалось открыть папку.",
+  "{os} did not allow changing automatic startup.": "{os} не разрешает изменить автозапуск.",
+  "{os} denied access.": "{os}: доступ запрещён.",
+  "Closing the window hides it; StellarHub keeps running in the menu bar. To quit: click its icon > Quit.": "Закрытие окна только скрывает его, StellarHub продолжает работать в строке меню. Выход: щелчок по значку > Выйти.",
+  "Closing the window hides it; StellarHub keeps running in the tray. To quit: open its menu > Quit.": "Закрытие окна только скрывает его, StellarHub продолжает работать в области уведомлений. Выход: откройте его меню > Выйти.",
+  "Storage Checker and Program Updater check the PC as soon as you open them. Off: they show the last results and wait for you to press Analyze.": "Анализ хранилища и Обновление программ проверяют компьютер сразу при открытии. Выкл.: показывают прошлые результаты и ждут нажатия «Анализировать».",
+  "Python, pywebview and {engine}; three.js for the 3D model; Unbounded and Onest fonts.": "Python, pywebview и {engine}; three.js для 3D-модели; шрифты Unbounded и Onest."
 }

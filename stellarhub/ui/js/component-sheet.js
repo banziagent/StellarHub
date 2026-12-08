@@ -80,7 +80,8 @@ let lastPointer = null; addEventListener('pointerdown', e => { lastPointer = e.t
 async function displaysHTML() {
   const mons = (comp('display').monitors || []);
   let disp = []; try { disp = await SH.engine('system', 'displays') || []; } catch { disp = []; }
-  if (!disp.length) disp = mons.map((m, i) => ({ w: i ? 1920 : 2560, h: i ? 1080 : 1600, hz: 0, primary: !i }));
+  /* no layout from the system (4.0.0: Linux without xrandr or X): in the app the monitors without a made-up resolution */
+  if (!disp.length) disp = mons.map((m, i) => SH.inApp ? { w: 1600, h: 900, hz: 0, primary: !i, noRes: true } : { w: i ? 1920 : 2560, h: i ? 1080 : 1600, hz: 0, primary: !i });
   /* each picture gets the monitor Windows shows on it: the engine names the monitors on every display by their PnP
      instance id (EnumDisplayDevices), the same id WmiMonitorID gives the names. The two lists come in different
      orders (issue #29: two external monitors had their names swapped), so the order is only a fallback, for a saved
@@ -101,7 +102,7 @@ async function displaysHTML() {
     return `<figure class="cs-scr${d.internal ? ' internal' : ''}" style="--s:${scale};--ar:${d.w}/${d.h}" data-idx="${d.idx}">
       <div class="frame"><img alt="" data-thumb="${d.idx}"><span class="live">${t('live')}</span></div>${d.internal ? '<div class="base"></div>' : '<div class="stand"></div>'}
       <figcaption><b>${esc(d.internal ? t('Laptop screen') : t('External monitor'))}</b><span>${esc(name)}${d.inches ? `, ${d.inches}"` : ''}</span>
-      <span>${[`${d.w} × ${d.h}`, d.hz ? `${d.hz} Hz` : '', d.primary ? t('primary') : ''].filter(Boolean).join(', ')}</span></figcaption></figure>`;
+      <span>${[d.noRes ? '' : `${d.w} × ${d.h}`, d.hz ? `${d.hz} Hz` : '', d.primary ? t('primary') : ''].filter(Boolean).join(', ')}</span></figcaption></figure>`;
   }).join('')}</div>`;
 }
 /* one loop per opening: closing and opening the displays again while a capture was still on its way left the old loop
@@ -111,7 +112,9 @@ async function refreshThumbs(gen = ++thumbGen) {
   if (!live()) return;
   const imgs = $$('img[data-thumb]', sheet);
   for (const img of imgs) { const u = await SH.call('screen_thumb', +img.dataset.thumb, 520); if (!live()) return; if (u) { img.src = u; img.classList.add('on'); } }
-  if (live()) thumbTimer = setTimeout(() => refreshThumbs(gen), 700);
+  /* 4.0.0: macOS / Linux capture once per opening: there each capture starts the system's screenshot tool (macOS asks
+     for Screen Recording, Wayland may flash), not a cheap in-process copy as on Windows */
+  if (live() && SH.caps.os === 'windows') thumbTimer = setTimeout(() => refreshThumbs(gen), 700);
 }
 
 async function html(id) {

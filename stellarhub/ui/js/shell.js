@@ -807,7 +807,7 @@ function sectionHTML(id) {
       ${tog('soundUi', t('Interface'), t('Clicks, tabs, menus, panels, switches and controller moves.'))}
       ${tog('soundAlerts', t('Notifications'), t('Messages, warnings, errors and achievements.'))}
       ${tog('soundTasks', t('Tasks'), t('Scans, loading, refreshing, deleting, undoing and copying.'))}
-      ${tog('soundSystem', t('System'), t('Opening and quitting, administrator mode, updates, controllers, the widget and the keyboard test.'))}
+      ${tog('soundSystem', t('System'), SH.has('admin') ? t('Opening and quitting, administrator mode, updates, controllers, the widget and the keyboard test.') : t('Opening and quitting, updates, controllers, the widget and the keyboard test.'))}
       <div class="set inline"><div class="lbl"><div>${t('Play a sample')}<span>${t('Hear how loud they are.')}</span></div></div><button class="btn sec" data-act="soundsample">${ic('speaker')}${t('Play a sample')}</button></div>`;
     case 'home': return `<h3>${t('Home')}</h3><p>${t('What you see when you open StellarHub.')}</p>
       <div class="set"><div class="lbl">${t('PC view')}</div><div class="vcards" id="vcards">${variantCards()}</div></div>
@@ -830,9 +830,9 @@ function sectionHTML(id) {
       <div class="set">${langPicker()}</div>`;
     case 'general': return `<h3>${t('General')}</h3><p>${t('How the app behaves.')}</p>
       ${!SH.has('autostart') ? '' : state.portable ? `<div class="set-note">${t('This is the portable version: it does not add itself to Windows startup, so it leaves nothing behind on the PC.')}</div>` : tog('startWithWindows', isWin() ? t('Open when Windows starts') : t('Open at sign-in'), t('Starts hidden in the tray, with no window.'))}
-      ${tog('trayOnClose', t('Close to the tray'), t('The X hides the window; StellarHub keeps running in the tray. To quit: right-click the icon > Quit.'))}
+      ${tog('trayOnClose', t('Close to the tray'), SH.caps.os === 'macos' ? t('Closing the window hides it; StellarHub keeps running in the menu bar. To quit: click its icon > Quit.') : SH.caps.os === 'linux' ? t('Closing the window hides it; StellarHub keeps running in the tray. To quit: open its menu > Quit.') : t('The X hides the window; StellarHub keeps running in the tray. To quit: right-click the icon > Quit.'))}
       <div class="set inline"><div class="lbl"><div>${t('Controller navigation')}<span>${t('Use a game controller to move around StellarHub. Turn it off if it gets in the way.')}</span></div></div><button class="toggle${S().gamepadNav !== false ? ' on' : ''}" data-key="gamepadNav" aria-label="${t('Controller navigation')}"><i></i></button></div>
-      ${tog('autoAnalyze', t('Analyze automatically when opening a module'), t('Storage Checker, Super Optimizer, Privacy & Security and Program Updater check the PC as soon as you open them. Off: they show the last results and wait for you to press Analyze.'))}
+      ${tog('autoAnalyze', t('Analyze automatically when opening a module'), isWin() ? t('Storage Checker, Super Optimizer, Privacy & Security and Program Updater check the PC as soon as you open them. Off: they show the last results and wait for you to press Analyze.') : t('Storage Checker and Program Updater check the PC as soon as you open them. Off: they show the last results and wait for you to press Analyze.'))}
       ${!SH.has('optimizer') ? '' : tog('registryCleaner', t('Registry cleaner'), t("Microsoft doesn't usually recommend registry cleaners: Windows doesn't need one to stay fast. You can turn it on if you'd like to use it; everything it changes is backed up and can be undone."))}
       ${tog('confirmDanger', t('Confirm anything that cannot be undone'), t('Everything else always has an undo button.'))}
       <div class="set"><div class="lbl"><div>${t('Live data refresh rate')}<span>${t('Faster is smoother; slower uses less power.')}</span></div></div>${seg('teleRate', [['500', t('Fast')], ['1000', t('Normal')], ['2000', t('Saver')]])}</div>
@@ -843,12 +843,12 @@ function sectionHTML(id) {
       <div class="tools">${TOOLS.map(([k, n, i]) => `<button class="tool" data-tool="${k}"><span class="ti">${ic(i)}</span>${n}</button>`).join('')}</div>`;
     case 'data': return `<h3>${t('Data')}</h3><p>${t('Your settings and the data StellarHub keeps on this PC.')}</p>
       <div class="set inline"><div class="lbl"><div>${t('Export settings')}<span>${t('A .json file to take them to another PC.')}</span></div></div><button class="btn sec" data-act="export">${ic('upload')}${t('Export')}</button></div>
-      <div class="set inline"><div class="lbl"><div>${t('Import settings')}<span>${t('From a file you exported before. What you marked as safe and the switches that belong to this PC (open when Windows starts, always open as administrator) stay as they are.')}</span></div></div><button class="btn sec" data-act="import">${ic('download')}${t('Import')}</button></div>
+      <div class="set inline"><div class="lbl"><div>${t('Import settings')}<span>${isWin() ? t('From a file you exported before. What you marked as safe and the switches that belong to this PC (open when Windows starts, always open as administrator) stay as they are.') : t('From a file you exported before. What you marked as safe and the switch that belongs to this PC (open at sign-in) stay as they are.')}</span></div></div><button class="btn sec" data-act="import">${ic('download')}${t('Import')}</button></div>
       <div class="set inline"><div class="lbl"><div>${t('Data folder')}<span>${t('Settings, logs and quarantine.')}</span></div></div><button class="btn sec" data-act="datadir">${ic('folder')}${t('Open')}</button></div>
       ${extRows('data') /* WP2: Health history (healthHistory switch and Clear) */}
       <div class="set inline"><div class="lbl"><div>${t('Reset settings')}<span>${t('Puts the settings back the way they came. Your scheduled tasks, history and kits are kept. You can undo it.')}</span></div></div><button class="btn danger" data-act="reset">${t('Reset')}</button></div>`;
     case 'keys': return `<h3>${t('Shortcuts')}</h3><p>${t('To get around without the mouse.')}</p>
-      <div class="keys">${[['Ctrl K', t('Search for a tool or action')], ['Ctrl ,', t('Open settings')], [t('Ctrl 1 to 9'), t('Go to a module')], ['Alt ← / Alt →', t('Back and forward')], [t('Mouse side buttons'), t('Back and forward')], ['Esc', t('Close or go back Home')], [t('Double-click the top bar'), t('Maximize or restore')]].filter(([, d], i, a) => i < a.length - 1 || SH.has('customChrome')).map(([k, d]) => `<div><kbd>${k}</kbd><span>${d}</span></div>`).join('')}</div>`;
+      <div class="keys">${[['Ctrl K', t('Search for a tool or action')], ['Ctrl ,', t('Open settings')], [t('Ctrl 1 to 9'), t('Go to a module')], ['Alt ← / Alt →', t('Back and forward')], [t('Mouse side buttons'), t('Back and forward')], ['Esc', t('Close or go back Home')], [t('Double-click the top bar'), t('Maximize or restore')]].filter(([, d], i, a) => i < a.length - 1 || SH.has('customChrome')).map(([k, d]) => `<div><kbd>${SH.caps.os === 'macos' ? k.replace(/\bCtrl\b/g, '⌘').replace(/\bAlt\b/g, '⌥') : k}</kbd><span>${d}</span></div>`).join('')}</div>`;
     case 'admin': return `<h3>${t('Administrator')}</h3><p>${t('Installing drivers, cleaning system files and repairing Windows need administrator rights. Without them, StellarHub runs in limited mode.')}</p>
       <div class="set inline"><div class="lbl"><div>${t('Status')}<span>${state.admin ? t('StellarHub is running as administrator.') : t('You are in normal mode right now.')}</span></div></div>${state.admin ? `<span class="chip ok">${t('Administrator')}</span>` : `<button class="btn pri" data-act="admin">${t('Turn on')}</button>`}</div>
       ${tog('alwaysAdmin', t('Always open as administrator'), state.portable ? t('The portable version asks Windows each time it opens, because it leaves no scheduled task on the PC.')
@@ -866,7 +866,7 @@ function sectionHTML(id) {
       <div class="set inline"><div class="lbl"><div>${t('Created by')}<span>${t('Esteban Arosemena and Claude')}</span></div></div></div>
       <div class="set inline"><div class="lbl"><div>${t('Source code')}<span>${t('Free software under the GNU GPLv3 license.')} github.com/estebanarosemena/StellarHub</span></div></div><button class="btn sec" data-act="github">${ic('external')}${t('Open in GitHub')}</button></div>
       <div class="set"><div class="lbl"><div>${t('Languages')}<span>${t('How much code there is in each.')}</span></div></div><div id="langs" class="langs"><div class="sk" style="height:10px"></div></div></div>
-      <div class="set inline"><div class="lbl"><div>${t('Built with')}<span>${t('Python, pywebview and WebView2; three.js for the 3D model; Unbounded and Onest fonts.')}</span></div></div></div>
+      <div class="set inline"><div class="lbl"><div>${t('Built with')}<span>${isWin() ? t('Python, pywebview and WebView2; three.js for the 3D model; Unbounded and Onest fonts.') : t('Python, pywebview and {engine}; three.js for the 3D model; Unbounded and Onest fonts.', { engine: SH.caps.os === 'macos' ? 'WebKit' : 'Qt WebEngine' })}</span></div></div></div>
       <div class="set inline"><div class="lbl"><div>${t('Sounds')}<span>${t('Orbital, an original set made for StellarHub (CC0). The soft hover sound is based on “UI hover” by unfa on Freesound (CC0).')}</span></div></div><button class="btn sec" data-act="freesound">${ic('external')}Freesound</button></div>
       <div class="set inline"><div class="lbl"><div>${t('Notification sound')}<span>${t('The notification sound is “UI_Single_Set 2_01” from “UI Utility Pack Vol 1” by JC Sounds on OpenGameArt, licensed under CC BY 4.0; trimmed, faded and loudness-normalized.')}</span></div></div><button class="btn sec" data-act="jcsounds">${ic('external')}OpenGameArt</button></div>
       ${extRows('about') /* 3.1: LibreHardwareMonitorLib and PawnIO (js/cputemp.js) */}
@@ -952,7 +952,7 @@ async function runAct(a) {
   }
   else if (a === 'widget' && SH.toggleWidget) SH.toggleWidget();
   else if (a === 'secreset' || a === 'secresetno' || a === 'secresetgo') secReset(a);
-  else if (a === 'datadir') { if (await SH.call('open_data_dir') === undefined) toast(SH.t('This only works inside the app.')); }
+  else if (a === 'datadir') { const r = await SH.call('open_data_dir'); if (r === undefined) toast(SH.t('This only works inside the app.')); else if (r === false) toast(SH.t("Couldn't open the folder.")); }
   else if (a === 'export') { const p = await SH.call('export_settings'); if (p) toast(SH.t('Settings exported.')); }
   else if (a === 'import') {
     const d = await SH.call('import_settings'); if (d === false) toast(SH.t('That file has no valid settings.'));
@@ -980,7 +980,7 @@ async function runAct(a) {
     applyAll(); showSection(secOn);
     toast(SH.t('Settings reset. Your routines, history and kits were kept.'), { action: { label: SH.t('Undo'), sound: 'undo', run: async () => {
       await SH.call('settings_set', old); Object.assign(state.settings, old); applyAll(); showSection(secOn);
-      if (old.startWithWindows) SH.call('set_autostart', true).then(r => { if (r === false) toast(SH.t('Windows did not allow changing automatic startup.')); });
+      if (old.startWithWindows) SH.call('set_autostart', true).then(r => { if (r === false) toast(autostartRefused()); });
       if (old.alwaysAdmin) alwaysAdminOn();
     } }, ms: 7000 });
   }
@@ -1044,7 +1044,7 @@ function applySetting(key, val) {
   if (['theme', 'density', 'corners', 'twinkle', 'shooting', 'quickActions', 'countUp'].includes(key)) applyLook();
   if (key === 'zoom') applyZoom();
   if (key === 'colorMode') SH.applyMode();
-  if (key === 'startWithWindows') SH.call('set_autostart', !!val).then(r => { if (r === false) toast(SH.t('Windows did not allow changing automatic startup.')); });
+  if (key === 'startWithWindows') SH.call('set_autostart', !!val).then(r => { if (r === false) toast(autostartRefused()); });
   if (key === 'teleRate' && SH.tele.setRate) SH.tele.setRate(+val);
   if (key === 'registryCleaner' && val) toast(SH.t('The Registry tab is now in Super Optimizer. Every fix is backed up; you can restore it from Settings > Backups and restore.'));
   if (key === 'lightMode') SH.setSetting('batterySaver', val !== 'never');  /* the old yes/no stays in step */
@@ -1178,7 +1178,10 @@ const isAutoZoom = () => S().zoom === 'auto' || !ZOOMS.some(z => z[0] === String
 function applyZoom() {
   const z = effectiveZoom(); paintZoomNote(); SH.zoom = { wanted: isAutoZoom() ? 'auto' : +S().zoom, effective: z, capped: !!zoomCapped };
   if (z === curZoom && SH.booted) return;
-  curZoom = z; SH.call('set_zoom', z);
+  curZoom = z;
+  /* 4.0.0: macOS / Linux have no zoom of the web view yet (platform window.zoom answers False): the page stays at 100 %,
+     so the window is measured as it is (curZoom 1), or Automatic would take it for bigger than it is */
+  const r = SH.call('set_zoom', z); if (!isWin()) Promise.resolve(r).then(ok => { if (ok === false) curZoom = 1; });
 }
 function applyLook() {
   const st = S(); ROOT.dataset.theme = st.theme; ROOT.dataset.density = st.density; ROOT.dataset.int = SH.effInt(); ROOT.dataset.corners = st.corners;
@@ -1354,13 +1357,18 @@ SH.on('boot', () => requestAnimationFrame(placeToasts));
    Windows ([WinError 5], in any language) reads as a plain sentence, with the technical part (a path, a registry key)
    as a small second line. */
 const ACCESS_DENIED = /\[WinError 5\]|Access is denied|Acceso denegado|Acesso negado|Accesso negato|Accès refusé|Acc[eè]s refus[ée]|拒绝访问|アクセスが拒否/i;
+/* 4.0.0: macOS / Linux say it as errno 13 / EPERM ("[Errno 13] Permission denied: '/etc/x'") */
+const POSIX_DENIED = /\[Errno (13|1)\]|Permission denied|Operation not permitted/;
+const autostartRefused = () => isWin() ? SH.t('Windows did not allow changing automatic startup.') : SH.t('{os} did not allow changing automatic startup.', { os: SH.osFamily() });
 function toastText(span, text) {
   text = String(text == null ? '' : text);
+  const win = !SH.caps || SH.caps.os === 'windows';   // also before caps arrive (and in tests/test_ui_dialogs.py)
   let main = text, tech = '';
-  if (ACCESS_DENIED.test(text)) {
+  if (ACCESS_DENIED.test(text) || (!win && POSIX_DENIED.test(text))) {
     /* "Nothing was fixed: HKLM\…\x.exe: [WinError 5] Access is denied" -> "Nothing was fixed. Windows denied access." */
     const i = text.indexOf(':'), lead = i > 0 && i < 90 && !/[\\/[]/.test(text.slice(0, i)) ? text.slice(0, i).trim() : '';
-    main = lead ? `${lead.replace(/[.。]$/, '')}. ${SH.t('Windows denied access.')}` : SH.t('Windows denied access.');
+    const said = win ? SH.t('Windows denied access.') : SH.t('{os} denied access.', { os: SH.osFamily() });
+    main = lead ? `${lead.replace(/[.。]$/, '')}. ${said}` : said;
     tech = (lead ? text.slice(i + 1) : text).trim();
   }
   span.title = text;

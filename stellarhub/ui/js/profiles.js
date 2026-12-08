@@ -246,11 +246,11 @@ SH.on('opensheet', d => {
 let secEl = null, picking = null;
 SH.on('profile', () => { paintPill(); paintPop(); if (secEl && secEl.isConnected) paintSection(); });
 
-/* ---------- the palette ---------- */
+/* ---------- the palette (4.0.0: only where Profiles exist, caps.py) ---------- */
 SH.actions.add([
-  { t: t('Switch to the Gaming profile'), ic: 'pfgame', when: () => state.profile !== 'gaming', run: () => choose('gaming') },
-  { t: t('Switch to the Quiet profile'), ic: 'pfquiet', when: () => state.profile !== 'quiet', run: () => choose('quiet') },
-  { t: t('Back to the Normal profile'), ic: 'pfnormal', when: () => !!state.profile && state.profile !== 'normal', run: () => choose('normal') },
+  { t: t('Switch to the Gaming profile'), ic: 'pfgame', cap: 'profiles', when: () => state.profile !== 'gaming', run: () => choose('gaming') },
+  { t: t('Switch to the Quiet profile'), ic: 'pfquiet', cap: 'profiles', when: () => state.profile !== 'quiet', run: () => choose('quiet') },
+  { t: t('Back to the Normal profile'), ic: 'pfnormal', cap: 'profiles', when: () => !!state.profile && state.profile !== 'normal', run: () => choose('normal') },
 ]);
 
 /* ---------- Settings > Profiles ---------- */

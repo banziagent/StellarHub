@@ -352,13 +352,17 @@ function drawScreen() {
   const deg = k => { const x = fin(v[k]); return x == null ? '—' : Math.round(x) + ' °C'; };
   gauge(160, 268, 76, cpu, SH.t('Processor'), deg('cpuTemp')); gauge(370, 268, 76, gpu, SH.t('Graphics'), deg('gpuTemp'));
   // memory bars
-  const bar = (y, label, used, total, unit) => {
+  /* note: a sentence instead of the value and no bar (4.0.0: video memory shared with the system, as Home's Mosaic says) */
+  const bar = (y, label, used, total, unit, note) => {
     g.textAlign = 'left'; g.fillStyle = 'rgba(232,237,246,.55)'; g.font = FONT(500, 14); g.fillText(label, 478, y);
+    if (note) { g.fillStyle = 'rgba(232,237,246,.8)'; g.font = FONT(500, 15); g.fillText(note, 478, y + 23, 210); return; }
     g.fillStyle = '#f2f5fb'; g.font = FONT(600, 17); g.fillText(used == null ? '—' : `${used >= 100 ? Math.round(used) : SH.fmt1(used)}${total ? ' / ' + Math.round(total) : ''} ${unit}`, 478, y + 23);
     g.fillStyle = 'rgba(160,190,240,.13)'; g.beginPath(); g.roundRect(478, y + 33, 150, 6, 3); g.fill();
     if (used != null && total) { g.fillStyle = b; g.beginPath(); g.roundRect(478, y + 33, Math.max(6, 150 * clamp(used / total, 0, 1)), 6, 3); g.fill(); }
   };
-  bar(178, SH.t('Memory'), fin(v.ram), fin(v.ramTotal), 'GB'); bar(246, SH.t('Video memory'), fin(v.vram), fin(v.vramTotal), 'GB'); bar(314, SH.sysDriveName(), fin(v.diskUsed), fin(v.diskTotal), 'GB');
+  bar(178, SH.t('Memory'), fin(v.ram), fin(v.ramTotal), 'GB');
+  bar(246, SH.t('Video memory'), fin(v.vram), fin(v.vramTotal), 'GB', SH.sharedVram() ? SH.t('shared with the system') : null);
+  bar(314, SH.sysDriveName(), fin(v.diskUsed), fin(v.diskTotal), 'GB');
   g.textAlign = 'left'; g.fillStyle = 'rgba(232,237,246,.5)'; g.font = FONT(500, 14); g.fillText(fin(v.cpuFreq) != null ? `CPU ${SH.fmt1(v.cpuFreq)} GHz` : 'CPU —', 478, 404);
   // right card: fans, network, battery
   const row = (y, label, val) => { g.textAlign = 'left'; g.fillStyle = 'rgba(232,237,246,.6)'; g.font = FONT(500, 16); g.fillText(label, 704, y); g.textAlign = 'right'; g.fillStyle = '#f2f5fb'; g.font = FONT(600, 18); g.fillText(val, 952, y); };

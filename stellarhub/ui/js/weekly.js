@@ -99,7 +99,7 @@ function runTip(tip, h) {
     if (SH.health && typeof SH.health.open === 'function') { SH.health.open(); return; }
     SH.emit('opensheet', { kind: 'health' });
     if (!h.open) return;   /* replaced by the health sheet */
-    tip = { go: 'monitor', tab: 'health' };
+    tip = { go: 'monitor', tab: SH.has && !SH.has('monitor.health') ? 'overview' : 'health' };   /* 4.0.0: no such tab on macOS / Linux */
   }
   SH.sound.claim();   /* the view it opens makes the sound */
   h.close();

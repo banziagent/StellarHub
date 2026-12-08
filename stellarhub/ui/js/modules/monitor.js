@@ -324,7 +324,9 @@ R.overview = (el, t) => {
       <div class="pair"><div><i style="background:var(--accent2)"></i>${_t('{v} MB/s read', { v: '<b id="oRd">–</b>' })}</div><div><i style="background:var(--accent)"></i>${_t('{v} MB/s write', { v: '<b id="oWr">–</b>' })}</div></div>${cv('oDiskCh')}</div>
   </div>`;
   num(t, S(el, 'oCpu'), v => v.cpu); num(t, S(el, 'oFreq'), v => v.cpuFreq, fmt1); num(t, S(el, 'oCt'), v => v.cpuTemp);
-  S(el, 'oCt').title = why.cpuTemp();
+  /* 4.0.0: macOS / Linux explain a missing temperature only while it is missing (Linux reads it on most PCs) */
+  if (SH.caps.os === 'windows') S(el, 'oCt').title = why.cpuTemp();
+  else fn(t, v => { const w = nil(v.cpuTemp) ? why.cpuTemp() : ''; if (S(el, 'oCt').title !== w) S(el, 'oCt').title = w; });
   chart(t, S(el, 'oCpuCh'), { series: [{ key: 'cpu', col: 'accent', fill: true, label: 'CPU' }] });
   $$('#oThr b', el).forEach((b, i) => bar(t, b, v => (v.threads || [])[i], 'y'));
   arc(t, S(el, 'oGA'), v => v.gpu / 100, 235.6, 314.2); num(t, S(el, 'oGV'), v => v.gpu);
@@ -436,7 +438,7 @@ R.gpu = (el, t) => {
   arc(t, S(el, 'gGA'), v => v.gpu / 100, 235.6, 314.2); num(t, S(el, 'gGV'), v => v.gpu);
   num(t, S(el, 'gT'), v => v.gpuTemp); num(t, S(el, 'gP'), v => v.gpuPower); num(t, S(el, 'gC'), v => v.gpuClock, fmt1); num(t, S(el, 'gFn'), v => v.fanGpu); fan(t, S(el, 'gFan'), v => (v.fanGpu || 0) * 40);
   fn(t, v => {
-    S(el, 'gFnW').textContent = nil(v.fanGpu) ? SH.notReported() : _t('automatic'); S(el, 'gFnW').title = why.fan;
+    S(el, 'gFnW').textContent = nil(v.fanGpu) ? SH.notReported() : _t('automatic'); S(el, 'gFnW').title = SH.caps.os !== 'windows' && !nil(v.fanGpu) ? '' : why.fan;
     const st = S(el, 'gState'), msg = why.gpuState[v.gpuState] || '';
     if (st.textContent !== msg) { st.textContent = msg; st.hidden = !msg; }
     const nt = S(el, 'gINote'), note = iNote(igpu, v); if (nt.textContent !== note) nt.textContent = note;
@@ -535,11 +537,13 @@ R.disks = (el, t) => {
     const card = (x, i) => {
       const ok = okOf(x), title = many ? `<p class="dname">${esc(short(x.name) || _t('Disk {n}', { n: x.id ?? i }))}${String(x.id) === String(sysNo) ? ` <em>${_t('system')}</em>` : ''}</p>` : '';
       const temp = nil(x.temp) ? null : x.tempLimit ? _t('{t} °C, warning at {max} °C', { t: x.temp, max: x.tempLimit }) : x.tempMax ? _t('{t} °C, max {max} °C', { t: x.temp, max: x.tempMax }) : `${x.temp} °C`;
-      /* macOS / Linux: SMART needs administrator rights there; the system's own status (a neutral ring when it has
-         none) and the temperature the drive itself reports (Linux: NVMe, SATA with drivetemp) */
-      if (SH.caps.os !== 'windows') {
-        const known = ok || (x.health || '').toLowerCase() === 'unhealthy';
-        return `<div class="dcard">${title}<div class="health-big">${ring('dRing' + i, ok ? 'var(--ok)' : known ? 'var(--warn)' : 'var(--accent)')}<div><b>${ok ? _t('Good') : esc(_t(x.health || 'Unknown'))}</b><span>${_t('{os} gives StellarHub no SMART data for this drive (wear, errors) without administrator rights.', { os: SH.osFamily() })}</span></div></div>${temp ? `<dl class="spec"><dt>${_t('Temperature')}</dt><dd>${temp}</dd></dl>` : ''}</div>`;
+      /* macOS / Linux: SMART needs administrator rights there; the system's own status (a neutral ring and "Not
+         available" when it has none) and the temperature the drive itself reports (Linux: NVMe, SATA with drivetemp).
+         A drive whose SMART could be read without root (Linux: smartctl when allowed, or UDisks: x.smart) gets the
+         full card below */
+      if (SH.caps.os !== 'windows' && !x.smart) {
+        const known = ok || /^(unhealthy|warning)$/.test((x.health || '').toLowerCase());
+        return `<div class="dcard">${title}<div class="health-big">${ring('dRing' + i, ok ? 'var(--ok)' : known ? 'var(--warn)' : 'var(--accent)')}<div><b>${ok ? _t('Good') : known ? esc(_t(x.health)) : _t('Not available')}</b><span>${_t('{os} gives StellarHub no SMART data for this drive (wear, errors) without administrator rights.', { os: SH.osFamily() })}</span></div></div>${temp ? `<dl class="spec"><dt>${_t('Temperature')}</dt><dd>${temp}</dd></dl>` : ''}</div>`;
       }
       /* a drive that keeps no SMART data (USB flash drives, memory cards): Windows' own status, and no made-up 0 °C or
          "100% of its lifespan left" (issue #28) */

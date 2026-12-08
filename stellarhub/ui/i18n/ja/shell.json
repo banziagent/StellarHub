@@ -482,5 +482,14 @@
   "Match the light or dark setting of {os}": "{os} のライトまたはダークの設定に合わせる",
   "Same as the system: {lang}": "システムと同じ: {lang}",
   "Open at sign-in": "サインイン時に開く",
-  "What is taking up the disk": "ディスクを占めているもの"
+  "What is taking up the disk": "ディスクを占めているもの",
+  "Opening and quitting, updates, controllers, the widget and the keyboard test.": "起動と終了、更新、コントローラー、ウィジェット、キーボード テスト。",
+  "From a file you exported before. What you marked as safe and the switch that belongs to this PC (open at sign-in) stay as they are.": "以前エクスポートしたファイルから読み込みます。安全としてマークした項目と、この PC 固有の設定（サインイン時に開く）はそのまま残ります。",
+  "Couldn't open the folder.": "フォルダーを開けませんでした。",
+  "{os} did not allow changing automatic startup.": "{os} で自動起動の変更が許可されませんでした。",
+  "{os} denied access.": "{os} によってアクセスが拒否されました。",
+  "Closing the window hides it; StellarHub keeps running in the menu bar. To quit: click its icon > Quit.": "ウィンドウを閉じると隠れ、StellarHub はメニュー バーで動作し続けます。終了するには: アイコンをクリック > 終了。",
+  "Closing the window hides it; StellarHub keeps running in the tray. To quit: open its menu > Quit.": "ウィンドウを閉じると隠れ、StellarHub は通知領域で動作し続けます。終了するには: メニューを開く > 終了。",
+  "Storage Checker and Program Updater check the PC as soon as you open them. Off: they show the last results and wait for you to press Analyze.": "ストレージ分析とプログラム更新は、開いた時点で PC をチェックします。オフ: 前回の結果を表示し、[分析] を押すまで待ちます。",
+  "Python, pywebview and {engine}; three.js for the 3D model; Unbounded and Onest fonts.": "Python、pywebview、{engine}。3D モデルには three.js、フォントは Unbounded と Onest。"
 }

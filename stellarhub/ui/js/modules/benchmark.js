@@ -853,11 +853,19 @@ const MEM = {
 
 /* ---------- disk ---------- */
 const DK = { drives: null, drive: null, size: 1024 };
+/* 4.0.0: the system's drive when the engine lists none: "C:" on Windows, the root "/" on macOS / Linux (the engine's
+   `letter` is the mount point there) */
+const sysDrive = () => SH.caps.os === 'windows' ? 'C:' : '/';
+/* a drive's label beside its letter. macOS / Linux: the engine falls back to the mount's name when the volume has no
+   label ("/" for the root): not repeated ("/ /, 200 GB free") */
+const driveLabel = d => SH.caps.os === 'windows' || !d.label ? d.label : d.label === d.letter || d.label === SH.path.base(d.letter) ? '' : d.label;
 const DISK = {
   icon: 'ssd', title: t('Disk'), hw: () => comp('ssd').title,
   opts: `<label class="field bm-sel">${ic('ssd')}<select data-drive><option>…</option></select></label><div class="seg bm-size" data-size><span class="ind"></span>${[[256, '256 MB'], [1024, '1 GB'], [4096, '4 GB']].map(([v, n]) => `<button data-v="${v}"${v === 1024 ? ' class="on"' : ''}>${n}</button>`).join('')}</div>`,
   side: `<div class="pan bm-note" data-asm><h4>${t('How it is measured')}</h4><p>${SH.caps.os === 'windows' ? t('Like CrystalDiskMark: a temporary file on the chosen drive, read and written without the Windows cache. It is deleted when the test ends, also if you cancel.') : t('Like CrystalDiskMark: a temporary file on the chosen drive, read and written without the system’s cache. It is deleted when the test ends, also if you cancel.')}</p></div>`,
-  histSub: r => t('{drive} drive, {a} MB/s read', { drive: r.drive || '', a: fmtV(r.tests && r.tests.seq_q8 && r.tests.seq_q8.read) }),
+  /* 4.0.0: a mount point ("/", "/media/usb") is no "drive" in a sentence */
+  histSub: r => (SH.path.posix(r.drive) ? t('{drive}, {a} MB/s read', { drive: r.drive, a: fmtV(r.tests && r.tests.seq_q8 && r.tests.seq_q8.read) })
+    : t('{drive} drive, {a} MB/s read', { drive: r.drive || '', a: fmtV(r.tests && r.tests.seq_q8 && r.tests.seq_q8.read) })),
   idle: () => DISK.grid(null) + `<div class="bm-last faint">${ic('info')}${t('Pick a drive and a file size, then run the test. Bigger files are less flattered by the drive cache.')}</div>`,
   grid(r, live) {
     const T = (r && r.tests) || {}; const mx = 7000;
@@ -878,17 +886,17 @@ const DISK = {
       if (RUN && DK.drives) return;
       /* the sample drives only outside the app: when the engine could not list them, the real app offered a made-up
          "D: Games" (the test then failed on a drive that is not there); now the system drive, free space unknown */
-      DK.drives = Array.isArray(L) && L.length ? L : REAL ? [{ letter: 'C:', label: '', free: null, total: null, system: true }]
+      DK.drives = Array.isArray(L) && L.length ? L : REAL ? [{ letter: sysDrive(), label: '', free: null, total: null, system: true }]
         : [{ letter: 'C:', label: 'Windows', free: 361e9, total: 953e9, system: true }, { letter: 'D:', label: 'Games', free: 412e9, total: 1000e9, system: false }];
       if (!DK.drives.some(d => d.letter === DK.drive)) DK.drive = '';
-      DK.drive = DK.drive || (DK.drives[0] || {}).letter || 'C:';
-      sel.innerHTML = DK.drives.map(d => `<option value="${esc(d.letter)}"${d.letter === DK.drive ? ' selected' : ''}>${esc(d.free == null ? d.letter : d.label ? t('{drive} {label}, {free} free', { drive: d.letter, label: d.label, free: SH.fmtBytes(d.free) }) : t('{drive}, {free} free', { drive: d.letter, free: SH.fmtBytes(d.free) }))}</option>`).join('');
+      DK.drive = DK.drive || (DK.drives[0] || {}).letter || sysDrive();
+      sel.innerHTML = DK.drives.map(d => `<option value="${esc(d.letter)}"${d.letter === DK.drive ? ' selected' : ''}>${esc(d.free == null ? d.letter : driveLabel(d) ? t('{drive} {label}, {free} free', { drive: d.letter, label: driveLabel(d), free: SH.fmtBytes(d.free) }) : t('{drive}, {free} free', { drive: d.letter, free: SH.fmtBytes(d.free) }))}</option>`).join('');
       sel.dispatchEvent(new Event('change'));
     };
     readDrives(); DK.reread = () => { if (!RUN && sel.isConnected) readDrives(); };
   },
   async exec(body, L, setCur) {
-    const drive = DK.drive || 'C:';
+    const drive = DK.drive || sysDrive();
     const j = engineJob('disk', [drive, DK.size, 1], m => { const d = m.data || {};
       if (d.phase === 'prepare') liveSet(body, { k: t('Writing a {size} test file on {drive}', { size: DK.size >= 1024 ? `${DK.size / 1024} GB` : `${DK.size} MB`, drive }), v: d.rate, u: 'MB/s', p: m.pct });
       else { const code = (DT.find(x => x[0] === d.phase) || [, ''])[1]; liveSet(body, { k: `${code} ${d.kind === 'write' ? t('write') : t('read')}`, v: d.rate ?? d.value, u: 'MB/s', p: m.pct });

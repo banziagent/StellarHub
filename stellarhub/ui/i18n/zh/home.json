@@ -108,5 +108,8 @@
   "Show the next graphics card": "显示下一张显卡",
   "{n} graphics cards": "{n} 张显卡",
   "GB free": "GB 可用",
-  "shared with the system": "与系统共享"
+  "shared with the system": "与系统共享",
+  "Looks for program updates. Nothing changes: you review each result.": "查找程序更新。不会更改任何内容：每个结果都由你来查看。",
+  "Check everything: program updates": "全部检查：程序更新",
+  "Disks, temperatures and free space over time": "磁盘、温度和可用空间的变化"
 }

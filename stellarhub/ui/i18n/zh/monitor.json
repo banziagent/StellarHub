@@ -370,5 +370,6 @@
   "{os} does not show where that program is located.": "{os} 未显示该程序的位置。",
   "The system needs it": "系统需要它",
   "Try the program name or its file name.": "试试程序名或其文件名。",
-  "{os} did not allow closing {name}.": "{os} 不允许关闭 {name}。"
+  "{os} did not allow closing {name}.": "{os} 不允许关闭 {name}。",
+  "Not available": "不可用"
 }

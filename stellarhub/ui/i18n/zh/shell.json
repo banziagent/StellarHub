@@ -482,5 +482,14 @@
   "Match the light or dark setting of {os}": "跟随 {os} 的浅色或深色设置",
   "Same as the system: {lang}": "跟随系统：{lang}",
   "Open at sign-in": "登录时启动",
-  "What is taking up the disk": "磁盘空间被什么占用"
+  "What is taking up the disk": "磁盘空间被什么占用",
+  "Opening and quitting, updates, controllers, the widget and the keyboard test.": "打开和退出、更新、手柄、小组件和键盘测试。",
+  "From a file you exported before. What you marked as safe and the switch that belongs to this PC (open at sign-in) stay as they are.": "从之前导出的文件导入。你标记为安全的项目以及本机专属的选项（登录时启动）保持不变。",
+  "Couldn't open the folder.": "无法打开文件夹。",
+  "{os} did not allow changing automatic startup.": "{os} 不允许更改自动启动。",
+  "{os} denied access.": "{os} 拒绝了访问。",
+  "Closing the window hides it; StellarHub keeps running in the menu bar. To quit: click its icon > Quit.": "关闭窗口只会隐藏它，StellarHub 继续在菜单栏中运行。要退出：点击它的图标 > 退出。",
+  "Closing the window hides it; StellarHub keeps running in the tray. To quit: open its menu > Quit.": "关闭窗口只会隐藏它，StellarHub 继续在系统托盘中运行。要退出：打开它的菜单 > 退出。",
+  "Storage Checker and Program Updater check the PC as soon as you open them. Off: they show the last results and wait for you to press Analyze.": "存储分析和程序更新会在打开时立即检查电脑。关闭时：它们显示上次的结果，等你点击“扫描”。",
+  "Python, pywebview and {engine}; three.js for the 3D model; Unbounded and Onest fonts.": "Python、pywebview 和 {engine}；3D 模型使用 three.js；字体为 Unbounded 和 Onest。"
 }

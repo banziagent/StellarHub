@@ -1641,12 +1641,13 @@ def _compare(s):
             changes.append([p, dd, df])
     changes.sort(key=lambda c: abs(c[1]), reverse=True)
     picked = []
+    sep = os.sep   # "\\" on Windows, as always; "/" on macOS and Linux
     for p, dd, df in changes:
-        pl = p.lower().rstrip("\\") + "\\"
+        pl = p.lower().rstrip(sep) + sep
         # if a subfolder already explains almost all of the change, the parent folder is redundant
         if any(q.lower().startswith(pl) and abs(qd) >= abs(dd) * .8 for q, qd, _ in picked):
             continue
-        picked = [x for x in picked if not (pl.startswith(x[0].lower().rstrip("\\") + "\\") and abs(dd) >= abs(x[1]) * .8)] + [[p, dd, df]]
+        picked = [x for x in picked if not (pl.startswith(x[0].lower().rstrip(sep) + sep) and abs(dd) >= abs(x[1]) * .8)] + [[p, dd, df]]
         if len(picked) >= 14:
             break
     picked.sort(key=lambda c: abs(c[1]), reverse=True)

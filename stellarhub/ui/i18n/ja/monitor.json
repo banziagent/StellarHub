@@ -370,5 +370,6 @@
   "{os} does not show where that program is located.": "{os} はそのプログラムの場所を示しません。",
   "The system needs it": "システムに必要",
   "Try the program name or its file name.": "プログラム名かそのファイル名で試してください。",
-  "{os} did not allow closing {name}.": "{os} は {name} を閉じることを許可しませんでした。"
+  "{os} did not allow closing {name}.": "{os} は {name} を閉じることを許可しませんでした。",
+  "Not available": "利用できません"
 }

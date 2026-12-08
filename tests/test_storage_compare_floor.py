@@ -54,6 +54,17 @@ class CompareNearTheFloor(unittest.TestCase):
         self.assertEqual([c[0] for c in ch], [x])
         self.assertGreaterEqual(ch[0][1], 3 * GB - 256 * MB)
 
+    def test_a_parent_explained_by_its_subfolder_is_left_out(self):
+        """The folder that grew by about what one of its subfolders grew is redundant: only the subfolder is listed.
+        4.0.0: the paths are this system's ("/" on macOS / Linux, where it compared with "\\" and kept both)."""
+        root = 500 * GB
+        a, b = os.path.join(self.t, "Videos"), os.path.join(self.t, "Videos", "Clips")
+        prev = {"v": 2, "target": self.t, "when": 1, "size": root, "files": 10,
+                "dirs": {self.t: [root, 10], a: [10 * GB, 5], b: [8 * GB, 3]}, "big": []}
+        last = {"v": 2, "target": self.t, "when": 2, "size": root, "files": 10,
+                "dirs": {self.t: [root, 10], a: [14 * GB, 6], b: [12 * GB, 4]}, "big": []}
+        self.assertEqual([c[0] for c in self.snaps(prev, last)["changes"]], [b])
+
     def test_dropping_under_the_floor_shows_the_real_change(self):
         """Two real scans: a folder of 70 MB (over the 50 MB floor) goes down to 40 MB, another one is deleted."""
         def size(p, n):

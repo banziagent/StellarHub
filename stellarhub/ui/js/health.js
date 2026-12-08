@@ -98,14 +98,16 @@ async function load(range, entrance) {
   c.h.update(body => paint(body, c.s, entrance));
   card();   /* the chip on Home follows what the sheet shows */
 }
+/* Live Monitor's Health tab (Windows' event log) does not exist on macOS / Linux (caps monitor.health): its overview */
+const monTab = () => SH.has('monitor.health') ? 'health' : 'overview';
 function open(origin) {
-  if (!SH.minisheet) { SH.go('monitor', { tab: 'health' }); return null; }
+  if (!SH.minisheet) { SH.go('monitor', { tab: monTab() }); return null; }
   const c = { range: '30d', s: null };
   c.h = SH.minisheet.open({
     id: 'health', icon: 'ssd', title: t('Health over time'), sub: '', origin,
     head(el) { el.innerHTML = headHTML(c.range); requestAnimationFrame(() => { const sg = $('.hl-seg', el); if (sg && SH.placeSeg) SH.placeSeg(sg, true); }); },
     body(el) { el.innerHTML = '<div class="hl-wait"><span class="sk"></span><span class="sk"></span><span class="sk"></span></div>'; },
-    actions: [{ label: t('Open Live Monitor'), icon: 'monitor', run() { if (SH.sound.claim) SH.sound.claim(); setTimeout(() => SH.go('monitor', { tab: 'health' }), 160 * SH.motion()); } },
+    actions: [{ label: t('Open Live Monitor'), icon: 'monitor', run() { if (SH.sound.claim) SH.sound.claim(); setTimeout(() => SH.go('monitor', { tab: monTab() }), 160 * SH.motion()); } },
       { label: t('Close'), pri: true }],
     onClose() { if (cur === c) cur = null; },
   });

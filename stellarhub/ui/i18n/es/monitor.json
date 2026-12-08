@@ -370,5 +370,6 @@
   "{os} does not show where that program is located.": "{os} no muestra dónde está ese programa.",
   "The system needs it": "El sistema lo necesita",
   "Try the program name or its file name.": "Prueba con el nombre del programa o el de su archivo.",
-  "{os} did not allow closing {name}.": "{os} no permitió cerrar {name}."
+  "{os} did not allow closing {name}.": "{os} no permitió cerrar {name}.",
+  "Not available": "No disponible"
 }
