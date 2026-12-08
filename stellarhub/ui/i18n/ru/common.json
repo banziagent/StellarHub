@@ -13,5 +13,8 @@
   "Last analysis: {when}": "Последний анализ: {when}",
   "Sort ascending": "Сортировать по возрастанию",
   "Sort descending": "Сортировать по убыванию",
-  "Back to the usual order": "Вернуть обычный порядок"
+  "Back to the usual order": "Вернуть обычный порядок",
+  "{os} does not report it": "{os} не сообщает",
+  "macOS does not let apps read the processor temperature without administrator rights.": "macOS не позволяет приложениям читать температуру процессора без прав администратора.",
+  "Linux reports no processor temperature on this PC: no hardware sensor driver gives one. Loading the processor’s sensor module (coretemp for Intel, k10temp for AMD) usually makes it appear.": "Linux не сообщает температуру процессора на этом ПК: её не даёт ни один драйвер датчиков. Обычно она появляется после загрузки модуля датчиков процессора (coretemp для Intel, k10temp для AMD)."
 }

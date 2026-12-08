@@ -223,5 +223,19 @@
   "That copy is the same file as the one you keep, so it was not deleted.": "このコピーは残すファイルと同じファイルのため、削除しませんでした。",
   "It changed since the search: it is no longer the same as the copy you keep.": "検索後に変更されたため、残すコピーと同じではなくなりました。",
   "Show in Finder": "Finder で表示",
-  "Show in the folder": "フォルダーで表示"
+  "Show in the folder": "フォルダーで表示",
+  "Every folder was listed one by one.": "フォルダーを 1 つずつ一覧にしました。",
+  "The map uses each file's real size. Space on disk can differ: small files fill whole blocks, compressed and sparse files take less.": "マップは各ファイルの実際のサイズを使います。ディスク上の使用量は異なる場合があります。小さなファイルはブロック全体を使い、圧縮ファイルやスパースファイルはより少なくなります。",
+  "Folders this user is not allowed to read.": "このユーザーが読み取りを許可されていないフォルダー。",
+  "Send to the Trash": "ゴミ箱に移動",
+  "Move it to the Trash?": "ゴミ箱に移動しますか?",
+  "Move to Trash": "移動する",
+  "Couldn't send it to the Trash.": "ゴミ箱に移動できませんでした。",
+  "{name} sent to the Trash": "{name} をゴミ箱に移動しました",
+  "{name} sent to the Trash.": "{name} をゴミ箱に移動しました。",
+  "Compares by size, then by a hash of the start and end, and finally by the full content. It skips the system’s folders, the Trash, caches and program folders, where identical files are needed.": "サイズで比べ、次に先頭と末尾のハッシュ、最後に内容全体で比べます。システムのフォルダー、ゴミ箱、キャッシュ、プログラムのフォルダーは、同じファイルが必要なため対象外です。",
+  "Pick which one to keep. The others go to the Trash.": "残すものを選んでください。ほかはゴミ箱に移動します。",
+  "Duplicate copies sent to the Trash": "重複したコピーをゴミ箱に移動しました",
+  "{size} sent to the Trash.": "{size} をゴミ箱に移動しました。",
+  "Restored {n} of {total}. The rest are in the Trash.": "{total} 件中 {n} 件を元に戻しました。残りはゴミ箱にあります。"
 }

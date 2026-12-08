@@ -240,5 +240,18 @@
   "The microphone was disconnected": "Il microfono è stato scollegato",
   "The test stopped. Plug it in again or choose another microphone, then try again.": "Il test si è fermato. Ricollegalo o scegli un altro microfono, poi riprova.",
   "The camera was disconnected": "La fotocamera è stata scollegata",
-  "The test stopped. Plug it in again or choose another camera, then try again.": "Il test si è fermato. Ricollegala o scegli un'altra fotocamera, poi riprova."
+  "The test stopped. Plug it in again or choose another camera, then try again.": "Il test si è fermato. Ricollegala o scegli un'altra fotocamera, poi riprova.",
+  "{os} uses {layout}": "{os} usa {layout}",
+  "{os} uses {layout}, not this one": "{os} usa {layout}, non questo",
+  "While the test runs, StellarHub ignores its own shortcuts. Hold Esc for a second to exit. The system keeps some shortcuts and the Fn key for itself.": "Durante il test, StellarHub ignora le proprie scorciatoie. Tieni premuto Esc per un secondo per uscire. Il sistema riserva a sé alcune scorciatoie e il tasto Fn.",
+  "Access to the microphone was denied. Open System Settings > Privacy & Security > Microphone, allow StellarHub, then try again.": "L'accesso al microfono è stato negato. Apri Impostazioni di Sistema > Privacy e sicurezza > Microfono, consenti StellarHub e riprova.",
+  "Access to the camera was denied. Open System Settings > Privacy & Security > Camera, allow StellarHub, then try again.": "L'accesso alla fotocamera è stato negato. Apri Impostazioni di Sistema > Privacy e sicurezza > Fotocamera, consenti StellarHub e riprova.",
+  "Access to the microphone was denied. Allow it in the system’s privacy settings, then try again.": "L'accesso al microfono è stato negato. Consentilo nelle impostazioni di privacy del sistema e riprova.",
+  "Access to the camera was denied. Allow it in the system’s privacy settings, then try again.": "L'accesso alla fotocamera è stato negato. Consentilo nelle impostazioni di privacy del sistema e riprova.",
+  "{os} can't find a connected microphone. If it's USB, plug it in and try again.": "{os} non trova nessun microfono collegato. Se è USB, collegalo e riprova.",
+  "{os} can't find a connected camera. If it's USB, plug it in and try again.": "{os} non trova nessuna fotocamera collegata. Se è USB, collegala e riprova.",
+  "Open the system’s Bluetooth settings and add a new device.": "Apri le impostazioni Bluetooth del sistema e aggiungi un nuovo dispositivo.",
+  "Wait a few seconds while the system sets it up.": "Attendi qualche secondo mentre il sistema lo configura.",
+  "{os} has these screens set to {list}. The measured number should match the screen this window is on; if it's much lower, a game, a power setting or a cable may be limiting it.": "{os} ha questi schermi impostati a {list}. Il numero misurato dovrebbe corrispondere allo schermo su cui si trova questa finestra; se è molto più basso, potrebbe limitarlo un gioco, un'impostazione di risparmio energetico o un cavo.",
+  "{os} has this screen set to {list}. The measured number should match the screen this window is on; if it's much lower, a game, a power setting or a cable may be limiting it.": "{os} ha questo schermo impostato a {list}. Il numero misurato dovrebbe corrispondere allo schermo su cui si trova questa finestra; se è molto più basso, potrebbe limitarlo un gioco, un'impostazione di risparmio energetico o un cavo."
 }

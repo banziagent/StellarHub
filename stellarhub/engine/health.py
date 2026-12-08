@@ -566,6 +566,12 @@ def _posix():
     return platform.POSIX
 
 
+def _os_family():
+    """"macOS" / "Linux" for the sentences that say "Windows" on Windows."""
+    from .. import platform
+    return {"macos": "macOS", "linux": "Linux"}.get(platform.OS, "Windows")
+
+
 def _admin():
     if _posix():
         return hasattr(os, "geteuid") and os.geteuid() == 0
@@ -952,9 +958,11 @@ def _rows_disks(recs, today, rng, enough, fired, ctx):
         month = month[-1] - month[0] if len(month) >= 2 else 0
         if text is None and w is None and v.get("bus") in _SMART_BUS and not v.get("adm"):
             if enough and not ctx.get("admin_said"):      # said once in the sheet, not once per disk
-                text, ctx["admin_said"] = tr("Wear is only readable in administrator mode for this disk."), True
+                text, ctx["admin_said"] = (tr("Disk wear can only be read with administrator rights on {os}.", os=_os_family())
+                                           if _posix() else tr("Wear is only readable in administrator mode for this disk.")), True
         elif text is None and w is None:
-            text = tr("{disk} has no health counters Windows can read.", disk=name)
+            text = (tr("{disk} has no health counters {os} can read.", disk=name, os=_os_family()) if _posix()
+                    else tr("{disk} has no health counters Windows can read.", disk=name))
         elif text is None and enough:
             text = (tr("{disk} lost {n}% of its life this month. That’s normal.", disk=name, n=_num(month)) if month >= 1
                     else tr("{disk} lost less than 1% of its life this month.", disk=name))
@@ -1035,7 +1043,8 @@ def _rows_temps(recs, today, rng, enough, fired, ctx):
                      "action": action})
     if not rows and act:
         rows.append({"id": "temp:none", "group": "temps", "icon": "temp", "title": tr("Temperatures"), "value": "",
-                     "level": "ok", "text": tr("Windows doesn’t report the temperatures on this PC."), "note": None,
+                     "level": "ok", "text": (tr("{os} doesn’t report the temperatures on this computer.", os=_os_family()) if _posix()
+                              else tr("Windows doesn’t report the temperatures on this PC.")), "note": None,
                      "spark": None, "action": None})
     return rows
 

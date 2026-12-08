@@ -152,7 +152,9 @@ function layout(list) {
 function liveHTML(area) {
   switch (area) {
     case 'gpu': return `<div class="nums"><div><b class="n" data-l="gpu">–</b><small>${SH.t('% usage')}</small></div><div><b data-l="gtemp">–</b><small>°C</small></div><div><b data-l="gpow">–</b><small>W</small></div></div>
-      <div class="lbar"><span>${SH.t('Video memory')}</span><em data-l="vram">–</em></div><div class="bar"><span data-b="vram"></span></div>`;
+      ${SH.sharedVram() /* macOS / Linux without memory of its own (Apple silicon, integrated graphics): no empty "–" */
+    ? `<div class="lbar"><span>${SH.t('Video memory')}</span><em>${SH.t('shared with the system')}</em></div><div class="bar" style="display:none"><span data-b="vram"></span></div>`
+    : `<div class="lbar"><span>${SH.t('Video memory')}</span><em data-l="vram">–</em></div><div class="bar"><span data-b="vram"></span></div>`}`;
     case 'cpu': return `<div class="nums"><div><b class="n" data-l="cpu">–</b><small>${SH.t('% usage')}</small></div><div><b data-l="freq">–</b><small>GHz</small></div><div><b data-l="ctemp">–</b><small>°C</small></div></div>`;
     case 'ram': return `<div class="lbar"><span>${SH.t('{used} of {total} GB', { used: '<b data-l="ram">–</b>', total: '<span data-l="ramt">–</span>' })}</span></div><div class="bar"><span data-b="ram"></span></div>`;
     case 'ssd': return `<div class="lbar"><span>${SH.t('{n} GB free', { n: '<b data-l="free">–</b>' })}</span></div><div class="bar acc"><span data-b="disk"></span></div>`;
@@ -349,7 +351,7 @@ function read() {
   if (ct) {
     /* no temperature and PawnIO could give it (js/cputemp.js): "Turn on" in place of °C; the tile opens the sheet that offers it */
     const offer = nil(v.cpuTemp) && SH.cpuTemp && SH.cpuTemp.offering(), u = ct.nextElementSibling;
-    ct.parentElement.title = offer ? SH.t('Turn on CPU temperature') : nil(v.cpuTemp) ? SH.t('Windows does not report the processor temperature on this PC. Open LibreHardwareMonitor, HWiNFO (with shared memory on) or Core Temp and StellarHub will read it from there.') : v.cpuTempSrc && v.cpuTempSrc !== 'acpi' ? SH.t('from {app}', { app: v.cpuTempSrc }) : '';
+    ct.parentElement.title = offer ? SH.t('Turn on CPU temperature') : nil(v.cpuTemp) ? (SH.caps.os !== 'windows' ? SH.noCpuTempWhy() : SH.t('Windows does not report the processor temperature on this PC. Open LibreHardwareMonitor, HWiNFO (with shared memory on) or Core Temp and StellarHub will read it from there.')) : v.cpuTempSrc && v.cpuTempSrc !== 'acpi' ? SH.t('from {app}', { app: v.cpuTempSrc }) : '';
     if (u && u.classList.contains('ct-on') !== !!offer) { u.classList.toggle('ct-on', !!offer); u.textContent = offer ? SH.t('Turn on') : '°C'; }
   }
   set('ram', v.ram, fmt1); set('ramt', v.ramTotal, x => Math.round(x)); set('free', nil(v.diskTotal) ? null : v.diskTotal - v.diskUsed);

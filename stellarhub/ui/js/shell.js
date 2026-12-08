@@ -613,7 +613,8 @@ const BUILTIN = [
   { t: SH.t('Restore something from quarantine'), go: 'remover', tab: 'quarantine', ic: 'restore' },
   { t: SH.t('Update all programs'), go: 'updater', tab: 'overview', ic: 'updater' },
   { t: SH.t('Check for Windows updates'), go: 'updater', tab: 'windows', ic: 'windows', cap: 'updater.winget' },
-  { t: SH.t('What is taking up drive C:'), go: 'storage', tab: 'map', ic: 'storage' },
+  { t: SH.t('What is taking up drive C:'), go: 'storage', tab: 'map', ic: 'storage', os: 'windows' },
+  { t: SH.t('What is taking up the disk'), go: 'storage', tab: 'map', ic: 'storage', os: 'posix' },
   { t: SH.t('Find duplicate files'), go: 'storage', tab: 'duplicates', ic: 'copy' },
   { t: SH.t('Clean temporary files'), go: 'optimizer', tab: 'clean', ic: 'broom' },
   { t: SH.t('Speed up Windows startup'), go: 'optimizer', tab: 'startup', ic: 'bolt' },
@@ -638,7 +639,8 @@ const BUILTIN = [
 ];
 /* 4.0.0: what the palette offers exists on this system (SH.caps): a module, a module's tab or action (go), a Settings
    section (secCap), administrator mode, or an action's own capability (cap: a module id or feature key) */
-const capOk = a => (!a.cap || SH.has(a.cap)) && (!a.go || (a.go === 'settings' ? secCap(a.section) : a.go === 'admin' ? SH.has('admin') : SH.has(a.go)));
+/* os: an entry for Windows only, or for macOS / Linux only (4.0.0) */
+const capOk = a => (!a.cap || SH.has(a.cap)) && (!a.os || a.os === (SH.caps.os === 'windows' ? 'windows' : 'posix')) && (!a.go || (a.go === 'settings' ? secCap(a.section) : a.go === 'admin' ? SH.has('admin') : SH.has(a.go)));
 /* the system's own name where a text says "Windows" (the Match the system color mode) */
 const sysText = a => a.sys && SH.caps.os !== 'windows' ? { ...a, t: SH.t('Match the light or dark setting of {os}', { os: SH.osName }), ic: 'sun' } : a;
 /* g is the group id (compared below); its name is translated when shown */

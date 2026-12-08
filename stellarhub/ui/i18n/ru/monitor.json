@@ -361,5 +361,14 @@
   "Hot spot": "Горячая точка",
   "Memory temperature": "Температура памяти",
   "Memory clock": "Частота памяти",
-  "Voltage": "Напряжение"
+  "Voltage": "Напряжение",
+  "{os} does not report this fan’s speed; the firmware controls it.": "{os} не сообщает скорость этого вентилятора; ею управляет прошивка.",
+  "{os} lets only administrators read this processor’s power.": "{os} разрешает читать мощность этого процессора только администраторам.",
+  "Couldn't read from {os}": "Не удалось прочитать из {os}",
+  "{os} gives StellarHub no SMART data for this drive (wear, errors) without administrator rights.": "Без прав администратора {os} не даёт StellarHub данные SMART этого диска (износ, ошибки).",
+  "{os} does not report them": "{os} не сообщает",
+  "{os} does not show where that program is located.": "{os} не показывает, где находится эта программа.",
+  "The system needs it": "Нужен системе",
+  "Try the program name or its file name.": "Попробуйте имя программы или имя её файла.",
+  "{os} did not allow closing {name}.": "{os} не разрешила закрыть {name}."
 }

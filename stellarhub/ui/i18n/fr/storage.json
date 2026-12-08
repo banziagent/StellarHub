@@ -223,5 +223,19 @@
   "That copy is the same file as the one you keep, so it was not deleted.": "Cette copie est le même fichier que celui que vous gardez, elle n'a donc pas été supprimée.",
   "It changed since the search: it is no longer the same as the copy you keep.": "Il a changé depuis la recherche : il n'est plus identique à la copie que vous gardez.",
   "Show in Finder": "Afficher dans le Finder",
-  "Show in the folder": "Afficher dans le dossier"
+  "Show in the folder": "Afficher dans le dossier",
+  "Every folder was listed one by one.": "Chaque dossier a été parcouru un par un.",
+  "The map uses each file's real size. Space on disk can differ: small files fill whole blocks, compressed and sparse files take less.": "La carte utilise la taille réelle de chaque fichier. L'espace sur le disque peut différer : les petits fichiers occupent des blocs entiers, les fichiers compressés ou épars en prennent moins.",
+  "Folders this user is not allowed to read.": "Dossiers que cet utilisateur n'a pas le droit de lire.",
+  "Send to the Trash": "Envoyer à la Corbeille",
+  "Move it to the Trash?": "À la Corbeille ?",
+  "Move to Trash": "Envoyer",
+  "Couldn't send it to the Trash.": "Impossible de l'envoyer à la Corbeille.",
+  "{name} sent to the Trash": "{name} envoyé à la Corbeille",
+  "{name} sent to the Trash.": "{name} envoyé à la Corbeille.",
+  "Compares by size, then by a hash of the start and end, and finally by the full content. It skips the system’s folders, the Trash, caches and program folders, where identical files are needed.": "Compare par taille, puis par une empreinte du début et de la fin, et enfin par le contenu complet. Ignore les dossiers du système, la Corbeille, les caches et les dossiers de programmes, où les fichiers identiques sont nécessaires.",
+  "Pick which one to keep. The others go to the Trash.": "Choisissez celle à garder. Les autres vont à la Corbeille.",
+  "Duplicate copies sent to the Trash": "Copies en double envoyées à la Corbeille",
+  "{size} sent to the Trash.": "{size} envoyés à la Corbeille.",
+  "Restored {n} of {total}. The rest are in the Trash.": "{n} sur {total} restaurées. Les autres sont dans la Corbeille."
 }

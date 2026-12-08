@@ -223,5 +223,19 @@
   "That copy is the same file as the one you keep, so it was not deleted.": "Esa copia es el mismo archivo que el que conservas, así que no se borró.",
   "It changed since the search: it is no longer the same as the copy you keep.": "Cambió desde la búsqueda: ya no es igual a la copia que conservas.",
   "Show in Finder": "Mostrar en el Finder",
-  "Show in the folder": "Mostrar en la carpeta"
+  "Show in the folder": "Mostrar en la carpeta",
+  "Every folder was listed one by one.": "Se recorrió cada carpeta una por una.",
+  "The map uses each file's real size. Space on disk can differ: small files fill whole blocks, compressed and sparse files take less.": "El mapa usa el tamaño real de cada archivo. El espacio en disco puede ser distinto: los archivos pequeños ocupan bloques enteros y los comprimidos o dispersos ocupan menos.",
+  "Folders this user is not allowed to read.": "Carpetas que este usuario no puede leer.",
+  "Send to the Trash": "Enviar a la Papelera",
+  "Move it to the Trash?": "¿A la Papelera?",
+  "Move to Trash": "Enviar",
+  "Couldn't send it to the Trash.": "No se pudo enviar a la Papelera.",
+  "{name} sent to the Trash": "{name} enviado a la Papelera",
+  "{name} sent to the Trash.": "{name} enviado a la Papelera.",
+  "Compares by size, then by a hash of the start and end, and finally by the full content. It skips the system’s folders, the Trash, caches and program folders, where identical files are needed.": "Compara por tamaño, luego por un hash del principio y el final y, por último, por el contenido completo. Omite las carpetas del sistema, la Papelera, las cachés y las carpetas de programas, donde los archivos idénticos son necesarios.",
+  "Pick which one to keep. The others go to the Trash.": "Elige cuál conservar. Las demás van a la Papelera.",
+  "Duplicate copies sent to the Trash": "Copias duplicadas enviadas a la Papelera",
+  "{size} sent to the Trash.": "{size} enviados a la Papelera.",
+  "Restored {n} of {total}. The rest are in the Trash.": "Restauradas {n} de {total}. El resto están en la Papelera."
 }

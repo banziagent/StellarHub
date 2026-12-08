@@ -69,5 +69,8 @@
   "{n} errors in the system log this month, about the usual.": "本月系统日志中有 {n} 个错误，与平常差不多。",
   "Memory was nearly full on most days this week. Closing apps you don’t use, or more memory, would help.": "本周大部分时间内存几乎占满。关闭不用的应用或增加内存会有帮助。",
   "Health: one thing to look at. {what}": "健康状况：有一项需要查看。{what}",
-  "Health: steady.": "健康状况：稳定。"
+  "Health: steady.": "健康状况：稳定。",
+  "{disk} has no health counters {os} can read.": "{disk} 没有 {os} 可读取的健康计数器。",
+  "{os} doesn’t report the temperatures on this computer.": "{os} 未提供这台电脑的温度。",
+  "Disk wear can only be read with administrator rights on {os}.": "在 {os} 上，只有拥有管理员权限才能读取磁盘磨损。"
 }

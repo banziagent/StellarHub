@@ -856,7 +856,7 @@ const DK = { drives: null, drive: null, size: 1024 };
 const DISK = {
   icon: 'ssd', title: t('Disk'), hw: () => comp('ssd').title,
   opts: `<label class="field bm-sel">${ic('ssd')}<select data-drive><option>…</option></select></label><div class="seg bm-size" data-size><span class="ind"></span>${[[256, '256 MB'], [1024, '1 GB'], [4096, '4 GB']].map(([v, n]) => `<button data-v="${v}"${v === 1024 ? ' class="on"' : ''}>${n}</button>`).join('')}</div>`,
-  side: `<div class="pan bm-note" data-asm><h4>${t('How it is measured')}</h4><p>${t('Like CrystalDiskMark: a temporary file on the chosen drive, read and written without the Windows cache. It is deleted when the test ends, also if you cancel.')}</p></div>`,
+  side: `<div class="pan bm-note" data-asm><h4>${t('How it is measured')}</h4><p>${SH.caps.os === 'windows' ? t('Like CrystalDiskMark: a temporary file on the chosen drive, read and written without the Windows cache. It is deleted when the test ends, also if you cancel.') : t('Like CrystalDiskMark: a temporary file on the chosen drive, read and written without the system’s cache. It is deleted when the test ends, also if you cancel.')}</p></div>`,
   histSub: r => t('{drive} drive, {a} MB/s read', { drive: r.drive || '', a: fmtV(r.tests && r.tests.seq_q8 && r.tests.seq_q8.read) }),
   idle: () => DISK.grid(null) + `<div class="bm-last faint">${ic('info')}${t('Pick a drive and a file size, then run the test. Bigger files are less flattered by the drive cache.')}</div>`,
   grid(r, live) {
@@ -1077,7 +1077,7 @@ async function runStress() {
   const box = $('[data-sbody]', el); $('[data-sst]', el).textContent = t('running');
   box.innerHTML = `<div class="bm-sbig"><b data-rem>${fmtDur(total)}</b><span>${t('left')}</span></div><div class="bar acc"><span data-sp style="--v:0"></span></div>
     <div class="bm-sr2"><div><span>${t('Throttling')}</span><b data-thr>${t('none so far')}</b></div>${useC ? `<div><span>${t('Calculation errors')}</span><b data-err>0</b></div>` : ''}<div><span>${t('Safety limit')}</span><b>${[useG && t('Graphics card {n} °C', { n: LIM.gpu }), useC && t('Processor {n} °C', { n: LIM.cpu })].filter(Boolean).join(', ')}</b></div></div>
-    ${useC && REAL && !SH.tele.has('cpuTemp') ? `<div class="bm-sl faint">${ic('info')}<span>${t('Windows does not report this processor’s temperature, so its limit cannot be watched. Keep an eye on it and stop the test if the PC gets too hot.')}</span></div>` : ''}`;
+    ${useC && REAL && !SH.tele.has('cpuTemp') ? `<div class="bm-sl faint">${ic('info')}<span>${SH.caps.os === 'windows' ? t('Windows does not report this processor’s temperature, so its limit cannot be watched. Keep an eye on it and stop the test if the PC gets too hot.') : t('{os} does not report this processor’s temperature, so its limit cannot be watched. Keep an eye on it and stop the test if the computer gets too hot.', { os: SH.osFamily() })}</span></div>` : ''}`;
   const glp = $('.bm-glp', el); glp.hidden = !useG;
   const off = SH.tele.on(v => {
     const q = { t: (performance.now() - D.t0) / 1000, cpu: v.cpu, cpuFreq: v.cpuFreq, cpuTemp: v.cpuTemp, gpu: v.gpu, gpuClock: v.gpuClock, gpuTemp: v.gpuTemp, gpuPower: v.gpuPower };

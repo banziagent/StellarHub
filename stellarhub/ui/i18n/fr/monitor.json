@@ -361,5 +361,14 @@
   "Hot spot": "Point chaud",
   "Memory temperature": "Température de la mémoire",
   "Memory clock": "Fréquence de la mémoire",
-  "Voltage": "Tension"
+  "Voltage": "Tension",
+  "{os} does not report this fan’s speed; the firmware controls it.": "{os} n'indique pas la vitesse de ce ventilateur ; le firmware la contrôle.",
+  "{os} lets only administrators read this processor’s power.": "{os} ne laisse que les administrateurs lire la consommation de ce processeur.",
+  "Couldn't read from {os}": "Lecture impossible depuis {os}",
+  "{os} gives StellarHub no SMART data for this drive (wear, errors) without administrator rights.": "{os} ne donne pas à StellarHub les données SMART de ce lecteur (usure, erreurs) sans droits d'administrateur.",
+  "{os} does not report them": "{os} ne les indique pas",
+  "{os} does not show where that program is located.": "{os} n'indique pas où se trouve ce programme.",
+  "The system needs it": "Le système en a besoin",
+  "Try the program name or its file name.": "Essayez le nom du programme ou celui de son fichier.",
+  "{os} did not allow closing {name}.": "{os} n'a pas autorisé la fermeture de {name}."
 }

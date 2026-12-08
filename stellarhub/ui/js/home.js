@@ -30,7 +30,10 @@ const subLine = () => PC.code ? t('{type}, model {code}. {os}.', { type: esc(PC.
    temperature next to the unit (issue #10) */
 function vitals() {
   const hasGpu = PC.components.some(c => c.id === 'gpu'), hasBat = PC.components.some(c => c.id === 'battery');
-  const vit = VITALS.filter(x => (x.need !== 'gpu' || hasGpu) && (x.need !== 'battery' || hasBat));
+  /* macOS / Linux: the system drive by its name ("Macintosh HD", "Drive /"), and no video memory row when the graphics
+     have none of their own (they share the system memory); Windows: as always */
+  const vit = VITALS.filter(x => (x.need !== 'gpu' || hasGpu) && (x.need !== 'battery' || hasBat) && (x.id !== 'vram' || !SH.sharedVram()))
+    .map(x => (x.id === 'disk' && SH.caps.os !== 'windows' ? { ...x, n: esc(SH.sysDriveName()) } : x));
   const G = SH.gpuSel; if (!hasGpu || !G || !G.multi()) return vit;
   const l = G.list(), on = G.chosen(l), name = c => G.short(c.name) || c.name;
   const out = vit.map(x => (x.id === 'gpu' ? { ...x, n: esc(name(on)), full: on.name } : x));

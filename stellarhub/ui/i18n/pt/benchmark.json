@@ -265,8 +265,10 @@
  "benchmark|Both": "Os dois",
  "Benchmark Testing": "Benchmark Testing",
  "This is your only result so far. Run the test again to see how it changes over time.": "Este é o seu único resultado até agora. Repita o teste para ver como ele muda ao longo do tempo.",
-  "The result could not be deleted.": "Não foi possível excluir o resultado.",
-  "benchmark|Test": "Teste",
-  "Date": "Data",
-  "Result": "Resultado"
+ "The result could not be deleted.": "Não foi possível excluir o resultado.",
+ "benchmark|Test": "Teste",
+ "Date": "Data",
+ "Result": "Resultado",
+ "Like CrystalDiskMark: a temporary file on the chosen drive, read and written without the system’s cache. It is deleted when the test ends, also if you cancel.": "Como o CrystalDiskMark: um arquivo temporário na unidade escolhida, lido e gravado sem o cache do sistema. Ele é apagado quando o teste termina, também se você cancelar.",
+ "{os} does not report this processor’s temperature, so its limit cannot be watched. Keep an eye on it and stop the test if the computer gets too hot.": "O {os} não informa a temperatura deste processador, então o limite dele não pode ser vigiado. Fique de olho e pare o teste se o computador esquentar demais."
 }

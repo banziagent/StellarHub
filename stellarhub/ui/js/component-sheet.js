@@ -13,7 +13,7 @@ const t = SH.t;
 const CFG = {
   cpu: { big: () => [f('cpu'), t('% usage')], chart: { key: 'cpu', max: 100, label: t('Usage over the last minute') },
     stats: () => [[t('Frequency'), f('cpuFreq', fmt1, ' GHz')], [t('Temperature'), T.has('cpuTemp') ? f('cpuTemp', undefined, ' °C') : t('not reported'),
-      T.has('cpuTemp') ? (T.v.cpuTempSrc && T.v.cpuTempSrc !== 'acpi' ? t('from {app}', { app: T.v.cpuTempSrc }) : '') : ryzenNoIgpu() ? t('Your Ryzen has no built-in graphics, so AMD’s graphics driver can’t report its temperature, and Windows doesn’t either. Reading it needs a kernel driver, which StellarHub doesn’t install because antivirus software flags them. Open HWiNFO (with Shared Memory Support on), Core Temp or LibreHardwareMonitor and StellarHub reads the temperature from it.') : t('Windows does not report the processor temperature on this PC. Open LibreHardwareMonitor, HWiNFO (with shared memory on) or Core Temp and StellarHub will read it from there.')],
+      T.has('cpuTemp') ? (T.v.cpuTempSrc && T.v.cpuTempSrc !== 'acpi' ? t('from {app}', { app: T.v.cpuTempSrc }) : '') : SH.caps.os !== 'windows' ? SH.noCpuTempWhy() : ryzenNoIgpu() ? t('Your Ryzen has no built-in graphics, so AMD’s graphics driver can’t report its temperature, and Windows doesn’t either. Reading it needs a kernel driver, which StellarHub doesn’t install because antivirus software flags them. Open HWiNFO (with Shared Memory Support on), Core Temp or LibreHardwareMonitor and StellarHub reads the temperature from it.') : t('Windows does not report the processor temperature on this PC. Open LibreHardwareMonitor, HWiNFO (with shared memory on) or Core Temp and StellarHub will read it from there.')],
       [t('Power draw'), f('cpuPower', fmt1, ' W')], [t('Busy threads'), t('{n} of {total}', { n: (v().threads || []).filter(x => x > .5).length, total: (v().threads || []).length })]],
     actions: [[t('View in Live Monitor'), 'monitor', 'cpu', 'monitor'], [t('What is using it'), 'monitor', 'processes', 'list']] },
   /* the card the sheet shows (gsel: Home's choice when it opens) and every other dedicated card, each with its own live
@@ -27,7 +27,7 @@ const CFG = {
     stats: () => [[t('In use'), T.has('ram') ? SH.fmtPct(v().ram / (v().ramTotal || 1) * 100) : dash], [t('Committed'), f('ramCommit', fmt1, ' GB')], [t('Cached'), f('ramCache', fmt1, ' GB')],
       [t('Slots'), comp('ram').slots ? t('{n} of {total} used', { n: comp('ram').modules, total: comp('ram').slots }) : dash]],
     actions: [[t('What is using the memory'), 'monitor', 'processes', 'list'], [t('View in Live Monitor'), 'monitor', 'memory', 'monitor']] },
-  ssd: { big: () => [T.has('diskTotal') ? Math.round(v().diskTotal - v().diskUsed) : dash, t('GB free of {n} on C:', { n: v().diskTotal || '–' })], chart: { key: 'diskRead', label: t('Reads over the last minute (MB/s)') },
+  ssd: { big: () => [T.has('diskTotal') ? Math.round(v().diskTotal - v().diskUsed) : dash, SH.caps.os === 'windows' ? t('GB free of {n} on C:', { n: v().diskTotal || '–' }) : t('GB free of {n}', { n: v().diskTotal || '–' })], chart: { key: 'diskRead', label: t('Reads over the last minute (MB/s)') },
     stats: () => [[t('Used'), T.has('diskUsed') ? SH.fmtPct(v().diskUsed / v().diskTotal * 100) : dash], [t('Read'), f('diskRead', fmtInt, ' MB/s')], [t('Write'), f('diskWrite', fmtInt, ' MB/s')], [t('Activity'), T.has('diskRead') ? (v().diskRead + v().diskWrite > 50 ? t('high') : t('low')) : dash]],
     actions: [[t('See what takes up space'), 'storage', 'map', 'storage'], [t('Free up space'), 'optimizer', 'clean', 'broom']] },
   display: { wide: true, actions: [[t('Test the screen'), 'tester', 'screen', 'display'], [t('View graphics'), 'monitor', 'gpu', 'monitor']] },
@@ -126,12 +126,12 @@ async function html(id) {
         ${k.meter ? `<div class="cs-meter"><div><span>${k.meter().label}</span><b>${T.has('batteryHealth') ? SH.fmtPct(k.meter().v * 100) : dash}</b></div><div class="bar ok"><span style="transform:scaleX(0)"></span></div></div>` : ''}
         ${k.list ? `<div class="cs-list">${k.list().map(([i, a, b, card]) => { const inner = `<span class="ri">${ic(i)}</span><span><b>${esc(a)}</b>${b ? `<small>${esc(b)}</small>` : ''}</span>`;
           return card ? `<button class="cs-pick" data-card="${esc(card)}" title="${esc(t('Show this card'))}">${inner}${ic('chev')}</button>` : `<div>${inner}</div>`; }).join('')}</div>` : ''}`;
-  return `<header class="cs-h"><span class="cs-ic">${ic(ICON[id] || id)}</span><div class="cs-t"><span>${esc(c.name)}</span><h2 id="csTitle">${esc((k.title && k.title()) || c.title)}</h2></div>
+  return `<header class="cs-h"><span class="cs-ic">${ic(id === 'sys' && SH.caps.os !== 'windows' ? (SH.icons.has('os') ? 'os' : 'cpu') : ICON[id] || id)}</span><div class="cs-t"><span>${esc(c.name)}</span><h2 id="csTitle">${esc((k.title && k.title()) || c.title)}</h2></div>
       <button class="iconbtn cs-x" aria-label="${t('Close')}">${ic('x')}</button></header>
     <div class="cs-b${k.wide ? ' wide' : ''}">
       <div class="cs-l">${left}</div>
       <div class="cs-r"><h4>${t('Specs')}</h4><dl>${rows.map(([a, b]) => { const live = k.liveRows && k.liveRows().find(r => r[0] === a); return `<dt data-k="${esc(a)}">${esc(t(a))}</dt><dd>${esc(live ? live[1] : b)}</dd>`; }).join('')}</dl>
-        <div class="cs-acts">${(k.actions || []).map(([label, m, tab, i], n) => `<button class="btn ${n ? 'sec' : 'pri'}" data-m="${m}" data-tab="${tab}">${ic(i)}${esc(label)}</button>`).join('')}</div></div>
+        <div class="cs-acts">${(k.actions || []).filter(([, m, tab]) => SH.caps.os === 'windows' || (SH.has(m) && tab !== 'windows')).map(([label, m, tab, i], n) => `<button class="btn ${n ? 'sec' : 'pri'}" data-m="${m}" data-tab="${tab}">${ic(i)}${esc(label)}</button>`).join('')}</div></div>
     </div>`;
 }
 function update() {

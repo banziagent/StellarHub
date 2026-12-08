@@ -481,5 +481,6 @@
   "Match {os} follows the light or dark setting of {os}, and changes with it.": "「{os} に合わせる」では、{os} のライトまたはダークの設定に従い、変更にも追従します。",
   "Match the light or dark setting of {os}": "{os} のライトまたはダークの設定に合わせる",
   "Same as the system: {lang}": "システムと同じ: {lang}",
-  "Open at sign-in": "サインイン時に開く"
+  "Open at sign-in": "サインイン時に開く",
+  "What is taking up the disk": "ディスクを占めているもの"
 }

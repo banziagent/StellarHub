@@ -107,5 +107,6 @@
   "Check everything: drivers, updates, cleanup, startup and privacy": "Revisar todo: controladores, actualizaciones, limpieza, arranque y privacidad",
   "Show the next graphics card": "Mostrar la siguiente tarjeta gráfica",
   "{n} graphics cards": "{n} tarjetas gráficas",
-  "GB free": "GB libres"
+  "GB free": "GB libres",
+  "shared with the system": "compartida con el sistema"
 }

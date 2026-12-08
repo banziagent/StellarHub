@@ -223,5 +223,19 @@
   "That copy is the same file as the one you keep, so it was not deleted.": "Ця копія — той самий файл, що й залишений, тому її не видалено.",
   "It changed since the search: it is no longer the same as the copy you keep.": "Файл змінився після пошуку: він більше не збігається з копією, яку ви залишаєте.",
   "Show in Finder": "Показати у Finder",
-  "Show in the folder": "Показати в папці"
+  "Show in the folder": "Показати в папці",
+  "Every folder was listed one by one.": "Кожну папку було перелічено по черзі.",
+  "The map uses each file's real size. Space on disk can differ: small files fill whole blocks, compressed and sparse files take less.": "Карта використовує реальний розмір кожного файлу. Місце на диску може відрізнятися: малі файли займають цілі блоки, а стиснені й розріджені — менше.",
+  "Folders this user is not allowed to read.": "Папки, які цьому користувачу читати не можна.",
+  "Send to the Trash": "Перемістити в Кошик",
+  "Move it to the Trash?": "Відправити в Кошик?",
+  "Move to Trash": "У Кошик",
+  "Couldn't send it to the Trash.": "Не вдалося відправити в Кошик.",
+  "{name} sent to the Trash": "{name} відправлено в Кошик",
+  "{name} sent to the Trash.": "{name} відправлено в Кошик.",
+  "Compares by size, then by a hash of the start and end, and finally by the full content. It skips the system’s folders, the Trash, caches and program folders, where identical files are needed.": "Порівнює за розміром, потім за хешем початку й кінця і, нарешті, за повним вмістом. Пропускає системні папки, Кошик, кеші та папки програм, де однакові файли потрібні.",
+  "Pick which one to keep. The others go to the Trash.": "Виберіть, яку залишити. Решта піде в Кошик.",
+  "Duplicate copies sent to the Trash": "Дублікати відправлено в Кошик",
+  "{size} sent to the Trash.": "{size} відправлено в Кошик.",
+  "Restored {n} of {total}. The rest are in the Trash.": "Відновлено {n} з {total}. Решта в Кошику."
 }

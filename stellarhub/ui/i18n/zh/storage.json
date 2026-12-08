@@ -223,5 +223,19 @@
   "That copy is the same file as the one you keep, so it was not deleted.": "该副本与你保留的是同一个文件，因此未被删除。",
   "It changed since the search: it is no longer the same as the copy you keep.": "自搜索后它已更改：与你保留的副本不再相同。",
   "Show in Finder": "在访达中显示",
-  "Show in the folder": "在文件夹中显示"
+  "Show in the folder": "在文件夹中显示",
+  "Every folder was listed one by one.": "逐个列出了每个文件夹。",
+  "The map uses each file's real size. Space on disk can differ: small files fill whole blocks, compressed and sparse files take less.": "地图使用每个文件的实际大小。磁盘占用可能不同：小文件会占满整个块，压缩文件和稀疏文件占用更少。",
+  "Folders this user is not allowed to read.": "此用户无权读取的文件夹。",
+  "Send to the Trash": "移到回收站",
+  "Move it to the Trash?": "移到回收站？",
+  "Move to Trash": "确定",
+  "Couldn't send it to the Trash.": "无法移到回收站。",
+  "{name} sent to the Trash": "{name} 已移到回收站",
+  "{name} sent to the Trash.": "{name} 已移到回收站。",
+  "Compares by size, then by a hash of the start and end, and finally by the full content. It skips the system’s folders, the Trash, caches and program folders, where identical files are needed.": "先按大小比较，再按开头和结尾的哈希比较，最后比较完整内容。会跳过系统文件夹、回收站、缓存和程序文件夹，因为那里需要相同的文件。",
+  "Pick which one to keep. The others go to the Trash.": "选择要保留的一个，其余的会移到回收站。",
+  "Duplicate copies sent to the Trash": "重复副本已移到回收站",
+  "{size} sent to the Trash.": "已将 {size} 移到回收站。",
+  "Restored {n} of {total}. The rest are in the Trash.": "已恢复 {n} 个（共 {total} 个），其余的在回收站中。"
 }

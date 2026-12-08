@@ -240,5 +240,18 @@
   "The microphone was disconnected": "麦克风已断开连接",
   "The test stopped. Plug it in again or choose another microphone, then try again.": "测试已停止。请重新连接，或选择其他麦克风，然后重试。",
   "The camera was disconnected": "摄像头已断开连接",
-  "The test stopped. Plug it in again or choose another camera, then try again.": "测试已停止。请重新连接，或选择其他摄像头，然后重试。"
+  "The test stopped. Plug it in again or choose another camera, then try again.": "测试已停止。请重新连接，或选择其他摄像头，然后重试。",
+  "{os} uses {layout}": "{os} 使用 {layout}",
+  "{os} uses {layout}, not this one": "{os} 使用的是 {layout}，不是这个",
+  "While the test runs, StellarHub ignores its own shortcuts. Hold Esc for a second to exit. The system keeps some shortcuts and the Fn key for itself.": "测试期间，StellarHub 会忽略自己的快捷键。按住 Esc 一秒即可退出。系统会保留部分快捷键和 Fn 键。",
+  "Access to the microphone was denied. Open System Settings > Privacy & Security > Microphone, allow StellarHub, then try again.": "麦克风访问被拒绝。打开“系统设置”>“隐私与安全性”>“麦克风”，允许 StellarHub，然后重试。",
+  "Access to the camera was denied. Open System Settings > Privacy & Security > Camera, allow StellarHub, then try again.": "摄像头访问被拒绝。打开“系统设置”>“隐私与安全性”>“摄像头”，允许 StellarHub，然后重试。",
+  "Access to the microphone was denied. Allow it in the system’s privacy settings, then try again.": "麦克风访问被拒绝。请在系统的隐私设置中允许访问，然后重试。",
+  "Access to the camera was denied. Allow it in the system’s privacy settings, then try again.": "摄像头访问被拒绝。请在系统的隐私设置中允许访问，然后重试。",
+  "{os} can't find a connected microphone. If it's USB, plug it in and try again.": "{os} 找不到已连接的麦克风。如果是 USB 麦克风，请插上后重试。",
+  "{os} can't find a connected camera. If it's USB, plug it in and try again.": "{os} 找不到已连接的摄像头。如果是 USB 摄像头，请插上后重试。",
+  "Open the system’s Bluetooth settings and add a new device.": "打开系统的蓝牙设置并添加新设备。",
+  "Wait a few seconds while the system sets it up.": "等待几秒钟，系统正在进行设置。",
+  "{os} has these screens set to {list}. The measured number should match the screen this window is on; if it's much lower, a game, a power setting or a cable may be limiting it.": "{os} 将这些屏幕设置为 {list}。测得的数值应与此窗口所在屏幕一致；如果低很多，可能是游戏、电源设置或线缆在限制它。",
+  "{os} has this screen set to {list}. The measured number should match the screen this window is on; if it's much lower, a game, a power setting or a cable may be limiting it.": "{os} 将此屏幕设置为 {list}。测得的数值应与此窗口所在屏幕一致；如果低很多，可能是游戏、电源设置或线缆在限制它。"
 }

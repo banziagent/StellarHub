@@ -13,5 +13,8 @@
   "Last analysis: {when}": "上次分析：{when}",
   "Sort ascending": "升序排列",
   "Sort descending": "降序排列",
-  "Back to the usual order": "恢复默认顺序"
+  "Back to the usual order": "恢复默认顺序",
+  "{os} does not report it": "{os} 未提供",
+  "macOS does not let apps read the processor temperature without administrator rights.": "macOS 不允许应用在没有管理员权限的情况下读取处理器温度。",
+  "Linux reports no processor temperature on this PC: no hardware sensor driver gives one. Loading the processor’s sensor module (coretemp for Intel, k10temp for AMD) usually makes it appear.": "Linux 在这台电脑上没有提供处理器温度：没有传感器驱动提供该数据。加载处理器的传感器模块（Intel 用 coretemp，AMD 用 k10temp）通常就能显示。"
 }

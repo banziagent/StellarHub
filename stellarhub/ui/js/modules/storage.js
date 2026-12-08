@@ -686,10 +686,10 @@ function renderInfo() {
       : `<h4>${T('Scanned folder')}</h4><div class="st-ih"><span class="st-it" style="--c:${T_(n.dom).c}">${ic('folder')}</span><div><b>${esc(targetName())}</b><span class="faint">${wp(I ? I.target : '')}</span></div></div>
       <div class="st-ib"><div class="big">${fmtB(n.size).replace(/ (\w+)$/, '<small>$1</small>')}</div><span class="muted">${T('{pct} of the drive, which has {free} GB free.', { pct: pct(n.size / disk.total), free: fmtInt(disk.free / GB) })}</span></div>`)
       + `<dl class="st-dl"><dt>${T('Files')}</dt><dd>${fmtInt(n.fc)}</dd><dt>${T('Folders')}</dt><dd>${fmtInt(n.dirs)}</dd><dt>${T('Scanned')}</dt><dd>${I ? (I.secs < .1 ? T('{when}, in under 0.1 s', { when: whenText(I.when) }) : T('{when}, in {secs} s', { when: whenText(I.when), secs: fmt1(I.secs) })) : whenText()}</dd>
-      ${I && I.method ? `<dt>${T('Read from')}</dt><dd title="${I.method === 'mft' ? T('The NTFS master file table was read directly (admin mode): every file in seconds. Hard links count once.') : T('Every folder was listed one by one. Admin mode on an NTFS drive reads the file table instead, which is much faster.')}">${I.method === 'mft' ? T('NTFS file table') : T('Folder scan')}</dd>` : ''}
-      <dt>${T('Sizes')}</dt><dd title="${T("The map uses each file's real size, as Explorer shows it under Size. Space on disk can differ: small files fill whole clusters, compressed and sparse files take less.")}">${T('File size')}${I && I.alloc ? ` · ${T('{n} GB on disk', { n: fmt1(I.alloc / GB) })}` : ''}</dd>
-      ${I && I.errors ? `<dt>${T('No access')}</dt><dd title="${I.admin ? T("Folders Windows won't let even an administrator read.") : T('Admin mode can read more system folders.')}">${T('{n} folders', { n: fmtInt(I.errors) })}</dd>` : ''}</dl>
-      ${I && I.errors && !I.admin && !SH.state.admin ? `<button class="btn sm sec st-admb" data-stadm>${ic('shield')}${T('Read them as administrator')}</button>` : ''}`;
+      ${I && I.method ? `<dt>${T('Read from')}</dt><dd title="${I.method === 'mft' ? T('The NTFS master file table was read directly (admin mode): every file in seconds. Hard links count once.') : (SH.caps.os === 'windows' ? T('Every folder was listed one by one. Admin mode on an NTFS drive reads the file table instead, which is much faster.') : T('Every folder was listed one by one.'))}">${I.method === 'mft' ? T('NTFS file table') : T('Folder scan')}</dd>` : ''}
+      <dt>${T('Sizes')}</dt><dd title="${(SH.caps.os === 'windows' ? T("The map uses each file's real size, as Explorer shows it under Size. Space on disk can differ: small files fill whole clusters, compressed and sparse files take less.") : T("The map uses each file's real size. Space on disk can differ: small files fill whole blocks, compressed and sparse files take less."))}">${T('File size')}${I && I.alloc ? ` · ${T('{n} GB on disk', { n: fmt1(I.alloc / GB) })}` : ''}</dd>
+      ${I && I.errors ? `<dt>${T('No access')}</dt><dd title="${!SH.has('admin') ? T('Folders this user is not allowed to read.') : I.admin ? T("Folders Windows won't let even an administrator read.") : T('Admin mode can read more system folders.')}">${T('{n} folders', { n: fmtInt(I.errors) })}</dd>` : ''}</dl>
+      ${I && I.errors && !I.admin && !SH.state.admin && SH.has('admin') ? `<button class="btn sm sec st-admb" data-stadm>${ic('shield')}${T('Read them as administrator')}</button>` : ''}`;
   } else {
     const t = typeOf(n); const base = n === TM.cur ? (n.parent || n) : TM.cur;
     box.innerHTML = `<h4>${n === TM.cur ? T('Current folder') : n.dir ? T('Folder') : n.group ? T('Several files') : T('File')}</h4>
@@ -989,7 +989,7 @@ function bigRow(n) {
   return `<div class="st-br" data-big="${n.id}">${badge(n.name, fullPath(n), T_(t).c)}
     <div class="st-bn"><b>${esc(n.name)}</b><span class="faint">${wp(folderOf(n))}</span></div>
     <span class="st-bs">${fmtB(n.size)}</span><span class="st-bd faint">${n.mtime ? fmtDate(n.mtime) : ''}</span>
-    <span class="st-ba"><button class="iconbtn" data-bopen="${n.id}" title="${showIn()}">${ic('folder')}</button><button class="iconbtn" data-btrash="${n.id}" title="${T('Send to the Recycle Bin')}">${ic('trash')}</button></span></div>`;
+    <span class="st-ba"><button class="iconbtn" data-bopen="${n.id}" title="${showIn()}">${ic('folder')}</button><button class="iconbtn" data-btrash="${n.id}" title="${(SH.caps.os === 'windows' ? T('Send to the Recycle Bin') : T('Send to the Trash'))}">${ic('trash')}</button></span></div>`;
 }
 /* confirmation inside the row itself: no browser dialogs */
 function askInRow(row, text, yesLabel) {
@@ -1040,7 +1040,7 @@ async function renderBig(el) {
     const o = e.target.closest('[data-bopen]'); if (o) { const n = BIG.items.find(x => x.id === +o.dataset.bopen); if (n) reveal(fullPath(n)); return; }
     const tr = e.target.closest('[data-btrash]'); if (!tr) return;
     const id = +tr.dataset.btrash; const n = BIG.items.find(x => x.id === id); const row = tr.closest('.st-br'); if (!n || !row) return;
-    if (!await askInRow(row, T('Recycle it?'), T('Recycle'))) return;
+    if (!await askInRow(row, (SH.caps.os === 'windows' ? T('Recycle it?') : T('Move it to the Trash?')), (SH.caps.os === 'windows' ? T('Recycle') : T('Move to Trash')))) return;
     const path = fullPath(n); let r = await toTrash(path); let perm = false;
     const resetRow = () => { const b = $('.st-ba', row); if (b) b.innerHTML = $('.st-ba', document.createRange().createContextualFragment(bigRow(n))).innerHTML; };
     /* no Recycle Bin here: nothing was deleted; only an explicit yes deletes it for good. Where the system never deletes
@@ -1050,7 +1050,7 @@ async function renderBig(el) {
       if (!await askInRow(row, T('This drive has no Recycle Bin. Delete permanently?'), T('Delete permanently'))) return;
       r = await toTrash(path, true); perm = true;
     }
-    if (!r || !r.ok) { SH.toast((r && r.error) || T("Couldn't send it to the Recycle Bin."), { kind: 'error' }); resetRow(); return; }
+    if (!r || !r.ok) { SH.toast((r && r.error) || (SH.caps.os === 'windows' ? T("Couldn't send it to the Recycle Bin.") : T("Couldn't send it to the Trash.")), { kind: 'error' }); resetRow(); return; }
     BIG.removed.add(id); const h = row.offsetHeight;
     anim(row, [{ opacity: 1, transform: 'none', height: h + 'px' }, { opacity: 0, transform: 'translate3d(30px,0,0)', height: h + 'px', offset: .5 }, { opacity: 0, transform: 'translate3d(30px,0,0)', height: '0px', paddingTop: '0px', paddingBottom: '0px' }], { d: 440 })
       .finished.then(() => { row.remove(); total2(); }).catch(() => {});
@@ -1058,8 +1058,8 @@ async function renderBig(el) {
       SH.logActivity(T('{name} deleted permanently', { name: n.name }), { sub: T('{size} freed', { size: fmtB(n.size) }), ic: 'trash', go: ID, tab: 'largest', x: { k: 'freed', b: n.size } });
       SH.toast(T('{name} deleted permanently.', { name: n.name })); return;
     }
-    SH.logActivity(T('{name} sent to the Recycle Bin', { name: n.name }), { sub: T('{size} freed', { size: fmtB(n.size) }), ic: 'trash', go: ID, tab: 'largest', x: { k: 'freed', b: n.size } });
-    SH.toast(T('{name} sent to the Recycle Bin.', { name: n.name }), { action: { label: T('Undo'), sound: 'undo', run: async () => {
+    SH.logActivity((SH.caps.os === 'windows' ? T('{name} sent to the Recycle Bin', { name: n.name }) : T('{name} sent to the Trash', { name: n.name })), { sub: T('{size} freed', { size: fmtB(n.size) }), ic: 'trash', go: ID, tab: 'largest', x: { k: 'freed', b: n.size } });
+    SH.toast((SH.caps.os === 'windows' ? T('{name} sent to the Recycle Bin.', { name: n.name }) : T('{name} sent to the Trash.', { name: n.name })), { action: { label: T('Undo'), sound: 'undo', run: async () => {
       const rr = await fromTrash(path); if (!rr || !rr.ok) { SH.toast((rr && rr.error) || T("Couldn't restore it."), { kind: 'error' }); return; }
       BIG.removed.delete(id); const l = $('.st-blist', el); const before = new Map($$('.st-br', l).map(r => [r.dataset.big, r.getBoundingClientRect().top])); el._paint();
       const nr = $(`.st-br[data-big="${id}"]`, l); $$('.st-br', l).map(r => [r, r.getBoundingClientRect().top]).forEach(([r, top]) => { const b = before.get(r.dataset.big); if (b !== undefined) { const dy = b - top; if (dy) anim(r, [{ transform: `translate3d(0,${dy}px,0)` }, { transform: 'none' }], { d: 420, e: EASE.spring }); } });
@@ -1100,7 +1100,7 @@ async function renderDups(el) {
   el.classList.add('fill');
   if (ST.real && !ST.dups) {
     el.innerHTML = `<div class="pan st-first st-dfind" data-asm><span class="st-fi">${ic('copy')}</span><b>${T('Find duplicate files')}</b>
-      <span class="muted">${T('Compares by size, then by a hash of the start and end, and finally by the full content. It skips Windows, the Recycle Bin and program and game folders (Program Files, ProgramData, AppData, Steam, Epic, GOG, Xbox), where identical files are needed.')}</span>
+      <span class="muted">${(SH.caps.os === 'windows' ? T('Compares by size, then by a hash of the start and end, and finally by the full content. It skips Windows, the Recycle Bin and program and game folders (Program Files, ProgramData, AppData, Steam, Epic, GOG, Xbox), where identical files are needed.') : T('Compares by size, then by a hash of the start and end, and finally by the full content. It skips the system’s folders, the Trash, caches and program folders, where identical files are needed.'))}</span>
       <div class="seg st-dmin"><span class="ind"></span>${[1, 10, 100].map(v => [v, T('From {n} MB', { n: v })]).map(([v, l]) => `<button data-min="${v}"${DUPMIN.v === v ? ' class="on"' : ''}>${l}</button>`).join('')}</div>
       <button class="btn pri" data-dfind>${ic('search')}${T('Find')}</button>
       <div class="st-dprog" hidden><div class="bar"><span style="transform:scaleX(0)"></span></div><span class="faint st-dpt">&nbsp;</span><button class="btn sm ghost" data-dstop>${ic('x')}${T('Cancel')}</button></div></div>`;
@@ -1134,7 +1134,7 @@ async function renderDups(el) {
         <div class="st-bn"><b>${esc(d.name)}</b><span class="faint">${T('{n} copies of {size}', { n: d.copies.length, size: fmtB(d.size) })}</span></div>
         <span class="chip acc">${T('Frees {size}', { size: fmtB(d.size * (d.copies.length - 1)) })}</span><span class="st-dch">${ic('chevd')}</span></button>
       <div class="st-dbody"><div><div class="st-dcs">${d.copies.map((c, j) => `<button class="st-dc${j === d.keep ? ' keep' : ''}" data-dk="${d.id}:${j}"><span class="st-radio"></span><span class="st-dp">${wp(c[0])}</span><span class="faint">${c[1]}</span><span class="st-dkl">${j === d.keep ? T('Keep') : T('Delete')}</span></button>`).join('')}</div>
-        <div class="st-dfoot"><span class="faint">${T('Pick which one to keep. The others go to the Recycle Bin.')}</span><button class="btn sm sec" data-dclean="${d.id}">${T('Delete the other copies')}</button></div></div></div>
+        <div class="st-dfoot"><span class="faint">${(SH.caps.os === 'windows' ? T('Pick which one to keep. The others go to the Recycle Bin.') : T('Pick which one to keep. The others go to the Trash.'))}</span><button class="btn sm sec" data-dclean="${d.id}">${T('Delete the other copies')}</button></div></div></div>
     </div>`).join('')}</div></div></div>`;
   SH.assemble(el, 40);
   updDups(el); bindDups(el); paintIcons(el);
@@ -1215,11 +1215,11 @@ async function cleanGroups(groups, el) {
   }
   if (failed.length) { const why = failed.find(Boolean) || T('in use'); SH.toast(failed.length > 1 ? T("{n} copies couldn't be moved: {why}", { n: failed.length, why }) : T("1 copy couldn't be moved: {why}", { why }), { kind: 'warning' }); }
   if (!moved.length) return;
-  SH.logActivity(T('Duplicate copies sent to the Recycle Bin'), { sub: T('{size} freed', { size: fmtB(freed) }), ic: 'copy', go: ID, tab: 'duplicates', x: { k: 'freed', b: freed } });
-  SH.toast(T('{size} sent to the Recycle Bin.', { size: fmtB(freed) }), { ms: 7000, action: { label: T('Undo'), sound: 'undo', run: async () => {
+  SH.logActivity((SH.caps.os === 'windows' ? T('Duplicate copies sent to the Recycle Bin') : T('Duplicate copies sent to the Trash')), { sub: T('{size} freed', { size: fmtB(freed) }), ic: 'copy', go: ID, tab: 'duplicates', x: { k: 'freed', b: freed } });
+  SH.toast((SH.caps.os === 'windows' ? T('{size} sent to the Recycle Bin.', { size: fmtB(freed) }) : T('{size} sent to the Trash.', { size: fmtB(freed) })), { ms: 7000, action: { label: T('Undo'), sound: 'undo', run: async () => {
     let back = 0; for (const p of moved) { const r = await fromTrash(p); if (r && r.ok) back++; }
     groups.forEach(d => { moved.forEach(p => d.gone && d.gone.delete(p)); d.done = false; const b = $(`[data-dgo="${d.id}"]`, el); if (b) b.classList.remove('done'); const g = $(`[data-dg="${d.id}"]`, el); if (g) { g.style.display = ''; g.getAnimations().forEach(a => a.cancel()); anim(g, [{ opacity: 0, transform: 'scale(.97)' }, { opacity: 1, transform: 'none' }], { d: 400, e: EASE.spring }); } });
-    updDups(el, 500); if (back < moved.length) SH.toast(T('Restored {n} of {total}. The rest are in the Recycle Bin.', { n: back, total: moved.length }), { kind: 'warning' });
+    updDups(el, 500); if (back < moved.length) SH.toast((SH.caps.os === 'windows' ? T('Restored {n} of {total}. The rest are in the Recycle Bin.', { n: back, total: moved.length }) : T('Restored {n} of {total}. The rest are in the Trash.', { n: back, total: moved.length })), { kind: 'warning' });
   } } });
 }
 

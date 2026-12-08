@@ -69,5 +69,8 @@
   "{n} errors in the system log this month, about the usual.": "{n} errori nel registro eventi di sistema questo mese, come al solito.",
   "Memory was nearly full on most days this week. Closing apps you don’t use, or more memory, would help.": "Questa settimana la memoria è stata quasi piena nella maggior parte dei giorni. Chiudere le app che non usi, o avere più memoria, aiuterebbe.",
   "Health: one thing to look at. {what}": "Stato: c'è una cosa da controllare. {what}",
-  "Health: steady.": "Stato: stabile."
+  "Health: steady.": "Stato: stabile.",
+  "{disk} has no health counters {os} can read.": "{disk} non ha contatori di salute che {os} possa leggere.",
+  "{os} doesn’t report the temperatures on this computer.": "{os} non riporta le temperature su questo computer.",
+  "Disk wear can only be read with administrator rights on {os}.": "Su {os} l'usura del disco si può leggere solo con i diritti di amministratore."
 }

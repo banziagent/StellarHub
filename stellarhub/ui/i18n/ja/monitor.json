@@ -361,5 +361,14 @@
   "Hot spot": "ホットスポット",
   "Memory temperature": "メモリ温度",
   "Memory clock": "メモリ クロック",
-  "Voltage": "電圧"
+  "Voltage": "電圧",
+  "{os} does not report this fan’s speed; the firmware controls it.": "{os} はこのファンの回転数を報告しません。ファームウェアが制御しています。",
+  "{os} lets only administrators read this processor’s power.": "{os} では、このプロセッサーの消費電力を読み取れるのは管理者だけです。",
+  "Couldn't read from {os}": "{os} から読み取れませんでした",
+  "{os} gives StellarHub no SMART data for this drive (wear, errors) without administrator rights.": "管理者権限がないと、{os} はこのドライブの SMART データ（摩耗、エラー）を StellarHub に渡しません。",
+  "{os} does not report them": "{os} から報告されません",
+  "{os} does not show where that program is located.": "{os} はそのプログラムの場所を示しません。",
+  "The system needs it": "システムに必要",
+  "Try the program name or its file name.": "プログラム名かそのファイル名で試してください。",
+  "{os} did not allow closing {name}.": "{os} は {name} を閉じることを許可しませんでした。"
 }

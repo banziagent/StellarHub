@@ -152,7 +152,7 @@ const RETRY = {};
    its tab once its 30-second copy is old (cheap), the disks on their Refresh button (slow: PowerShell) */
 const REREAD = {}, STALE = new Set();
 SH.on('devices', () => { delete cache.disks; delete cache.net; ['disks', 'network'].forEach(k => { if (!REREAD[k]) return; if (curTab === k && state.view === ID) REREAD[k](); else STALE.add(k); }); });
-const errState = tab => SH.emptyState({ art: 'error', small: true, title: _t("Couldn't read from Windows"), action: { label: _t('Try again'), data: `data-retry="${tab}"`, icon: 'restore' } });
+const errState = tab => SH.emptyState({ art: 'error', small: true, title: readErr(), action: { label: _t('Try again'), data: `data-retry="${tab}"`, icon: 'restore' } });
 async function load(k, fn_, ...a) { if (cache[k] && Date.now() - cache[k].t < 30000) return cache[k].d; const d = await eng(fn_, ...a); if (d !== undefined) cache[k] = { t: Date.now(), d }; return d; }
 /* cores: the first 2×P threads belong to the performance cores (with HT), the rest to the efficient ones (no HT) */
 function coreSplit() {
@@ -286,13 +286,22 @@ const NA = (why) => `<span class="na" title="${esc(why)}">—</span>`;
 /* short explanation of a value that does not arrive */
 const why = {
   /* a Ryzen without graphics of its own (5900X, 5800X3D...) has no AMD graphics driver to report it either (issue #10) */
-  cpuTemp: () => ryzenNoIgpu() ? _t('Your Ryzen has no built-in graphics, so AMD’s graphics driver can’t report its temperature, and Windows doesn’t either. Reading it needs a kernel driver, which StellarHub doesn’t install because antivirus software flags them. Open HWiNFO (with Shared Memory Support on), Core Temp or LibreHardwareMonitor and StellarHub reads the temperature from it.')
+  cpuTemp: () => SH.caps.os !== 'windows' ? SH.noCpuTempWhy() : ryzenNoIgpu() ? _t('Your Ryzen has no built-in graphics, so AMD’s graphics driver can’t report its temperature, and Windows doesn’t either. Reading it needs a kernel driver, which StellarHub doesn’t install because antivirus software flags them. Open HWiNFO (with Shared Memory Support on), Core Temp or LibreHardwareMonitor and StellarHub reads the temperature from it.')
     : _t('Windows only exposes the ACPI thermal zone, and on this PC it is missing or a fixed placeholder. Reading the processor\'s own sensors needs a kernel driver, which antivirus software flags, so StellarHub does not install one. If LibreHardwareMonitor, HWiNFO (with shared memory on) or Core Temp is open, StellarHub reads the temperature from it.'),
   gpuState: { asleep: _t('The dedicated GPU is powered down to save energy. StellarHub does not wake it just to read its sensors: they come back as soon as a program uses it.'),
     idle: _t('On battery and idle: sensor reading is paused so the dedicated GPU can power down. Usage and video memory are still live.') },
-  fan: _t('Windows does not report fan speed; the manufacturer\'s firmware or its own app controls it.'),
-  cpuPower: _t('Windows has no energy meter for this processor, and reading its own power sensor needs a kernel driver, which StellarHub does not install.'),
+  /* read when shown: the system's name is known by then (macOS / Linux have their own sentence) */
+  get fan() {
+    return SH.caps.os === 'windows' ? _t('Windows does not report fan speed; the manufacturer\'s firmware or its own app controls it.')
+      : _t('{os} does not report this fan’s speed; the firmware controls it.', { os: SH.osFamily() });
+  },
+  get cpuPower() {
+    return SH.caps.os === 'windows' ? _t('Windows has no energy meter for this processor, and reading its own power sensor needs a kernel driver, which StellarHub does not install.')
+      : _t('{os} lets only administrators read this processor’s power.', { os: SH.osFamily() });
+  },
 };
+/* 4.0.0: "Windows" in a sentence names the system StellarHub runs on (macOS / Linux get their own sentence) */
+const readErr = () => SH.caps.os === 'windows' ? _t("Couldn't read from Windows") : _t("Couldn't read from {os}", { os: SH.osFamily() });
 
 R.overview = (el, t) => {
   el.classList.add('fill');
@@ -351,10 +360,10 @@ R.cpu = (el, t) => {
   chart(t, S(el, 'cCh'), { series: [{ key: 'cpu', col: 'accent', fill: true, label: _t('Usage') }, { key: 'cpuTemp', col: 'accent2', dash: [5, 4], w: 1.5, label: _tc('Temp.'), unit: ' °C', opt: true }] });
   num(t, S(el, 'cF'), v => v.cpuFreq, fmt1); num(t, S(el, 'cT'), v => v.cpuTemp); num(t, S(el, 'cPw'), v => v.cpuPower, fmt1);
   fn(t, v => {
-    S(el, 'cTw').textContent = nil(v.cpuTemp) ? _t('Windows does not report it') : !v.cpuTempSrc || v.cpuTempSrc === 'acpi' ? _t('ACPI thermal zone') : _t('from {app}', { app: v.cpuTempSrc });
+    S(el, 'cTw').textContent = nil(v.cpuTemp) ? SH.notReported() : !v.cpuTempSrc || v.cpuTempSrc === 'acpi' ? _t('ACPI thermal zone') : _t('from {app}', { app: v.cpuTempSrc });
     S(el, 'cTw').title = nil(v.cpuTemp) ? why.cpuTemp() : '';
     /* the whole package, from Windows' energy meter (RAPL); Windows never reports the processor fan (it was always "—") */
-    S(el, 'cPwW').textContent = nil(v.cpuPower) ? _t('Windows does not report it') : _t('whole processor');
+    S(el, 'cPwW').textContent = nil(v.cpuPower) ? SH.notReported() : _t('whole processor');
     S(el, 'cPwW').title = nil(v.cpuPower) ? why.cpuPower : ''; $('.ltemp', el).hidden = REAL() && nil(v.cpuTemp);
     S(el, 'cPh').textContent = nil(v.threadsTotal) ? '' : _t('and {n} threads', { n: fmtInt(v.threadsTotal) });
   });
@@ -427,7 +436,7 @@ R.gpu = (el, t) => {
   arc(t, S(el, 'gGA'), v => v.gpu / 100, 235.6, 314.2); num(t, S(el, 'gGV'), v => v.gpu);
   num(t, S(el, 'gT'), v => v.gpuTemp); num(t, S(el, 'gP'), v => v.gpuPower); num(t, S(el, 'gC'), v => v.gpuClock, fmt1); num(t, S(el, 'gFn'), v => v.fanGpu); fan(t, S(el, 'gFan'), v => (v.fanGpu || 0) * 40);
   fn(t, v => {
-    S(el, 'gFnW').textContent = nil(v.fanGpu) ? _t('Windows does not report it') : _t('automatic'); S(el, 'gFnW').title = why.fan;
+    S(el, 'gFnW').textContent = nil(v.fanGpu) ? SH.notReported() : _t('automatic'); S(el, 'gFnW').title = why.fan;
     const st = S(el, 'gState'), msg = why.gpuState[v.gpuState] || '';
     if (st.textContent !== msg) { st.textContent = msg; st.hidden = !msg; }
     const nt = S(el, 'gINote'), note = iNote(igpu, v); if (nt.textContent !== note) nt.textContent = note;
@@ -477,6 +486,8 @@ R.memory = (el, t) => {
     <div class="pan" data-asm>${head(_t('Using the most memory'))}<div class="tops" id="mTop"></div></div>
   </div>`;
   const mi = { paged: null, nonpaged: null, compressed: null, commitLimit: null };
+  /* commit charge, pools and compressed memory are Windows' figures: macOS / Linux have none of them */
+  if (REAL() && SH.caps.os !== 'windows') ['mC', 'mPp', 'mNp', 'mZ'].forEach(id => { const e = S(el, id); if (e) e.closest('.st').style.display = 'none'; });
   num(t, S(el, 'mU'), v => v.ram, fmt1); num(t, S(el, 'mTot'), v => v.ramTotal, fmt1);
   fn(t, v => { const free = Math.max(0, (v.ramTotal || 0) - (v.ram || 0) - (v.ramCache || 0)); S(el, 'mL1').textContent = fmt1(v.ram || 0) + ' GB'; S(el, 'mL2').textContent = nil(v.ramCache) ? '—' : fmt1(v.ramCache) + ' GB'; S(el, 'mL3').textContent = fmt1(free) + ' GB';
     S(el, 'mCl').textContent = _t('of {total} GB', { total: fmt1(v.ramCommitLimit || mi.commitLimit || 0) }); });
@@ -523,12 +534,18 @@ R.disks = (el, t) => {
     const okOf = x => (x.health || '').toLowerCase() === 'healthy';
     const card = (x, i) => {
       const ok = okOf(x), title = many ? `<p class="dname">${esc(short(x.name) || _t('Disk {n}', { n: x.id ?? i }))}${String(x.id) === String(sysNo) ? ` <em>${_t('system')}</em>` : ''}</p>` : '';
+      const temp = nil(x.temp) ? null : x.tempLimit ? _t('{t} °C, warning at {max} °C', { t: x.temp, max: x.tempLimit }) : x.tempMax ? _t('{t} °C, max {max} °C', { t: x.temp, max: x.tempMax }) : `${x.temp} °C`;
+      /* macOS / Linux: SMART needs administrator rights there; the system's own status (a neutral ring when it has
+         none) and the temperature the drive itself reports (Linux: NVMe, SATA with drivetemp) */
+      if (SH.caps.os !== 'windows') {
+        const known = ok || (x.health || '').toLowerCase() === 'unhealthy';
+        return `<div class="dcard">${title}<div class="health-big">${ring('dRing' + i, ok ? 'var(--ok)' : known ? 'var(--warn)' : 'var(--accent)')}<div><b>${ok ? _t('Good') : esc(_t(x.health || 'Unknown'))}</b><span>${_t('{os} gives StellarHub no SMART data for this drive (wear, errors) without administrator rights.', { os: SH.osFamily() })}</span></div></div>${temp ? `<dl class="spec"><dt>${_t('Temperature')}</dt><dd>${temp}</dd></dl>` : ''}</div>`;
+      }
       /* a drive that keeps no SMART data (USB flash drives, memory cards): Windows' own status, and no made-up 0 °C or
          "100% of its lifespan left" (issue #28) */
       if (x.noSmart) return `<div class="dcard">${title}<div class="health-big">${ring('dRing' + i, ok ? 'var(--ok)' : 'var(--warn)')}<div><b>${ok ? _t('Good') : esc(_t(x.health || 'Unknown'))}</b><span>${_t('According to Windows. This drive does not report SMART data (temperature, wear), which is normal for USB flash drives and memory cards.')}</span></div></div></div>`;
       if (!x.smart) return `<div class="dcard">${title}<div class="health-big">${ring('dRing' + i, ok ? 'var(--ok)' : 'var(--warn)')}<div><b>${ok ? _t('Good') : esc(_t(x.health || 'Unknown'))}</b><span>${d.admin ? _t('According to Windows. Its SMART data (temperature, wear) could not be read.') : _t('According to Windows. SMART details need administrator mode.')}</span></div></div></div>`;
       const life = nil(x.wear) ? null : Math.max(0, 100 - x.wear);
-      const temp = nil(x.temp) ? null : x.tempLimit ? _t('{t} °C, warning at {max} °C', { t: x.temp, max: x.tempLimit }) : x.tempMax ? _t('{t} °C, max {max} °C', { t: x.temp, max: x.tempMax }) : `${x.temp} °C`;
       return `<div class="dcard">${title}<div class="health-big">${ring('dRing' + i, ok ? 'var(--ok)' : 'var(--warn)')}<div><b>${ok ? _t('Good') : esc(_t(x.health || 'Unknown'))}</b><span>${life == null ? _t('The disk reports no errors.') : _t('{n}% of its lifespan left.', { n: life })}</span></div></div>
       <dl class="spec">${[[_t('Life used'), nil(x.wear) ? null : x.wear + PCT_SP + '%'], [_t('Power-on hours'), nil(x.hours) ? null : fmtInt(x.hours) + ' h'], [_t('Power cycles'), nil(x.starts) ? null : fmtInt(x.starts)],
         [_t('Temperature'), temp], [_t('Data written'), nil(x.written) ? null : gb(x.written)], [_t('Spare blocks'), nil(x.spare) ? null : x.spare + PCT_SP + '%'],
@@ -540,7 +557,8 @@ R.disks = (el, t) => {
     phys.forEach((x, i) => { const ok = okOf(x); arc(t, S(el, 'dRing' + i), () => ok ? (nil(x.wear) ? .96 : Math.max(0, 1 - x.wear / 100)) : .5, 100.5, 100.5); });
     refresh(t);
     const vols = vAll.filter(v => v.size > 50e6);
-    const vName = v => v.letter && v.letter.trim() && v.letter !== '\u0000' ? v.letter + ':' : ({ Recovery: _tc('Recovery'), System: _t('EFI boot'), Reserved: _tc('Reserved') }[v.type] || v.type || _t('Partition'));
+    /* Windows: a drive letter ("C:"); macOS / Linux: the mount point as it is ("/", "/media/usb") */
+    const vName = v => v.letter && v.letter.trim() && v.letter !== '\u0000' ? (SH.caps.os === 'windows' ? v.letter + ':' : v.letter) : ({ Recovery: _tc('Recovery'), System: _t('EFI boot'), Reserved: _tc('Reserved') }[v.type] || v.type || _t('Partition'));
     const volH = (v, i) => `<div class="part"><div class="pl"><b>${esc(vName(v))}</b><span>${v.hidden ? _t('hidden') : esc([v.label, v.fs].filter(Boolean).join(', ') || '—')}</span><em>${v.free != null ? _t('{free} free of {total}', { free: gb(v.free), total: gb(v.size) }) : gb(v.size)}</em></div>
       <div class="bar ${v.hidden ? '' : 'acc'}"><span id="dV${i}"></span></div></div>`;
     const ix = new Map(vols.map((v, i) => [v, i]));
@@ -700,7 +718,7 @@ R.battery = (el, t) => {
   num(t, S(el, 'bH'), v => v.batteryHealth); arc(t, S(el, 'bRing'), v => (v.batteryHealth || 0) / 100, 100.5, 100.5);
   fn(t, v => {
     S(el, 'bSt').textContent = v.charging ? (v.battery >= 99 ? _t('Plugged in, fully charged.') : _t('Plugged in and charging.')) : _t('Running on battery.');
-    S(el, 'bWs').textContent = nil(v.batteryPower) ? _t('Windows does not report it') : v.batteryPower > 0 ? _t('going into the battery') : v.batteryPower < 0 ? _t('used by the PC') : _t('not charging or discharging');
+    S(el, 'bWs').textContent = nil(v.batteryPower) ? SH.notReported() : v.batteryPower > 0 ? _t('going into the battery') : v.batteryPower < 0 ? _t('used by the PC') : _t('not charging or discharging');
     S(el, 'bEs').textContent = v.charging ? _t('plugged in') : nil(v.batterySecs) ? _t('calculating') : _t('at this rate');
     S(el, 'bBolt').style.opacity = v.charging ? 1 : 0;
   });
@@ -734,11 +752,11 @@ R.battery = (el, t) => {
   batChart.replay();
   const fill = (rep) => {
     const spec = rep ? [[_t('Original capacity'), rep.design ? fmt1(rep.design / 1000) + ' Wh' : null], [_t('Current capacity'), rep.full ? fmt1(rep.full / 1000) + ' Wh' : null],
-      [_t('Charge cycles'), rep.cycles ? fmtInt(rep.cycles) : _t('Windows does not report them')], [_t('Manufacturer'), rep.maker || null]].filter(x => x[1] != null) : [];
+      [_t('Charge cycles'), rep.cycles ? fmtInt(rep.cycles) : SH.caps.os === 'windows' ? _t('Windows does not report them') : _t('{os} does not report them', { os: SH.osFamily() })], [_t('Manufacturer'), rep.maker || null]].filter(x => x[1] != null) : [];
     S(el, 'bSpec').innerHTML = spec.map(([a, b]) => `<dt>${a}</dt><dd>${esc(b)}</dd>`).join(''); S(el, 'bName').textContent = rep && rep.name || _t('battery');
     const u = rep && rep.usage || [];
     if (u.length >= 3) { pts = u.map(e => ({ c: e.pct, plugged: e.ac })); S(el, 'bRange').textContent = _t('last 24 h'); batLeft = _t('24 h ago'); batChart.replay(); }
-    else { S(el, 'bRange').textContent = REAL() ? _t('this session (Windows has no changes in the last 24 h)') : _t('last 24 h'); batLeft = REAL() ? _t('1 min ago') : _t('24 h ago'); }
+    else { S(el, 'bRange').textContent = REAL() ? (SH.caps.os === 'windows' ? _t('this session (Windows has no changes in the last 24 h)') : _t('this session')) : _t('last 24 h'); batLeft = REAL() ? _t('1 min ago') : _t('24 h ago'); }
   };
   if (REAL() && !SH.has('monitor.batteryReport')) fill(null); else if (REAL()) load('bat', 'battery_report').then(fill); else fill({ design: 90001, full: 87206, cycles: 38, maker: 'ASUS', name: 'GU60558', usage: [] });
 };
@@ -768,7 +786,7 @@ R.processes = (el, t) => {
   procBody.addEventListener('click', e => {
     const b = e.target.closest('[data-pact]'); if (!b) return; const id = b.closest('.pr').dataset.id;
     const p = procList().find(x => String(x.id) === id); if (!p) return;
-    if (b.dataset.pact === 'loc') { if (REAL()) eng('open_location', p.path).then(r => { if (!r) SH.toast(_t('Windows does not show where that program is located.')); }); else SH.toast(_t('Opening {path}', { path: p.path })); }
+    if (b.dataset.pact === 'loc') { if (REAL()) eng('open_location', p.path).then(r => { if (!r) SH.toast(SH.caps.os === 'windows' ? _t('Windows does not show where that program is located.') : _t('{os} does not show where that program is located.', { os: SH.osFamily() })); }); else SH.toast(_t('Opening {path}', { path: p.path })); }
     if (b.dataset.pact === 'end') askEnd(p);
   });
   fn(t, () => renderProcs(!hoverTable));
@@ -785,7 +803,7 @@ function makeRow(p) {
   el.innerHTML = `${mono(p.n, p.icon)}<span class="pn"><b>${esc(p.n)}</b><span>${esc(procSub(p))}</span></span>
     ${['cpu', 'ram', 'gpu', 'disk', 'net'].map(k => `<span class="c" data-c="${k}"></span>`).join('')}
     <span class="pa"><button class="iconbtn" data-pact="loc" title="${_t('Open file location')}">${ic('folder')}</button>
-    <button class="iconbtn" data-pact="end" title="${p.own ? _t('This is StellarHub') : p.sys ? _t('Windows needs it') : _t('End task')}"${p.sys || p.own ? ' disabled' : ''}>${ic('x')}</button></span>`;
+    <button class="iconbtn" data-pact="end" title="${p.own ? _t('This is StellarHub') : p.sys ? (SH.caps.os === 'windows' ? _t('Windows needs it') : _t('The system needs it')) : _t('End task')}"${p.sys || p.own ? ' disabled' : ''}>${ic('x')}</button></span>`;
   return el;
 }
 function fillRow(el, p) {
@@ -812,7 +830,7 @@ function renderProcs(reorder, force) {
   const skel = $('.sk-rows', procBody); if (skel) skel.remove();
   const list = sortedProcs();
   const cnt = $('#pCount'); if (cnt) cnt.textContent = _t('{n} programs, {m} processes', { n: list.length, m: list.reduce((s, p) => s + p.k, 0) });
-  if (!list.length) { rowEls.forEach(el => el.remove()); if (!$('.empty', procBody)) procBody.insertAdjacentHTML('beforeend', SH.emptyState({ art: 'none', small: true, title: _t('Nothing matches "{q}"', { q: esc(query) }), text: _t('Try the program name or its .exe file.') })); return; }
+  if (!list.length) { rowEls.forEach(el => el.remove()); if (!$('.empty', procBody)) procBody.insertAdjacentHTML('beforeend', SH.emptyState({ art: 'none', small: true, title: _t('Nothing matches "{q}"', { q: esc(query) }), text: SH.caps.os === 'windows' ? _t('Try the program name or its .exe file.') : _t('Try the program name or its file name.') })); return; }
   const em = $('.empty', procBody); if (em) em.remove();
   if (!reorder) { list.forEach(p => { const el = rowEls.get(p.id); if (el && el.parentNode) fillRow(el, p); }); return; }
   lastReorder = performance.now();
@@ -841,7 +859,7 @@ function askEnd(p) {
     SH.sound('delete');  /* the confirmation's click: the program is about to be closed */
     const row = rowEls.get(p.id);
     const r = REAL() ? await eng('end_process', p.exe) : { killed: 1 };
-    if (!r || !r.killed) { SH.toast(r && r.denied ? (SH.state.admin ? _t('Windows did not allow closing {name}.', { name: p.n }) : _t('Windows did not allow closing {name}: try administrator mode.', { name: p.n })) : _t('Could not close {name}.', { name: p.n }), { kind: 'error' }); return; }
+    if (!r || !r.killed) { SH.toast(r && r.denied ? (SH.caps.os !== 'windows' ? _t('{os} did not allow closing {name}.', { os: SH.osFamily(), name: p.n }) : SH.state.admin ? _t('Windows did not allow closing {name}.', { name: p.n }) : _t('Windows did not allow closing {name}: try administrator mode.', { name: p.n })) : _t('Could not close {name}.', { name: p.n }), { kind: 'error' }); return; }
     const done = () => { p.alive = false; if (REAL()) RP.delete(p.id); if (row) row.remove(); renderProcs(true, true); SH.toast(_t('{name} ended.', { name: p.n }));
       if (SH.logActivity) SH.logActivity(_t('{name} ended', { name: p.n }), { sub: _t('from Live Monitor'), ic: 'x', go: 'monitor', tab: 'processes' }); };
     if (row && row.parentNode) anim(row, [{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'translate3d(24px,0,0)' }], { d: 220 }).finished.then(done).catch(done); else done();
@@ -913,7 +931,7 @@ R.health = (el, t) => {
   const fillH = () => load('health', 'health').then(d => {
     d = d === undefined ? MOCK_HEALTH : d;
     if (!d) {   /* the engine failed: an error with Try again instead of skeletons forever (and the loading sound with them) */
-      const tp = S(el, 'hTop'); tp.classList.add('warn'); tp.firstElementChild.outerHTML = `<span class="warnmark">${ic('alert')}</span>`; $('.okt h3', tp).textContent = _t("Couldn't read from Windows");
+      const tp = S(el, 'hTop'); tp.classList.add('warn'); tp.firstElementChild.outerHTML = `<span class="warnmark">${ic('alert')}</span>`; $('.okt h3', tp).textContent = readErr();
       S(el, 'hDevs').innerHTML = errState('health'); S(el, 'hErr').innerHTML = ''; S(el, 'hEv').innerHTML = '';
       return;
     }

@@ -240,5 +240,18 @@
   "The microphone was disconnected": "Мікрофон від'єднано",
   "The test stopped. Plug it in again or choose another microphone, then try again.": "Перевірку зупинено. Підключіть його знову або виберіть інший мікрофон і спробуйте ще раз.",
   "The camera was disconnected": "Камеру від'єднано",
-  "The test stopped. Plug it in again or choose another camera, then try again.": "Перевірку зупинено. Підключіть її знову або виберіть іншу камеру і спробуйте ще раз."
+  "The test stopped. Plug it in again or choose another camera, then try again.": "Перевірку зупинено. Підключіть її знову або виберіть іншу камеру і спробуйте ще раз.",
+  "{os} uses {layout}": "{os} використовує {layout}",
+  "{os} uses {layout}, not this one": "{os} використовує {layout}, а не цю",
+  "While the test runs, StellarHub ignores its own shortcuts. Hold Esc for a second to exit. The system keeps some shortcuts and the Fn key for itself.": "Під час тесту StellarHub не реагує на власні сполучення клавіш. Щоб вийти, утримуйте Esc секунду. Деякі сполучення та клавішу Fn система залишає собі.",
+  "Access to the microphone was denied. Open System Settings > Privacy & Security > Microphone, allow StellarHub, then try again.": "Доступ до мікрофона заборонено. Відкрийте Системні параметри > Конфіденційність і безпека > Мікрофон, дозвольте StellarHub і спробуйте ще раз.",
+  "Access to the camera was denied. Open System Settings > Privacy & Security > Camera, allow StellarHub, then try again.": "Доступ до камери заборонено. Відкрийте Системні параметри > Конфіденційність і безпека > Камера, дозвольте StellarHub і спробуйте ще раз.",
+  "Access to the microphone was denied. Allow it in the system’s privacy settings, then try again.": "Доступ до мікрофона заборонено. Дозвольте його в параметрах конфіденційності системи й спробуйте ще раз.",
+  "Access to the camera was denied. Allow it in the system’s privacy settings, then try again.": "Доступ до камери заборонено. Дозвольте його в параметрах конфіденційності системи й спробуйте ще раз.",
+  "{os} can't find a connected microphone. If it's USB, plug it in and try again.": "{os} не знаходить підключений мікрофон. Якщо він USB, підключіть його й спробуйте ще раз.",
+  "{os} can't find a connected camera. If it's USB, plug it in and try again.": "{os} не знаходить підключену камеру. Якщо вона USB, підключіть її й спробуйте ще раз.",
+  "Open the system’s Bluetooth settings and add a new device.": "Відкрийте параметри Bluetooth системи й додайте новий пристрій.",
+  "Wait a few seconds while the system sets it up.": "Зачекайте кілька секунд, поки система його налаштує.",
+  "{os} has these screens set to {list}. The measured number should match the screen this window is on; if it's much lower, a game, a power setting or a cable may be limiting it.": "У {os} для цих екранів задано {list}. Виміряне значення має збігатися з екраном, на якому це вікно; якщо воно набагато нижче, його може обмежувати гра, налаштування живлення або кабель.",
+  "{os} has this screen set to {list}. The measured number should match the screen this window is on; if it's much lower, a game, a power setting or a cable may be limiting it.": "У {os} для цього екрана задано {list}. Виміряне значення має збігатися з екраном, на якому це вікно; якщо воно набагато нижче, його може обмежувати гра, налаштування живлення або кабель."
 }

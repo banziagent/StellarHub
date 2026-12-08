@@ -265,8 +265,10 @@
  "benchmark|Both": "両方",
  "Benchmark Testing": "ベンチマーク",
  "This is your only result so far. Run the test again to see how it changes over time.": "現在の結果はこの 1 件のみです。もう一度テストを実行すると、経時的な変化を確認できます。",
-  "The result could not be deleted.": "結果を削除できませんでした。",
-  "benchmark|Test": "テスト",
-  "Date": "日付",
-  "Result": "結果"
+ "The result could not be deleted.": "結果を削除できませんでした。",
+ "benchmark|Test": "テスト",
+ "Date": "日付",
+ "Result": "結果",
+ "Like CrystalDiskMark: a temporary file on the chosen drive, read and written without the system’s cache. It is deleted when the test ends, also if you cancel.": "CrystalDiskMark と同じ方法です。選んだドライブに一時ファイルを作り、システムのキャッシュを通さずに読み書きします。テストが終わると（キャンセルした場合も）削除されます。",
+ "{os} does not report this processor’s temperature, so its limit cannot be watched. Keep an eye on it and stop the test if the computer gets too hot.": "{os} はこのプロセッサーの温度を報告しないため、上限を監視できません。様子を見て、コンピューターが熱くなりすぎたらテストを止めてください。"
 }

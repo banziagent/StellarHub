@@ -268,5 +268,7 @@
   "The result could not be deleted.": "Не вдалося видалити результат.",
   "benchmark|Test": "Тест",
   "Date": "Дата",
-  "Result": "Результат"
+  "Result": "Результат",
+  "Like CrystalDiskMark: a temporary file on the chosen drive, read and written without the system’s cache. It is deleted when the test ends, also if you cancel.": "Як у CrystalDiskMark: тимчасовий файл на вибраному диску, який читається й записується без кешу системи. Він видаляється після завершення тесту, навіть якщо ви його скасуєте.",
+  "{os} does not report this processor’s temperature, so its limit cannot be watched. Keep an eye on it and stop the test if the computer gets too hot.": "{os} не повідомляє температуру цього процесора, тому стежити за її межею не можна. Наглядайте за ним і зупиніть тест, якщо комп’ютер надто нагріється."
 }

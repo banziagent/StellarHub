@@ -361,5 +361,14 @@
   "Hot spot": "热点",
   "Memory temperature": "显存温度",
   "Memory clock": "显存频率",
-  "Voltage": "电压"
+  "Voltage": "电压",
+  "{os} does not report this fan’s speed; the firmware controls it.": "{os} 不提供此风扇的转速；由固件控制。",
+  "{os} lets only administrators read this processor’s power.": "{os} 只允许管理员读取此处理器的功耗。",
+  "Couldn't read from {os}": "无法从 {os} 读取",
+  "{os} gives StellarHub no SMART data for this drive (wear, errors) without administrator rights.": "没有管理员权限时，{os} 不向 StellarHub 提供此驱动器的 SMART 数据（磨损、错误）。",
+  "{os} does not report them": "{os} 未提供",
+  "{os} does not show where that program is located.": "{os} 未显示该程序的位置。",
+  "The system needs it": "系统需要它",
+  "Try the program name or its file name.": "试试程序名或其文件名。",
+  "{os} did not allow closing {name}.": "{os} 不允许关闭 {name}。"
 }

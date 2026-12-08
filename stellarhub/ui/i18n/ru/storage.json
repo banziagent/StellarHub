@@ -223,5 +223,19 @@
   "That copy is the same file as the one you keep, so it was not deleted.": "Эта копия — тот же файл, что и оставляемый, поэтому она не удалена.",
   "It changed since the search: it is no longer the same as the copy you keep.": "Файл изменился после поиска: он больше не совпадает с оставляемой копией.",
   "Show in Finder": "Показать в Finder",
-  "Show in the folder": "Показать в папке"
+  "Show in the folder": "Показать в папке",
+  "Every folder was listed one by one.": "Каждая папка была перечислена по очереди.",
+  "The map uses each file's real size. Space on disk can differ: small files fill whole blocks, compressed and sparse files take less.": "Карта использует реальный размер каждого файла. Место на диске может отличаться: маленькие файлы занимают целые блоки, а сжатые и разреженные — меньше.",
+  "Folders this user is not allowed to read.": "Папки, которые этому пользователю читать нельзя.",
+  "Send to the Trash": "Переместить в Корзину",
+  "Move it to the Trash?": "Отправить в Корзину?",
+  "Move to Trash": "В Корзину",
+  "Couldn't send it to the Trash.": "Не удалось отправить в Корзину.",
+  "{name} sent to the Trash": "{name} отправлен в Корзину",
+  "{name} sent to the Trash.": "{name} отправлен в Корзину.",
+  "Compares by size, then by a hash of the start and end, and finally by the full content. It skips the system’s folders, the Trash, caches and program folders, where identical files are needed.": "Сравнивает по размеру, затем по хешу начала и конца и, наконец, по полному содержимому. Пропускает системные папки, Корзину, кэши и папки программ, где одинаковые файлы нужны.",
+  "Pick which one to keep. The others go to the Trash.": "Выберите, какую оставить. Остальные отправятся в Корзину.",
+  "Duplicate copies sent to the Trash": "Дубликаты отправлены в Корзину",
+  "{size} sent to the Trash.": "{size} отправлено в Корзину.",
+  "Restored {n} of {total}. The rest are in the Trash.": "Восстановлено {n} из {total}. Остальные в Корзине."
 }

@@ -223,5 +223,19 @@
   "That copy is the same file as the one you keep, so it was not deleted.": "Essa cópia é o mesmo arquivo que o que você mantém, então não foi excluída.",
   "It changed since the search: it is no longer the same as the copy you keep.": "Mudou desde a busca: não é mais igual à cópia que você mantém.",
   "Show in Finder": "Mostrar no Finder",
-  "Show in the folder": "Mostrar na pasta"
+  "Show in the folder": "Mostrar na pasta",
+  "Every folder was listed one by one.": "Cada pasta foi listada uma a uma.",
+  "The map uses each file's real size. Space on disk can differ: small files fill whole blocks, compressed and sparse files take less.": "O mapa usa o tamanho real de cada arquivo. O espaço em disco pode ser diferente: arquivos pequenos ocupam blocos inteiros, e os compactados ou esparsos ocupam menos.",
+  "Folders this user is not allowed to read.": "Pastas que este usuário não tem permissão para ler.",
+  "Send to the Trash": "Enviar para a Lixeira",
+  "Move it to the Trash?": "Para a Lixeira?",
+  "Move to Trash": "Mover",
+  "Couldn't send it to the Trash.": "Não foi possível enviar para a Lixeira.",
+  "{name} sent to the Trash": "{name} enviado para a Lixeira",
+  "{name} sent to the Trash.": "{name} enviado para a Lixeira.",
+  "Compares by size, then by a hash of the start and end, and finally by the full content. It skips the system’s folders, the Trash, caches and program folders, where identical files are needed.": "Compara pelo tamanho, depois por um hash do início e do fim e, por último, pelo conteúdo completo. Ignora as pastas do sistema, a Lixeira, os caches e as pastas de programas, onde arquivos idênticos são necessários.",
+  "Pick which one to keep. The others go to the Trash.": "Escolha qual manter. As outras vão para a Lixeira.",
+  "Duplicate copies sent to the Trash": "Cópias duplicadas enviadas para a Lixeira",
+  "{size} sent to the Trash.": "{size} enviados para a Lixeira.",
+  "Restored {n} of {total}. The rest are in the Trash.": "Restauradas {n} de {total}. As demais estão na Lixeira."
 }

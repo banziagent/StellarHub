@@ -132,7 +132,7 @@ function kbDetChip(el) {
   const chip = $('#kbDet', el); if (!chip || !kb.detected || !KB_LANGS[kb.detected]) return;
   const same = kbLang() === kb.detected;
   chip.hidden = false; chip.classList.toggle('ok', same); chip.classList.toggle('warn', !same);
-  chip.innerHTML = `${ic(same ? 'check' : 'alert')}${same ? t('Windows uses {layout}', { layout: esc(KB_LANGS[kb.detected].n) }) : t('Windows uses {layout}, not this one', { layout: esc(KB_LANGS[kb.detected].n) })}`
+  chip.innerHTML = `${ic(same ? 'check' : 'alert')}${SH.caps.os !== 'windows' ? (same ? t('{os} uses {layout}', { os: SH.osFamily(), layout: esc(KB_LANGS[kb.detected].n) }) : t('{os} uses {layout}, not this one', { os: SH.osFamily(), layout: esc(KB_LANGS[kb.detected].n) })) : same ? t('Windows uses {layout}', { layout: esc(KB_LANGS[kb.detected].n) }) : t('Windows uses {layout}, not this one', { layout: esc(KB_LANGS[kb.detected].n) })}`
     + (same ? '' : `<button class="btn ghost sm" id="kbUseWin">${t('Use it')}</button>`);
   const use = $('#kbUseWin', chip);
   if (use) use.onclick = () => { SH.setSetting('testerKbPick', null); $('#kbLang', el).value = kb.detected; kbRebuild(el, true); kbDetChip(el); };
@@ -160,7 +160,7 @@ function renderKeyboard(el) {
       <div class="kb-sug kb-mark" id="kbMark" hidden>${ic('info')}<span>${t("Click the keys your keyboard doesn't have. They won't count toward the progress. During the test, right-click a key to do the same.")}</span><button class="btn ghost sm" id="kbMissDef">${t('Restore defaults')}</button><button class="btn pri sm" id="kbMissDone">${t('Done')}</button></div>
       <div class="kb-sug" id="kbSug" hidden>${ic('info')}<span id="kbSugT">${t('You pressed a numeric keypad key. Switch to the full layout?')}</span><button class="btn sec sm" id="kbSugYes">${t('Switch to 100%')}</button><button class="btn ghost sm" id="kbSugNo">${t('No')}</button></div>
       <div class="kb-stage" id="kbStage"><div class="kb-keys" id="kbKeys"></div></div>
-      <div class="kb-cover" id="kbCover"><div><b>${t('Click “Start”, then press every key')}</b><span>${t('While the test runs, StellarHub ignores its own shortcuts. Hold Esc for a second to exit. Windows keeps Win + any key, Alt + Tab and Fn for itself.')}<br>${t('Is a key missing from your keyboard? Right-click it during the test, or use “Missing keys”.')}</span><button class="btn pri lg" id="kbStart">${ic('keyboard')}${t('Start')}</button></div></div></div>
+      <div class="kb-cover" id="kbCover"><div><b>${t('Click “Start”, then press every key')}</b><span>${SH.caps.os === 'windows' ? t('While the test runs, StellarHub ignores its own shortcuts. Hold Esc for a second to exit. Windows keeps Win + any key, Alt + Tab and Fn for itself.') : t('While the test runs, StellarHub ignores its own shortcuts. Hold Esc for a second to exit. The system keeps some shortcuts and the Fn key for itself.')}<br>${t('Is a key missing from your keyboard? Right-click it during the test, or use “Missing keys”.')}</span><button class="btn pri lg" id="kbStart">${ic('keyboard')}${t('Start')}</button></div></div></div>
     <div class="kb-side">
       <div class="pan" data-asm><h4>${t('Progress')}</h4><div class="kb-n"><b class="big" id="kbN">0</b><span class="muted" id="kbTot">${t('of {n} keys', { n: 0 })}</span></div><div class="bar" style="margin-top:12px"><span id="kbBar" style="transform:scaleX(0)"></span></div><div class="kb-missn faint" id="kbMissN" hidden></div></div>
       <div class="pan kb-stats" data-asm>
@@ -335,7 +335,8 @@ function readDisplays(el) {
     const one = d => ds.length > 1 ? t(d.primary ? '{hz} Hz on the main screen ({w}×{h})' : '{hz} Hz on the other screen ({w}×{h})', d) : t('{hz} Hz ({w}×{h})', d);
     const list = ds.map(one); let txt;
     try { txt = new Intl.ListFormat(SH.i18n.locale, { type: 'conjunction' }).format(list); } catch { txt = list.join(', '); }
-    p.textContent = t(ds.length > 1 ? "Windows has these screens set to {list}. The measured number should match the screen this window is on; if it's much lower, a game, a power plan or a cable may be limiting it." : "Windows has this screen set to {list}. The measured number should match the screen this window is on; if it's much lower, a game, a power plan or a cable may be limiting it.", { list: txt });
+    p.textContent = SH.caps.os !== 'windows' ? t(ds.length > 1 ? "{os} has these screens set to {list}. The measured number should match the screen this window is on; if it's much lower, a game, a power setting or a cable may be limiting it." : "{os} has this screen set to {list}. The measured number should match the screen this window is on; if it's much lower, a game, a power setting or a cable may be limiting it.", { os: SH.osFamily(), list: txt })
+      : t(ds.length > 1 ? "Windows has these screens set to {list}. The measured number should match the screen this window is on; if it's much lower, a game, a power plan or a cable may be limiting it." : "Windows has this screen set to {list}. The measured number should match the screen this window is on; if it's much lower, a game, a power plan or a cable may be limiting it.", { list: txt });
   }).catch(() => {});
 }
 function markSeen(i) { scr.seen.add(i); if (!scr.el) return; const tile = $(`.sc-t[data-i="${i}"]`, scr.el); if (tile && !tile.classList.contains('seen')) { tile.classList.add('seen'); } $('#scN', scr.el).textContent = t('Seen {n} of {total}', { n: scr.seen.size, total: SCREENS.length }); }
@@ -453,9 +454,19 @@ const takeStream = async (o, constraints, tabId, stop) => {
 const denied = e => !!e && (e.name === 'NotAllowedError' || e.name === 'SecurityError');
 const MEDIA_ERR = (e, what) => {
   const m = what === 'microphone';
+  /* macOS / Linux: the system's own privacy settings (no Windows Settings page to open from here) */
+  if (denied(e) && SH.caps.os === 'macos') return { t: t('Permission missing'), m: m
+    ? t('Access to the microphone was denied. Open System Settings > Privacy & Security > Microphone, allow StellarHub, then try again.')
+    : t('Access to the camera was denied. Open System Settings > Privacy & Security > Camera, allow StellarHub, then try again.') };
+  if (denied(e) && SH.caps.os !== 'windows') return { t: t('Permission missing'), m: m
+    ? t('Access to the microphone was denied. Allow it in the system’s privacy settings, then try again.')
+    : t('Access to the camera was denied. Allow it in the system’s privacy settings, then try again.') };
   if (denied(e)) return { t: t('Permission missing'), m: m
     ? t("Access to the microphone was denied and Windows won't ask again. Open Settings > Privacy & security > Microphone, turn on access and also “Let desktop apps access your microphone”. Then try again.")
     : t("Access to the camera was denied and Windows won't ask again. Open Settings > Privacy & security > Camera, turn on access and also “Let desktop apps access your camera”. Then try again.") };
+  if (e && (e.name === 'NotFoundError' || e.name === 'OverconstrainedError') && SH.caps.os !== 'windows') return m
+    ? { t: t('No microphone found'), m: t("{os} can't find a connected microphone. If it's USB, plug it in and try again.", { os: SH.osFamily() }) }
+    : { t: t('No camera found'), m: t("{os} can't find a connected camera. If it's USB, plug it in and try again.", { os: SH.osFamily() }) };
   if (e && (e.name === 'NotFoundError' || e.name === 'OverconstrainedError')) return m
     ? { t: t('No microphone found'), m: t("Windows can't find a connected microphone. If it's USB, plug it in and try again.") }
     : { t: t('No camera found'), m: t("Windows can't find a connected camera. If it's USB, plug it in and try again.") };
@@ -488,7 +499,7 @@ function renderMic(el) {
 }
 function showMicState(err, bad, e) {
   const el = mic.el; if (!el) return; $('#mcLive', el).hidden = true; const st = $('#mcState', el); st.hidden = false; st.classList.toggle('bad', !!bad);
-  $('#mcPerm', el).hidden = !denied(e);
+  $('#mcPerm', el).hidden = !denied(e) || SH.caps.os !== 'windows';
   if (err) { $('b', st).textContent = err.t; $(':scope > span', st).textContent = err.m; $('#mcGo', st).innerHTML = `${ic('restore')}${t('Try again')}`; }
   $('#mcStop', el).hidden = true; $('#mcRec', el).disabled = true;
   anim(st, [{ opacity: 0, transform: 'scale(.97)' }, { opacity: 1, transform: 'none' }], { d: 320, e: EASE.spring });
@@ -563,7 +574,7 @@ function renderCamera(el) {
 }
 function camState(err, e) {
   const el = cam.el; if (!el) return; const st = $('#cmState', el); st.hidden = false; st.classList.toggle('bad', !!err);
-  $('#cmPerm', el).hidden = !denied(e);
+  $('#cmPerm', el).hidden = !denied(e) || SH.caps.os !== 'windows';
   if (err) { $('b', st).textContent = err.t; $(':scope > span', st).textContent = err.m; $('#cmGo', st).innerHTML = `${ic('restore')}${t('Try again')}`; }
   $('#cmStop', el).hidden = true; $('#cmShot', el).disabled = true; $('#cmRes', el).textContent = '–'; $('#cmFps', el).textContent = '–';
   anim(st, [{ opacity: 0, transform: 'scale(.97)' }, { opacity: 1, transform: 'none' }], { d: 320, e: EASE.spring });
@@ -779,8 +790,8 @@ function padSVG() {
 }
 function pdHowTo() {
   const li = a => a.map(x => `<li>${x}</li>`).join('');
-  return `<div class="pd-howto"><div><h5>${ic('bluetooth')}Bluetooth</h5><ol>${li([t('Put the controller in pairing mode: hold its pairing or sync button until the light flashes.'), t('On Windows, open Settings > Bluetooth & devices > Add device > Bluetooth.'), t('Choose your controller, then press any button here.')])}</ol></div>
-    <div><h5>${ic('usb')}USB</h5><ol>${li([t('Plug the controller into a USB port with its cable, or plug in its wireless adapter.'), t('Wait a few seconds while Windows sets it up.'), t('Press any button here.')])}</ol></div></div>`;
+  return `<div class="pd-howto"><div><h5>${ic('bluetooth')}Bluetooth</h5><ol>${li([t('Put the controller in pairing mode: hold its pairing or sync button until the light flashes.'), (SH.caps.os === 'windows' ? t('On Windows, open Settings > Bluetooth & devices > Add device > Bluetooth.') : t('Open the system’s Bluetooth settings and add a new device.')), t('Choose your controller, then press any button here.')])}</ol></div>
+    <div><h5>${ic('usb')}USB</h5><ol>${li([t('Plug the controller into a USB port with its cable, or plug in its wireless adapter.'), (SH.caps.os === 'windows' ? t('Wait a few seconds while Windows sets it up.') : t('Wait a few seconds while the system sets it up.')), t('Press any button here.')])}</ol></div></div>`;
 }
 function renderController(el) {
   el.classList.add('fill'); pd.el = el;

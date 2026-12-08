@@ -1527,4 +1527,22 @@ window.SH = Object.assign(window.SH || {}, {
 /* the capabilities table and the system's name, always the current ones (setCaps replaces the table) */
 Object.defineProperty(SH, 'caps', { get: () => caps, configurable: true });
 Object.defineProperty(SH, 'osName', { get: () => caps.osName, configurable: true });
+/* 4.0.0: what Windows-only sentences become on macOS / Linux. On Windows every one of these is the text it always was */
+const onWin = () => caps.os === 'windows';
+Object.assign(SH, {
+  /* "macOS" / "Linux" inside sentences ("{os} does not report it"); SH.osName is the full name with its version */
+  osFamily: () => ({ macos: 'macOS', linux: 'Linux' })[caps.os] || 'Windows',
+  /* the system drive's name: "Drive C:" on Windows; the startup volume ("Macintosh HD"), else "Drive /" */
+  sysDriveName: () => onWin() ? SH.t('Drive C:')
+    : (SH.PC && SH.PC.sysVol && SH.PC.sysVol !== '/' ? SH.PC.sysVol : SH.t('Drive {d}', { d: '/' })),
+  /* a reading that does not arrive */
+  notReported: () => onWin() ? SH.t('Windows does not report it') : SH.t('{os} does not report it', { os: SH.osFamily() }),
+  /* why there is no processor temperature on macOS / Linux (Windows' explanations stay in their modules) */
+  noCpuTempWhy: () => caps.os === 'macos' ? SH.t('macOS does not let apps read the processor temperature without administrator rights.')
+    : SH.t('Linux reports no processor temperature on this PC: no hardware sensor driver gives one. Loading the processor’s sensor module (coretemp for Intel, k10temp for AMD) usually makes it appear.'),
+  /* no dedicated video memory known, neither from the PC's facts nor from the live readings: the graphics share the
+     system memory (Apple silicon, integrated graphics, a VM). Never in sample mode */
+  sharedVram: () => !onWin() && !(SH.tele && SH.tele.simulated) && !(SH.tele && SH.tele.v && SH.tele.v.vramTotal)
+    && !((SH.PC && SH.PC.components || []).find(c => c.id === 'gpu') || {}).vram,
+});
 })();

@@ -481,5 +481,6 @@
   "Match {os} follows the light or dark setting of {os}, and changes with it.": "Comme {os} suit le réglage clair ou sombre de {os}, et change avec lui.",
   "Match the light or dark setting of {os}": "Suivre le réglage clair ou sombre de {os}",
   "Same as the system: {lang}": "Comme le système : {lang}",
-  "Open at sign-in": "Ouvrir à l’ouverture de session"
+  "Open at sign-in": "Ouvrir à l’ouverture de session",
+  "What is taking up the disk": "Ce qui occupe le disque"
 }

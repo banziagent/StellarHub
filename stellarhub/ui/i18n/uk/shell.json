@@ -481,5 +481,6 @@
   "Match {os} follows the light or dark setting of {os}, and changes with it.": "«Як у {os}» використовує світлий або темний режим {os} і змінюється разом із ним.",
   "Match the light or dark setting of {os}": "Світлий або темний режим, як у {os}",
   "Same as the system: {lang}": "Як у системі: {lang}",
-  "Open at sign-in": "Запускати під час входу в систему"
+  "Open at sign-in": "Запускати під час входу в систему",
+  "What is taking up the disk": "Що займає диск"
 }

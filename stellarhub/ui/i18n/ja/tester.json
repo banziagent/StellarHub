@@ -240,5 +240,18 @@
   "The microphone was disconnected": "マイクが取り外されました",
   "The test stopped. Plug it in again or choose another microphone, then try again.": "テストを停止しました。もう一度接続するか別のマイクを選んで、やり直してください。",
   "The camera was disconnected": "カメラが取り外されました",
-  "The test stopped. Plug it in again or choose another camera, then try again.": "テストを停止しました。もう一度接続するか別のカメラを選んで、やり直してください。"
+  "The test stopped. Plug it in again or choose another camera, then try again.": "テストを停止しました。もう一度接続するか別のカメラを選んで、やり直してください。",
+  "{os} uses {layout}": "{os} は {layout} を使用中",
+  "{os} uses {layout}, not this one": "{os} は {layout} を使用中（これではありません）",
+  "While the test runs, StellarHub ignores its own shortcuts. Hold Esc for a second to exit. The system keeps some shortcuts and the Fn key for itself.": "テスト中、StellarHub は自身のショートカットを無視します。終了するには Esc を 1 秒押し続けてください。一部のショートカットと Fn キーはシステムが使います。",
+  "Access to the microphone was denied. Open System Settings > Privacy & Security > Microphone, allow StellarHub, then try again.": "マイクへのアクセスが拒否されました。「システム設定」>「プライバシーとセキュリティ」>「マイク」を開いて StellarHub を許可し、もう一度お試しください。",
+  "Access to the camera was denied. Open System Settings > Privacy & Security > Camera, allow StellarHub, then try again.": "カメラへのアクセスが拒否されました。「システム設定」>「プライバシーとセキュリティ」>「カメラ」を開いて StellarHub を許可し、もう一度お試しください。",
+  "Access to the microphone was denied. Allow it in the system’s privacy settings, then try again.": "マイクへのアクセスが拒否されました。システムのプライバシー設定で許可してから、もう一度お試しください。",
+  "Access to the camera was denied. Allow it in the system’s privacy settings, then try again.": "カメラへのアクセスが拒否されました。システムのプライバシー設定で許可してから、もう一度お試しください。",
+  "{os} can't find a connected microphone. If it's USB, plug it in and try again.": "{os} が接続されたマイクを見つけられません。USB の場合は接続してから、もう一度お試しください。",
+  "{os} can't find a connected camera. If it's USB, plug it in and try again.": "{os} が接続されたカメラを見つけられません。USB の場合は接続してから、もう一度お試しください。",
+  "Open the system’s Bluetooth settings and add a new device.": "システムの Bluetooth 設定を開き、新しいデバイスを追加します。",
+  "Wait a few seconds while the system sets it up.": "システムが設定するまで数秒お待ちください。",
+  "{os} has these screens set to {list}. The measured number should match the screen this window is on; if it's much lower, a game, a power setting or a cable may be limiting it.": "{os} ではこれらの画面が {list} に設定されています。測定値はこのウィンドウがある画面と一致するはずです。かなり低い場合は、ゲーム、電源設定、またはケーブルが制限している可能性があります。",
+  "{os} has this screen set to {list}. The measured number should match the screen this window is on; if it's much lower, a game, a power setting or a cable may be limiting it.": "{os} ではこの画面が {list} に設定されています。測定値はこのウィンドウがある画面と一致するはずです。かなり低い場合は、ゲーム、電源設定、またはケーブルが制限している可能性があります。"
 }

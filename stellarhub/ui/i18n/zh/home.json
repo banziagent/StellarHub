@@ -107,5 +107,6 @@
   "Check everything: drivers, updates, cleanup, startup and privacy": "全部检查：驱动程序、更新、清理、启动项和隐私",
   "Show the next graphics card": "显示下一张显卡",
   "{n} graphics cards": "{n} 张显卡",
-  "GB free": "GB 可用"
+  "GB free": "GB 可用",
+  "shared with the system": "与系统共享"
 }

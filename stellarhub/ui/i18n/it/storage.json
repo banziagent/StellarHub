@@ -223,5 +223,19 @@
   "That copy is the same file as the one you keep, so it was not deleted.": "Quella copia è lo stesso file di quella che tieni, quindi non è stata eliminata.",
   "It changed since the search: it is no longer the same as the copy you keep.": "È cambiato dopo la ricerca: non è più uguale alla copia che tieni.",
   "Show in Finder": "Mostra nel Finder",
-  "Show in the folder": "Mostra nella cartella"
+  "Show in the folder": "Mostra nella cartella",
+  "Every folder was listed one by one.": "Ogni cartella è stata elencata una per una.",
+  "The map uses each file's real size. Space on disk can differ: small files fill whole blocks, compressed and sparse files take less.": "La mappa usa la dimensione reale di ogni file. Lo spazio su disco può essere diverso: i file piccoli occupano blocchi interi, quelli compressi o sparsi ne occupano meno.",
+  "Folders this user is not allowed to read.": "Cartelle che questo utente non può leggere.",
+  "Send to the Trash": "Sposta nel Cestino",
+  "Move it to the Trash?": "Nel Cestino?",
+  "Move to Trash": "Sposta",
+  "Couldn't send it to the Trash.": "Impossibile spostarlo nel Cestino.",
+  "{name} sent to the Trash": "{name} spostato nel Cestino",
+  "{name} sent to the Trash.": "{name} spostato nel Cestino.",
+  "Compares by size, then by a hash of the start and end, and finally by the full content. It skips the system’s folders, the Trash, caches and program folders, where identical files are needed.": "Confronta per dimensione, poi con un hash dell'inizio e della fine e infine per l'intero contenuto. Salta le cartelle del sistema, il Cestino, le cache e le cartelle dei programmi, dove i file identici servono.",
+  "Pick which one to keep. The others go to the Trash.": "Scegli quale tenere. Le altre vanno nel Cestino.",
+  "Duplicate copies sent to the Trash": "Copie duplicate spostate nel Cestino",
+  "{size} sent to the Trash.": "{size} spostati nel Cestino.",
+  "Restored {n} of {total}. The rest are in the Trash.": "Ripristinate {n} di {total}. Le altre sono nel Cestino."
 }

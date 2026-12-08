@@ -13,5 +13,8 @@
   "Last analysis: {when}": "Última análise: {when}",
   "Sort ascending": "Ordem crescente",
   "Sort descending": "Ordem decrescente",
-  "Back to the usual order": "Voltar à ordem habitual"
+  "Back to the usual order": "Voltar à ordem habitual",
+  "{os} does not report it": "O {os} não informa",
+  "macOS does not let apps read the processor temperature without administrator rights.": "O macOS não deixa os apps lerem a temperatura do processador sem permissões de administrador.",
+  "Linux reports no processor temperature on this PC: no hardware sensor driver gives one. Loading the processor’s sensor module (coretemp for Intel, k10temp for AMD) usually makes it appear.": "O Linux não informa a temperatura do processador neste PC: nenhum driver de sensores a fornece. Carregar o módulo de sensores do processador (coretemp para Intel, k10temp para AMD) costuma fazê-la aparecer."
 }

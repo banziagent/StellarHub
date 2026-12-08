@@ -117,5 +117,6 @@
   "Offer to turn on CPU temperature": "提示开启 CPU 温度",
   "When Windows doesn’t report the processor’s temperature, Home and Live Monitor suggest PawnIO, a free driver StellarHub can read it through.": "当 Windows 不报告处理器温度时，主页和实时监控会推荐 PawnIO，这是一个免费驱动，StellarHub 可通过它读取温度。",
   "Read through PawnIO (by namazso, installed only if you choose to) with LibreHardwareMonitorLib (MPL-2.0), which includes PawnIO’s modules (LGPL-2.1).": "通过 PawnIO（由 namazso 制作，仅在你选择时安装）和 LibreHardwareMonitorLib（MPL-2.0）读取，后者包含 PawnIO 的模块（LGPL-2.1）。",
-  "Show this card": "显示这张显卡"
+  "Show this card": "显示这张显卡",
+  "GB free of {n}": "GB 可用（共 {n} GB）"
 }
