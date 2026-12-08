@@ -24,7 +24,7 @@ updates, Home's quiet look at app updates) still happens; it is closed again aft
 import threading
 import time
 
-DEFAULT_MIN = 10
+DEFAULT_MIN = 0                    # 3.4.0: off until it has been tried on more PCs (Settings > Performance)
 CHOICES = (0, 10, 30, 60)          # minutes; 0: never
 CHECK_S = 30.0                     # how often the watcher looks
 ASK_AGAIN_S = 120.0                # a page that said "not now" is asked again this long after

@@ -19,14 +19,15 @@ from tests.test_lazy_page import Win, fake_splash, wait_for  # noqa: E402
 
 class Setting(unittest.TestCase):
     def test_minutes(self):
-        self.assertEqual(pagefree.minutes({}), 10, "on by default, 10 minutes")
-        self.assertEqual(pagefree.minutes(None), 10)
+        self.assertEqual(pagefree.minutes({}), 0, "off by default in 3.4.0 (opt-in)")
+        self.assertEqual(pagefree.minutes(None), 0)
         self.assertEqual(pagefree.minutes({"trayFree": "30"}), 30)
         self.assertEqual(pagefree.minutes({"trayFree": "60"}), 60)
         self.assertEqual(pagefree.minutes({"trayFree": "0"}), 0, "never")
         self.assertEqual(pagefree.minutes({"trayFree": 0}), 0)
-        self.assertEqual(pagefree.minutes({"trayFree": "7"}), 10, "not one of the choices")
-        self.assertEqual(pagefree.minutes({"trayFree": "x"}), 10)
+        self.assertEqual(pagefree.minutes({"trayFree": "7"}), 0, "not one of the choices")
+        self.assertEqual(pagefree.minutes({"trayFree": "x"}), 0)
+        self.assertEqual(pagefree.minutes({"trayFree": "10"}), 10)
 
     def test_due(self):
         self.assertFalse(pagefree.due(1000, None, 0, 10), "on screen")
@@ -42,7 +43,7 @@ class FakeApi:
     def __init__(self, **kw):
         self._page, self._reveal_pending, self._quitting, self._tray = "ready", False, False, object()
         self._visible, self._hidden_at, self._page_at, self._free_asked, self._freed_at = False, 0.0, 0.0, -1e9, None
-        self.settings = {}
+        self.settings = {"trayFree": "10"}
         self.asked, self.loaded, self.panel = 0, 0, []
         self.__dict__.update(kw)
 
@@ -188,7 +189,7 @@ class ApiFlow(unittest.TestCase):
         a._tray = object()
         a._hidden_at = time.monotonic() - 3600
         a._page_at = time.monotonic() - 3600
-        for p in (mock.patch.object(a, "_tele_refresh"), mock.patch.object(a, "settings_get", return_value={}),
+        for p in (mock.patch.object(a, "_tele_refresh"), mock.patch.object(a, "settings_get", return_value={"trayFree": "10"}),
                   mock.patch("stellarhub.engine.jobs.running", return_value=[])):
             p.start()
             self.addCleanup(p.stop)
@@ -274,7 +275,7 @@ class PageSide(unittest.TestCase):
         self.assertIn("SH.pageFree", js)
         self.assertIn("call('page_free'", js.replace('SH.call', 'call'))
         with open(os.path.join(root, "stellarhub", "ui", "js", "core.js"), encoding="utf-8") as fh:
-            self.assertIn("trayFree: '10'", fh.read())
+            self.assertIn("trayFree: '0'", fh.read())
 
 
 if __name__ == "__main__":

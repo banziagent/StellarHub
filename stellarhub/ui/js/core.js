@@ -43,9 +43,9 @@ const DEFAULTS = {
      open when the pointer heads for it). */
   autoTune: true, tuneHints: true, quality3d: 'high', preload: true,
   /* 3.4. Free memory in the tray (stellarhub/pagefree.py, Settings > Performance): minutes hidden in the tray before the
-     window's page is let go ('0': never). On for every tier: reopening then costs about a second behind the start
-     screen, once, and gives back every WebView2 process. */
-  trayFree: '10',
+     window's page is let go ('0': never). Off by default in 3.4.0 (opt-in) until it has been tried on more PCs: reopening
+     then costs about a second behind the start screen, once, and gives back every WebView2 process. */
+  trayFree: '0',
   /* 3.4. Two or more graphics cards (issue #10, js/gpusel.js): the one Home shows (its PCI place; '' = the main card) and
      Settings > Home > Show every graphics card */
   homeGpu: '', homeGpuAll: false,
