@@ -91,7 +91,8 @@ jobs:
       # the page, telemetry has numeric cpu/ram/ramTotal, and the app quits by itself. Linux: Qt (PySide6/QtWebEngine)
       # under Xvfb, with the libraries Qt's xcb plugin and Chromium need; Chromium's sandbox (it wants user namespaces,
       # which the runner's AppArmor refuses) is turned off for CI only. macOS: cocoa (WKWebView) on the runner's own
-      # session. A picture of the screen just before it quits is uploaded (smoke-shot-*).
+      # session. A picture of the screen just before it quits is uploaded (smoke-shot-*). Blocking since the phase 1
+      # integration (it passed on both runners).
       - name: System libraries for the window (Linux)
         if: ${{ !cancelled() && runner.os == 'Linux' }}
         run: |
@@ -104,7 +105,6 @@ jobs:
 
       - name: The app starts (Linux, Qt under Xvfb)
         if: ${{ !cancelled() && runner.os == 'Linux' }}
-        continue-on-error: true
         timeout-minutes: 8
         env:
           QT_QPA_PLATFORM: xcb
@@ -115,7 +115,6 @@ jobs:
 
       - name: The app starts (macOS, cocoa)
         if: ${{ !cancelled() && runner.os == 'macOS' }}
-        continue-on-error: true
         timeout-minutes: 8
         run: python tools/smoke_start.py --timeout 150 --shot smoke-shot/macos.png
 
