@@ -1139,9 +1139,21 @@ let zoomTimer = 0;
 addEventListener('resize', () => {
   clearTimeout(zoomTimer);
   zoomTimer = setTimeout(() => {
-    computeAutoZoom(); applyZoom();
+    computeAutoZoom(); applyZoom(); viewCheck();
   }, 350);
 });
+/* The page fills the window (issue #44: sometimes only its top-left 80 % was painted, the rest black, at a 125 %
+   scale). After the window changes size, comes back into view or a long job ends, the app compares the page's size
+   (here) and WebView2's own windows with the window, and fits WebView2 to it again if they differ (winmgr.fit_webview).
+   A few calls a minute at most; outside the app it does nothing. */
+let viewAt = 0;
+function viewCheck() {
+  const now = Date.now(); if (now - viewAt < 1000 || document.hidden) return; viewAt = now;
+  SH.call('view_check', innerWidth, innerHeight, devicePixelRatio);
+}
+addEventListener('focus', () => setTimeout(viewCheck, 250));
+document.addEventListener('visibilitychange', () => { if (!document.hidden) setTimeout(viewCheck, 400); });
+SH.on('activity:end', () => setTimeout(viewCheck, 300));
 const isAutoZoom = () => S().zoom === 'auto' || !ZOOMS.some(z => z[0] === String(S().zoom));
 function applyZoom() {
   const z = effectiveZoom(); paintZoomNote(); SH.zoom = { wanted: isAutoZoom() ? 'auto' : +S().zoom, effective: z, capped: !!zoomCapped };

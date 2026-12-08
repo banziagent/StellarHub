@@ -206,6 +206,258 @@ def _memory_target(form, low):
         pass
 
 
+# ---------- the page fills the window (issue #44) ----------
+# At a 125 % scale the window sometimes showed the page in its top-left 1024 x 576 pixels only, the rest black and
+# the right side cut: exactly the window's 1280 x 720 divided by 1.25. The page itself was laid out for the whole window
+# (its search box, 30 % of the width, measured 384 px), so what lost the size was WebView2's own windows, not the page.
+# StellarHub's window is system-DPI aware (pywebview, the manifest); WebView2 draws in its browser process, which is
+# per-monitor aware, in windows of its own laid in ours. A system-aware window gets no WM_DPICHANGED, and WinForms
+# passes the size to WebView2 only when the control's size changes: after a display change (the screen turned off and
+# on, a graphics driver reset or update, a monitor or remote session coming and going) the browser's windows could keep
+# a size in other units, and nothing set it again until the window was resized by hand. So the app checks, at the
+# moments that matter (the window shown, restored or activated, a display or DPI change, a long job ended, the page
+# resized), that WebView2's controller bounds, its windows and the page's own size all match the window, and fits
+# WebView2 again (its bounds, sent again) when they do not. Measured in a thread of its own that is per-monitor aware,
+# so every size is in real pixels whatever window it belongs to.
+
+def view_mismatch(host, control, bounds, kids=(), page=None, same_dpi=True, tol=3):
+    """What does not match the window: a list of 'control' (the WebView2 control does not fill the window's client
+    area), 'bounds' (WebView2's controller bounds are not the control's size), 'child' (WebView2's window inside the
+    control is not its size: the issue's 1024 x 576 in 1280 x 720), 'page' (the page's size times its pixel ratio is
+    not the control's). Empty when everything matches.
+    host, control, bounds: (w, h) in pixels (host and control in real pixels, bounds as the window thread sees it);
+    kids: (w, h) of the control's visible child windows (real pixels); page: (innerWidth, innerHeight, devicePixelRatio)
+    from the page, or None; same_dpi: the window's monitor is at the scale the process renders at (on another one
+    Windows stretches the window, and only the bounds can be compared). A minimized or hidden window (no size) never
+    mismatches."""
+    if not control or control[0] <= 0 or control[1] <= 0:
+        return []
+    cw, ch = control
+    near = lambda a, b, t=tol: abs(a[0] - b[0]) <= t and abs(a[1] - b[1]) <= t
+    out = []
+    if same_dpi and host and host[0] > 0 and host[1] > 0 and not near(host, control):
+        out.append("control")
+    if bounds and not near(bounds, control):
+        out.append("bounds")
+    if same_dpi:
+        ks = [k for k in kids or () if k and k[0] > 0 and k[1] > 0]
+        if ks and not near(max(ks, key=lambda k: k[0] * k[1]), control):
+            out.append("child")
+        if page and page[0] and page[1] and page[2]:
+            w, h, r = page
+            t = max(tol, r * 2 + 1)                 # whole CSS pixels times the ratio: up to one of them either way
+            if not near((w * r, h * r), control, t):
+                out.append("page")
+    return out
+
+
+class FitGate:
+    """When a fix may run: at most one every `gap` seconds, and at most `most` in a row for one window size; a
+    difference that fitting again does not cure is then left alone (and told once) until the window's size changes
+    or a check finds everything right."""
+
+    def __init__(self, gap=2.0, most=3):
+        self.gap, self.most, self.last, self.size, self.tries = gap, most, -1e9, None, 0
+
+    def allow(self, now, size):
+        if size != self.size:
+            self.size, self.tries = size, 0
+        if now - self.last < self.gap or self.tries >= self.most:
+            return False
+        self.last, self.tries = now, self.tries + 1
+        return True
+
+    def ok(self):
+        self.tries = 0
+
+
+_fit = {"gate": FitGate(), "busy": 0.0, "told": None}   # busy: when the check under way began (0: none)
+
+
+def _controller(wv):
+    """The WinForms WebView2 control's CoreWebView2Controller (a private field), or None."""
+    from System.Reflection import BindingFlags
+    f = wv.GetType().GetField("_coreWebView2Controller", BindingFlags.NonPublic | BindingFlags.Instance)
+    return f.GetValue(wv) if f is not None else None
+
+
+def _real_sizes(form_hwnd, ctl_hwnd):
+    """{host, control, kids, same_dpi, iconic} in real pixels: measured with this thread per-monitor aware, so no size
+    is scaled for us, whatever the window's own awareness (WebView2's browser windows are per-monitor aware)."""
+    from ctypes import wintypes
+    u32 = ctypes.WinDLL("user32")            # its own function objects: the argument types set here stay here
+    H = ctypes.c_void_p
+    u32.SetThreadDpiAwarenessContext.restype, u32.SetThreadDpiAwarenessContext.argtypes = H, [H]
+    for n in ("GetClientRect", "GetWindowRect"):
+        getattr(u32, n).argtypes = [H, ctypes.POINTER(wintypes.RECT)]
+    u32.GetParent.restype, u32.GetParent.argtypes = H, [H]
+    u32.IsIconic.argtypes = [H]
+    u32.GetWindowLongW.argtypes = [H, ctypes.c_int]
+    u32.MonitorFromWindow.restype, u32.MonitorFromWindow.argtypes = H, [H, wintypes.DWORD]
+    proc = ctypes.WINFUNCTYPE(wintypes.BOOL, H, H)
+    u32.EnumChildWindows.argtypes = [H, proc, H]
+    old = None
+    try:
+        old = u32.SetThreadDpiAwarenessContext(H(-4))     # PER_MONITOR_AWARE_V2
+    except (AttributeError, OSError):
+        pass
+    try:
+        def client(h):
+            r = wintypes.RECT()
+            return (r.right - r.left, r.bottom - r.top) if u32.GetClientRect(h, ctypes.byref(r)) else None
+        kids = []
+
+        def each(h, _):
+            # a direct child that is shown itself (WS_VISIBLE: its own style, whether or not the window is on screen)
+            if (u32.GetParent(h) or 0) == ctl_hwnd and u32.GetWindowLongW(h, -16) & 0x10000000:
+                r = wintypes.RECT()
+                if u32.GetWindowRect(h, ctypes.byref(r)):
+                    kids.append((r.right - r.left, r.bottom - r.top))
+            return True
+        u32.EnumChildWindows(H(ctl_hwnd), proc(each), None)
+        same = True
+        try:
+            x, y = wintypes.UINT(), wintypes.UINT()
+            mon = u32.MonitorFromWindow(H(form_hwnd), 2)        # MONITOR_DEFAULTTONEAREST
+            if ctypes.windll.shcore.GetDpiForMonitor(H(mon), 0, ctypes.byref(x), ctypes.byref(y)) == 0:
+                same = x.value == round(sys_scale() * 96)
+        except (AttributeError, OSError):
+            pass
+        return {"host": client(H(form_hwnd)), "control": client(H(ctl_hwnd)), "kids": kids, "same_dpi": same,
+                "iconic": bool(u32.IsIconic(H(form_hwnd)))}
+    finally:
+        if old:
+            try:
+                u32.SetThreadDpiAwarenessContext(H(old))
+            except OSError:
+                pass
+
+
+def fit_webview(window, why="", page=None):
+    """Checks that WebView2 fills the window (see above) and fits it again if not. Any thread; it never waits for the
+    window thread. why: what asked (for the log); page: the page's (innerWidth, innerHeight, devicePixelRatio)."""
+    if window is None or time.monotonic() - _fit["busy"] < 5:   # one at a time (one that never came back frees it after 5 s)
+        return
+    try:
+        from System import Action
+        form = window.native
+    except Exception:
+        return
+    _fit["busy"] = time.monotonic()
+
+    def look():                                     # window thread: what only it may read
+        try:
+            wv = form.webview
+            c = _controller(wv)
+            if c is None or not form.Visible:
+                _fit["busy"] = 0.0
+                return
+            seen = {"form": form.Handle.ToInt64(), "ctl": wv.Handle.ToInt64(), "size": (wv.ClientSize.Width, wv.ClientSize.Height),
+                    "bounds": (c.Bounds.Width, c.Bounds.Height), "rs": float(c.RasterizationScale)}
+        except Exception as e:
+            _fit["busy"] = 0.0
+            print("[view] check:", e, flush=True)
+            return
+        threading.Thread(target=judge, args=(seen,), daemon=True, name="view-check").start()
+
+    def judge(seen):
+        try:
+            m = _real_sizes(seen["form"], seen["ctl"])
+            if m["iconic"]:
+                return
+            # the bounds against the control's size as the window thread sees it (both in its units); the rest in real pixels
+            bad = view_mismatch(m["host"], m["control"], None, m["kids"], page, m["same_dpi"])
+            if seen["bounds"] != seen["size"] and view_mismatch(None, seen["size"], seen["bounds"]):
+                bad.insert(0, "bounds")
+            gate = _fit["gate"]
+            if not bad:
+                gate.ok()
+                _fit["told"] = None
+                return
+            info = "%s: window %s, control %s, bounds %s, WebView2 windows %s, page %s, scale %.3f, same dpi %s" % (
+                ", ".join(bad), m["host"], m["control"], seen["bounds"], m["kids"], page, seen["rs"], m["same_dpi"])
+            if not gate.allow(time.monotonic(), m["host"]):
+                if _fit["told"] != info:
+                    _fit["told"] = info
+                    print("[view] still different after fitting (%s), left alone: %s" % (why, info), flush=True)
+                return
+            print("[view] fitting WebView2 to the window (%s): %s" % (why, info), flush=True)
+            form.BeginInvoke(Action(lambda: _refit(form, "control" in bad)))
+        except Exception as e:
+            print("[view] check:", e, flush=True)
+        finally:
+            _fit["busy"] = 0.0
+
+    try:
+        form.BeginInvoke(Action(look))
+    except Exception:
+        _fit["busy"] = 0.0
+
+
+def _refit(form, layout):
+    """Window thread: the control laid out over the window again if it was not, and WebView2's bounds sent again (one
+    pixel shorter, then right, so it really resizes its windows even if it believes it has that size already)."""
+    try:
+        from System.Drawing import Rectangle
+        wv = form.webview
+        if layout:
+            form.PerformLayout()
+        c = _controller(wv)
+        if c is None:
+            return
+        w, h = wv.ClientSize.Width, wv.ClientSize.Height
+        if w <= 1 or h <= 1:
+            return
+        c.Bounds = Rectangle(0, 0, w, h - 1)
+        c.Bounds = Rectangle(0, 0, w, h)
+        try:
+            c.NotifyParentWindowPositionChanged()
+        except Exception:
+            pass
+    except Exception as e:
+        print("[view] fit:", e, flush=True)
+
+
+def watch_view(window):
+    """Window thread, once WebView2 is ready: checks the fit when WebView2's scale changes, when Windows' display
+    settings change (also half a second and three seconds later, once the screens have settled), when the computer
+    wakes up and when the window is activated."""
+    if getattr(window, "_sh_view_watch", False):
+        return
+    window._sh_view_watch = True
+    form = window.native
+
+    def later(why, *delays):
+        def go():
+            for d in delays:
+                time.sleep(d)
+                fit_webview(window, why)
+        threading.Thread(target=go, daemon=True, name="view-later").start()
+    try:
+        c = _controller(form.webview)
+        if c is not None:
+            def on_scale(sender, args):
+                try:
+                    print("[view] WebView2 scale now %.3f" % float(sender.RasterizationScale), flush=True)
+                except Exception:
+                    pass
+                later("scale changed", 0.3)
+            c.RasterizationScaleChanged += on_scale
+    except Exception as e:
+        print("[view] scale watch:", e, flush=True)
+    try:
+        from Microsoft.Win32 import SystemEvents
+        SystemEvents.DisplaySettingsChanged += lambda s, e: later("display settings changed", 0.5, 2.5)
+        SystemEvents.PowerModeChanged += lambda s, e: later("power mode changed", 2.0)
+    except Exception as e:
+        print("[view] display watch:", e, flush=True)
+    try:
+        form.Activated += lambda s, e: later("activated", 0.2)
+    except Exception as e:
+        print("[view] activation watch:", e, flush=True)
+    later("ready", 1.0)
+
+
 TIP_CLSID = "{4CE576FA-83DC-4F88-951C-9D0782B4E376}"   # UIHostNoLaunch: the running TabTip, never a new one
 TIP_IID = "{37C994E7-432B-4834-A2F7-DCE1F13B834B}"     # ITipInvocation
 
@@ -408,6 +660,10 @@ def grant_media(window):
                 args.State = St.Allow
         core.PermissionRequested += on_perm
         state["done"] = True
+        try:   # WebView2 is ready: from now on the page is kept fitted to the window (issue #44)
+            watch_view(window)
+        except Exception as e:
+            print("[view] watch:", e, flush=True)
         return True
 
     def wait_and_hook():

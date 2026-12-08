@@ -359,4 +359,18 @@ class MainWindowApi:
             return
         # off the window thread: it reads the settings and stops the GPU session, none of which it may wait for
         threading.Thread(target=self._tele_refresh, daemon=True, name="tele-refresh").start()
+        if not self._minimized:   # restored or maximized: WebView2 still fills the window (issue #44)
+            t = threading.Timer(0.4, winmgr.fit_webview, args=(self._window, "restored"))
+            t.daemon = True
+            t.start()
+
+    def view_check(self, w=None, h=None, dpr=None):
+        """The page's size (innerWidth, innerHeight, devicePixelRatio) after a resize, a return to view or a long job:
+        WebView2 is fitted to the window again if they differ (winmgr.fit_webview, issue #44)."""
+        try:
+            page = (float(w), float(h), float(dpr)) if w and h and dpr else None
+        except (TypeError, ValueError):
+            page = None
+        winmgr.fit_webview(self._window, "page", page)
+        return True
 
