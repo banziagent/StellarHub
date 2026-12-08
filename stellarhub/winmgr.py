@@ -120,7 +120,10 @@ def watch_ui(window, busy_fn=None, every=2.0, limit=8.0, quiet_fn=None, quiet_ev
         while form is None:
             form = getattr(window, "native", None)
             time.sleep(0.5)
-        from System import Action  # (only once the window exists: .NET may still be loading before that)
+        try:
+            from System import Action  # (only once the window exists: .NET may still be loading before that)
+        except ImportError:
+            return  # no WinForms window (macOS, Linux): nothing posts to it this way
         stuck = False
         while True:
             ev = threading.Event()
@@ -570,11 +573,22 @@ def apps_light():
         return None
 
 
+def system_light():
+    """The system's light or dark mode for Match Windows on any system: True light, False dark, None unknown. Windows:
+    apps_light() (platform shell.system_dark asks it); macOS: the appearance; Linux: the desktop's color scheme."""
+    try:
+        from .platform import get
+        dark = get("shell").system_dark()
+    except Exception:  # noqa: BLE001
+        return None
+    return None if dark is None else not dark
+
+
 def mode_light(s=None):
     """Whether StellarHub is in light mode: the colorMode setting, for Match Windows the apps theme (dark if unknown)."""
     from . import settings
     m = settings.color_mode(settings.get() if s is None else s)
-    return m == "light" or (m == "system" and apps_light() is True)
+    return m == "light" or (m == "system" and system_light() is True)
 
 
 def is_light():

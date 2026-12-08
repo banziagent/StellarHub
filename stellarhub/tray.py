@@ -248,7 +248,43 @@ def icon_image():
     return _ICON
 
 
+def basic_menu(api):
+    """The menu of the tray / menu-bar icon on macOS and Linux (platform/<os>/tray.py), where the icon has no panel
+    (caps trayPanel) and Windows-only modules are hidden: [(text, action, checked)] with None for a separator. text is
+    the English sentence (tr() at the time the menu is built), action a callable without arguments (run on a thread of
+    its own), checked None or a callable that says whether the item shows a check mark."""
+    from .platform import caps
+
+    def go(mod, tab=None):
+        def run():
+            api.show_main()
+            t = f", {{tab: '{tab}'}}" if tab else ""
+            api._js(f"SH.go('{mod}'{t})")
+        return run
+    items = [("Open StellarHub", api.show_main, None)]
+    if caps.has("widget"):
+        items.append(("Always-on-top widget", api.widget_toggle, lambda: api._widget is not None))
+    items.append(None)
+    for text, mod, tab in (("Live Monitor", "monitor", None), ("Analyze the disk", "storage", "map")):
+        if caps.has(mod):
+            items.append((text, go(mod, tab), None))
+    items += [None, ("Settings", lambda: (api.show_main(), api._js("SH.go('settings')")), None), None,
+              ("Quit StellarHub", api.quit, None)]
+    return items
+
+
+def icon_png(size=64):
+    """The tray icon as PNG bytes (the menu bar and Qt take an image file's bytes)."""
+    import io
+    buf = io.BytesIO()
+    (icon_image() if size == 64 else make_icon_image(size)).save(buf, format="PNG")
+    return buf.getvalue()
+
+
 class Tray:
+    """Windows: the notification-area icon (pystray), with StellarHub's panel on a left click and the native menu on a
+    right click. platform/windows/tray.py hands it out; macOS and Linux have their own (platform/<os>/tray.py)."""
+
     def __init__(self, api):
         self.api = api
         self.icon = None
@@ -296,6 +332,7 @@ class Tray:
         )
         self.icon = _crisp_icon_class(pystray.Icon)("StellarHub", icon_image(), "StellarHub", menu)
         threading.Thread(target=self.icon.run, daemon=True, name="tray").start()
+        return True
 
     @staticmethod
     def profile_on():

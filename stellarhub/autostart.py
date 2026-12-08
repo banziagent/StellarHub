@@ -5,14 +5,22 @@ A start never writes it on its own (issue #40: a new program that puts its own R
 back after something removed it, is what Defender's Behavior:Win32/Persistence.A!ml and other behaviour engines
 match): an entry that is already right is left alone, a missing one is not made again (the setting is turned off
 instead, so the switch says the truth), and only an entry that still starts a StellarHub that is no longer there (the
-program was moved) is pointed at this copy."""
+program was moved) is pointed at this copy.
+
+The entry itself is the platform's (stellarhub/platform/<os>/autostart.py): the Run value on Windows (the code that
+was here), a LaunchAgent on macOS, an XDG autostart .desktop file on Linux. The rules above are the same everywhere."""
 import os
-import sys
 
 from . import config, settings
 
-RUN_KEY = r"Software\Microsoft\Windows\CurrentVersion\Run"
-VALUE = "StellarHub"
+# the programs an entry that starts StellarHub runs: the exe (Windows; macOS's bundle executable and the Linux build are
+# named StellarHub), or Python with run.py from source
+OURS = ("stellarhub.exe", "python.exe", "pythonw.exe", "stellarhub", "python", "python3")
+
+
+def _layer():
+    from .platform import get
+    return get("autostart")
 
 
 def command():
@@ -22,30 +30,13 @@ def command():
 
 def current():
     """The entry as it is now, or None when there is none."""
-    import winreg
-    try:
-        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, RUN_KEY, 0, winreg.KEY_READ) as k:
-            v = winreg.QueryValueEx(k, VALUE)[0]
-            return v if isinstance(v, str) else None
-    except OSError:
-        return None
+    return _layer().current()
 
 
 def write(on):
-    """Adds or removes the entry; an entry that is already as asked is not written again. OSError when the registry
+    """Adds or removes the entry; an entry that is already as asked is not written again. OSError when the system
     refuses."""
-    cur = current()
-    if (cur == command()) if on else (cur is None):
-        return
-    import winreg
-    with winreg.OpenKey(winreg.HKEY_CURRENT_USER, RUN_KEY, 0, winreg.KEY_SET_VALUE) as k:
-        if on:
-            winreg.SetValueEx(k, VALUE, 0, winreg.REG_SZ, command())
-        else:
-            try:
-                winreg.DeleteValue(k, VALUE)
-            except FileNotFoundError:
-                pass
+    _layer().write(on, now=current())
 
 
 def set_enabled(on):
@@ -88,7 +79,7 @@ def sync():
     if cur == command():
         return None
     prog = program_of(cur)
-    if os.path.basename(prog).lower() not in ("stellarhub.exe", "python.exe", "pythonw.exe") or os.path.exists(prog):
+    if os.path.basename(prog).lower() not in OURS or os.path.exists(prog):
         return None   # a copy that is still there (or not ours at all): left as it is
     try:
         write(True)
@@ -99,11 +90,7 @@ def sync():
 
 def remove_if_ours():
     """The uninstaller: drops the entry when it points at this copy."""
-    import winreg
     try:
-        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, RUN_KEY, 0, winreg.KEY_READ | winreg.KEY_SET_VALUE) as k:
-            cur = winreg.QueryValueEx(k, VALUE)[0]
-            if os.path.normcase(sys.executable) in os.path.normcase(cur):
-                winreg.DeleteValue(k, VALUE)
+        _layer().remove_if_ours()
     except OSError:
         pass

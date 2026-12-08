@@ -8,8 +8,14 @@ from pathlib import Path
 from . import config, paths
 
 
+_CREATED = []
+
+
 def since_start():
-    """Seconds since this process was created (Windows' own creation time: includes the interpreter/exe start)."""
+    """Seconds since this process was created (the system's own creation time: includes the interpreter/exe start).
+    Windows: GetProcessTimes; elsewhere psutil's create_time (read once)."""
+    if _CREATED:
+        return max(0.0, time.time() - _CREATED[0])
     try:
         from ctypes import wintypes as wt
         k32 = ctypes.windll.kernel32
@@ -18,6 +24,13 @@ def since_start():
         k32.GetProcessTimes(ctypes.c_void_p(k32.GetCurrentProcess()), ctypes.byref(c), ctypes.byref(e), ctypes.byref(kt), ctypes.byref(ut))
         created = ((c.dwHighDateTime << 32) | c.dwLowDateTime) / 1e7 - 11644473600
         return max(0.0, time.time() - created)
+    except AttributeError:  # no ctypes.windll: macOS, Linux
+        try:
+            import psutil
+            _CREATED.append(psutil.Process().create_time())
+            return max(0.0, time.time() - _CREATED[0])
+        except Exception:
+            return 0.0
     except Exception:
         return 0.0
 
@@ -90,19 +103,33 @@ def rotate_log(path, limit=2 * 1024 * 1024):
 
 
 def log_to_file():
-    """With pythonw there is no console: errors go to the stellarhub.log in the data folder."""
-    if sys.stderr is None or "pythonw" in os.path.basename(sys.executable).lower():
+    """With pythonw there is no console: errors go to the stellarhub.log in the data folder (paths.log_dir(): macOS
+    ~/Library/Logs/StellarHub, Linux $XDG_STATE_HOME/StellarHub). On macOS and Linux the installed app started from
+    the desktop has no terminal either: it logs to the file too."""
+    from .platform import OS
+    windows = OS == "windows"
+    if sys.stderr is None or "pythonw" in os.path.basename(sys.executable).lower() or (
+            not windows and config.FROZEN and not _tty()):
         try:
-            Path(config.DATA_DIR).mkdir(parents=True, exist_ok=True)
-            path = str(Path(config.DATA_DIR) / "stellarhub.log")
+            folder = config.DATA_DIR if windows else paths.log_dir()   # (Windows: the data folder, as always)
+            Path(folder).mkdir(parents=True, exist_ok=True)
+            path = str(Path(folder) / "stellarhub.log")
             rotate_log(path)
             sys.stdout = sys.stderr = LogOnce(open(path, "a", encoding="utf-8", buffering=1))
         except OSError:
             pass
 
 
+def _tty():
+    try:
+        return bool(sys.stderr and sys.stderr.isatty())
+    except Exception:
+        return False
+
+
 def fatal(msg):
-    """A last resort that never stays silent: the log and a Windows message box."""
+    """A last resort that never stays silent: the log and a message box (Windows' MessageBox, macOS' alert, zenity or
+    kdialog on Linux: platform shell.alert)."""
     print("[start]", msg, flush=True)
     try:
         from . import splash
@@ -112,6 +139,7 @@ def fatal(msg):
     if not paths.dialogs_allowed():
         return
     try:
-        ctypes.windll.user32.MessageBoxW(None, msg, "StellarHub", 0x10 | 0x00040000)  # error icon, topmost
+        from .platform import get
+        get("shell").alert("StellarHub", msg)  # (Windows: MessageBoxW, error icon, topmost)
     except Exception:
         pass

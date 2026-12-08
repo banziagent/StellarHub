@@ -7,7 +7,7 @@ Usage, anywhere in the engine:
     job.progress(.4, tr("Reading the drivers…"))
     raise RuntimeError(tr("{name} could not be removed.", name=p["name"]))
 
-The language is the "language" setting ("auto" or missing = the Windows display language). app.py calls
+The language is the "language" setting ("auto" or missing = the system's display language). app.py calls
 set_language() at start and whenever the setting changes."""
 import ctypes
 import json
@@ -112,12 +112,23 @@ def windows_language():
     return "en"
 
 
+def system_language():
+    """The system's display language as a code from CODES (Windows: windows_language(); macOS: the first of
+    AppleLanguages; Linux: the locale variables: platform shell.language), English when StellarHub doesn't have it."""
+    try:
+        from .platform import get
+        code = get("shell").language()
+    except Exception:  # noqa: BLE001
+        return "en"
+    return code if code in CODES else "en"
+
+
 def resolve(pref):
-    return pref if pref in CODES else windows_language()
+    return pref if pref in CODES else system_language()
 
 
 def set_language(pref):
-    """pref: a code from CODES, or "auto"/None for the Windows language."""
+    """pref: a code from CODES, or "auto"/None for the system's language."""
     global _lang, _dict
     lang = resolve(pref)
     with _lock:

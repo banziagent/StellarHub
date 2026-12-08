@@ -1,8 +1,6 @@
-"""Windows: how pywebview is driven (base.window). Today app.py and stellarhub/api/*.py do this themselves (WebView2,
-WinForms through window.native, winmgr, chrome.py); WP-A moves the calls behind these functions without changing
-what they do. Owner: WP-A."""
-from ..base import todo
-
+"""Windows: how pywebview is driven (base.window): WebView2 (edgechromium), StellarHub's own frame (chrome.py) and the
+WinForms form behind window.native. Each function is what app.py and stellarhub/api/*.py have always done, moved here
+unchanged. Owner: WP-A."""
 GUI = "edgechromium"
 
 
@@ -15,7 +13,50 @@ def start_kwargs():
     return {"gui": GUI, "private_mode": False, "storage_path": config.WEB_DIR}
 
 
-after_shown = todo("windows.window.after_shown", "WP-A")
-zoom = todo("windows.window.zoom", "WP-A")
-is_minimized = todo("windows.window.is_minimized", "WP-A")
-keep_on_top = todo("windows.window.keep_on_top", "WP-A")
+def after_shown(window, api):
+    """Nothing more: on Windows what follows the window's showing belongs to StellarHub's own frame (app.py hands
+    pywebview's shown to chrome.py's setup and grants camera and microphone, as it always has)."""
+    return None
+
+
+def zoom(window, factor):
+    """Real WebView2 zoom (the same as Ctrl + wheel), not CSS scaling."""
+    try:
+        form = window.native
+        from System import Action  # pythonnet, ships with pywebview
+
+        def apply():
+            form.webview.ZoomFactor = factor
+
+        form.Invoke(Action(apply))
+        return True
+    except Exception:
+        return False
+
+
+def is_minimized(window):
+    """The WinForms form's state; None when it cannot be read (no form yet)."""
+    try:
+        from System.Windows.Forms import FormWindowState
+        return window.native.WindowState == FormWindowState.Minimized
+    except Exception:
+        return None
+
+
+def keep_on_top(window, on):
+    """The widget: a tool window (every virtual desktop, not in Alt+Tab) put back on top every so often while `on`
+    (winmgr.keep_topmost: the taskbar jumps in front of everything when touched). keep_on_top(window, False) stops it."""
+    from ... import winmgr
+    window._sh_keep_top = bool(on)
+    if not on:
+        return True
+    try:
+        hwnd = window.native.Handle.ToInt32()
+    except Exception:
+        return False
+    try:
+        winmgr.tool_window_style(hwnd)
+    except Exception as e:  # noqa: BLE001
+        print("widget style:", e)
+    winmgr.keep_topmost(hwnd, lambda: getattr(window, "_sh_keep_top", False))
+    return True

@@ -6,9 +6,15 @@ monitors), so a hidden window of our own on its own thread listens, waits for th
 several messages) and calls back once with what changed: 'devices' (something was added or removed, a volume
 included), 'volume' (a drive letter came or went) and/or 'display'. It costs nothing while nothing changes: the
 thread sleeps in GetMessage. The modules decide what is worth reading again (cheap lists at once, slow ones on a
-button or when they are shown)."""
+button or when they are shown).
+
+macOS and Linux (4.0.0) have no such message for a program: a thread looks every POLL_S seconds at the mounted volumes
+(psutil) and, on Linux, at the USB devices (/sys/bus/usb/devices), and tells the same names through the same Settler.
+The window's types (WINFUNCTYPE) are made the first time the Windows watcher starts, so this module imports anywhere."""
 import ctypes
+import os
 import threading
+import time
 from ctypes import wintypes
 
 WM_DEVICECHANGE = 0x0219
@@ -19,15 +25,25 @@ DBT_DEVICEREMOVECOMPLETE = 0x8004
 DBT_DEVTYP_VOLUME = 0x0002
 SETTLE_S = 1.2
 
+POLL_S = 3.0      # macOS / Linux: how often the volumes and USB devices are looked at
+USB_DIR = "/sys/bus/usb/devices"
+
 LRESULT = ctypes.c_ssize_t
-WNDPROC = ctypes.WINFUNCTYPE(LRESULT, wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM)
+_WIN_TYPES = []
 
 
-class WNDCLASSW(ctypes.Structure):
-    _fields_ = [("style", wintypes.UINT), ("lpfnWndProc", WNDPROC), ("cbClsExtra", ctypes.c_int),
-                ("cbWndExtra", ctypes.c_int), ("hInstance", wintypes.HINSTANCE), ("hIcon", wintypes.HICON),
-                ("hCursor", wintypes.HANDLE), ("hbrBackground", wintypes.HBRUSH), ("lpszMenuName", wintypes.LPCWSTR),
-                ("lpszClassName", wintypes.LPCWSTR)]
+def _win_types():
+    """(WNDPROC, WNDCLASSW), made once: WINFUNCTYPE exists on Windows only."""
+    if not _WIN_TYPES:
+        wndproc = ctypes.WINFUNCTYPE(LRESULT, wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM)
+
+        class WNDCLASSW(ctypes.Structure):
+            _fields_ = [("style", wintypes.UINT), ("lpfnWndProc", wndproc), ("cbClsExtra", ctypes.c_int),
+                        ("cbWndExtra", ctypes.c_int), ("hInstance", wintypes.HINSTANCE), ("hIcon", wintypes.HICON),
+                        ("hCursor", wintypes.HANDLE), ("hbrBackground", wintypes.HBRUSH),
+                        ("lpszMenuName", wintypes.LPCWSTR), ("lpszClassName", wintypes.LPCWSTR)]
+        _WIN_TYPES.extend((wndproc, WNDCLASSW))
+    return _WIN_TYPES
 
 
 class DEV_BROADCAST_HDR(ctypes.Structure):
@@ -82,11 +98,54 @@ _started = []
 CLASS = "StellarHubDeviceWatch"  # (a test uses its own, so it never talks to another copy's window)
 
 
+def snapshot():
+    """(mounted volumes, USB devices) now, for the watcher without window messages; either is empty when unknown."""
+    try:
+        import psutil
+        vols = frozenset(p.mountpoint for p in psutil.disk_partitions(all=False))
+    except Exception:  # noqa: BLE001
+        vols = frozenset()
+    try:
+        usb = frozenset(os.listdir(USB_DIR))
+    except OSError:
+        usb = frozenset()
+    return vols, usb
+
+
+def changes(before, after):
+    """The names a change between two snapshots means (classify() for the watcher without window messages)."""
+    if before[0] != after[0]:
+        return ("devices", "volume")
+    if before[1] != after[1]:
+        return ("devices",)
+    return ()
+
+
+def _poll(settler, every):
+    prev = snapshot()
+    while True:
+        time.sleep(every)
+        try:
+            cur = snapshot()
+            what = changes(prev, cur)
+            prev = cur
+            if what:
+                settler.add(*what)
+        except Exception as e:  # noqa: BLE001  one bad look never ends the watcher
+            print("devwatch:", e)
+
+
 def start(on_change):
     """Start listening (once per process). on_change(list of names) runs on a timer thread."""
     if _started:
         return _started[0]
     settler = Settler(on_change)
+    if getattr(ctypes, "WINFUNCTYPE", None) is None:   # macOS, Linux: no window messages for this; look every POLL_S
+        t = threading.Thread(target=_poll, args=(settler, POLL_S), daemon=True, name="devwatch")
+        t.start()
+        _started.append((t, None, settler))
+        return _started[0]
+    WNDPROC, WNDCLASSW = _win_types()
     u32, k32 = ctypes.windll.user32, ctypes.windll.kernel32
     u32.DefWindowProcW.restype = LRESULT
     u32.DefWindowProcW.argtypes = (wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM)

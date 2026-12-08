@@ -8,7 +8,11 @@ def data_dir():
 
 
 def local_dir():
-    return os.path.join(os.environ.get("LOCALAPPDATA") or data_dir(), "StellarHub")
+    local = os.environ.get("LOCALAPPDATA")
+    if not local:   # (never on a normal Windows) the data folder as stellarhub/paths.py has always resolved it
+        from ... import paths
+        local = paths.data_dir()
+    return os.path.join(local, "StellarHub")
 
 
 def log_dir():

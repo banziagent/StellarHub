@@ -1,8 +1,29 @@
-"""macOS: where an installed copy keeps things (base.paths).
-Skeleton from WP-0; owner: WP-A."""
-from ..base import todo
+"""macOS: where an installed copy keeps things (base.paths): Apple's folders for an app in the user's Library.
+Owner: WP-A."""
+import os
 
-data_dir = todo("macos.paths.data_dir", "WP-A")
-local_dir = todo("macos.paths.local_dir", "WP-A")
-log_dir = todo("macos.paths.log_dir", "WP-A")
-machine_dir = todo("macos.paths.machine_dir", "WP-A")
+
+def _library(*parts):
+    return os.path.join(os.path.expanduser("~"), "Library", *parts)
+
+
+def data_dir():
+    return _library("Application Support", "StellarHub")
+
+
+def local_dir():
+    return _library("Caches", "StellarHub")
+
+
+def log_dir():
+    return _library("Logs", "StellarHub")
+
+
+def machine_dir():
+    # no machine-wide folder an ordinary user can write: the backups that belong to this Mac stay with the user's data
+    return data_dir()
+
+
+def lock_dir():
+    """Where the single-instance lock file goes (posix/instance.py): the cache folder."""
+    return local_dir()

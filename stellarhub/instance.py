@@ -1,6 +1,10 @@
 """One StellarHub per Windows session: the named mutex, the local port a second copy uses to ask the first to show
 itself (or to quit, for the installer), the wait for the previous copy during a handoff, and taking over from a copy
-that is stuck. Only light imports: this runs before the window exists."""
+that is stuck. Only light imports: this runs before the window exists.
+
+The lock itself is the platform's (stellarhub/platform/<os>/instance.py): the named mutex on Windows (the code that was
+here), an flock'ed file on macOS and Linux. claim_single_instance(), mutex_exists() and session_id() keep their names
+and hand the call to it; the port and everything else here is the same on every system."""
 import ctypes
 import os
 import sys
@@ -12,15 +16,15 @@ from . import config
 from .i18n import tr
 from .log import fatal, phase
 
+def _lock():
+    from .platform import get
+    return get("instance")
+
+
 def session_id(pid=None):
-    """The Windows session a process runs in (this one by default); 0 when Windows does not say."""
-    sid = ctypes.c_ulong(0)
-    try:
-        if ctypes.windll.kernel32.ProcessIdToSessionId(os.getpid() if pid is None else int(pid), ctypes.byref(sid)):
-            return sid.value
-    except Exception:
-        pass
-    return 0
+    """The Windows session a process runs in (this one by default); 0 when Windows does not say. (macOS/Linux: the
+    process's user: platform/posix/instance.py.)"""
+    return _lock().session_id(pid)
 
 
 # single instance: a second copy asks the first one to show itself, then exits. One port per Windows session, so
@@ -131,6 +135,8 @@ def wait_for_previous(seconds=10):
         pid = int(sys.argv[sys.argv.index("--wait-pid") + 1])
     except (IndexError, ValueError):
         return
+    if not hasattr(ctypes, "WinDLL"):
+        return _wait_for_pid(pid, seconds)
     k32 = ctypes.windll.kernel32
     k32.OpenProcess.restype = ctypes.c_void_p
     h = k32.OpenProcess(0x00100000 | 0x0001, False, pid)  # SYNCHRONIZE | PROCESS_TERMINATE
@@ -148,47 +154,53 @@ def wait_for_previous(seconds=10):
         k32.CloseHandle(ctypes.c_void_p(h))
 
 
-_MUTEX = None  # held for the whole life of the process
+def _wait_for_pid(pid, seconds):
+    """wait_for_previous() where there is no Windows API: the same wait (and end) through psutil."""
+    try:
+        import psutil
+        pr = psutil.Process(pid)
+    except Exception:  # noqa: BLE001  already gone (or not ours to wait for)
+        return
+    try:
+        pr.wait(seconds)
+        phase("previous copy exited")
+        return
+    except psutil.TimeoutExpired:
+        pass
+    except Exception:  # noqa: BLE001
+        return
+    print(f"[start] the previous copy (pid {pid}) is still there after {seconds} s: ending it", flush=True)
+    try:
+        pr.kill()
+        pr.wait(3)
+        phase("previous copy ended")
+    except Exception:  # noqa: BLE001
+        pass
+
+
 _MUTEX_NAME = r"Local\StellarHub.SingleInstance"
 
 
+def lock_suffix():
+    """What tells an isolated test copy's lock apart from the user's: ".test<LOCK_ID>", or ""."""
+    return f".test{LOCK_ID}" if config.ISOLATED else ""
+
+
 def mutex_name():
-    return _MUTEX_NAME + (f".test{LOCK_ID}" if config.ISOLATED else "")
+    return _MUTEX_NAME + lock_suffix()
 
 
 def mutex_exists():
-    """True if another copy holds the single-instance mutex (an elevated copy's mutex can't be opened from a
-    normal one: access denied also means it exists)."""
-    k32 = ctypes.windll.kernel32
-    k32.OpenMutexW.restype = ctypes.c_void_p
-    h = k32.OpenMutexW(0x00100000, False, mutex_name())  # SYNCHRONIZE
-    err = k32.GetLastError()
-    if h:
-        k32.CloseHandle(ctypes.c_void_p(h))
-        return True
-    return err == 5
+    """True if another copy holds the single-instance lock (Windows: the mutex; an elevated copy's mutex can't be
+    opened from a normal one: access denied also means it exists)."""
+    return _lock().exists()
 
 
 def claim_single_instance(wait=0.0):
-    """One StellarHub per Windows session, normal or elevated: a named mutex. True if this copy got it. With
-    `wait` (a copy started by the scheduled task or relaunched as administrator) it keeps trying that many
-    seconds, to give the previous copy time to exit."""
-    global _MUTEX
-    k32 = ctypes.windll.kernel32
-    k32.CreateMutexW.restype = ctypes.c_void_p
-    end = time.monotonic() + wait
-    while True:
-        h = k32.CreateMutexW(None, False, mutex_name())
-        err = k32.GetLastError()
-        if h and err != 183:  # 183 = ERROR_ALREADY_EXISTS
-            _MUTEX = h
-            return True
-        if h:
-            k32.CloseHandle(ctypes.c_void_p(h))
-        # no handle with error 5 = it exists but belongs to an elevated copy: also "already running"
-        if time.monotonic() >= end:
-            return False
-        time.sleep(0.1)
+    """One StellarHub per Windows session, normal or elevated: a named mutex (macOS/Linux: a locked file). True if this
+    copy got it. With `wait` (a copy started by the scheduled task or relaunched as administrator) it keeps trying
+    that many seconds, to give the previous copy time to exit."""
+    return _lock().claim(wait)
 
 
 def other_copies():

@@ -1,12 +1,17 @@
-"""Windows: the desktop around the app (base.shell), handed to the code StellarHub uses today. Owner: WP-A."""
+"""Windows: the desktop around the app (base.shell), handed to the code StellarHub uses today (is_admin is the check
+config.py had: config.is_admin() and paths' elevation check ask it now). Owner: WP-A."""
 import os
 
 _TOPMOST = 0x00040000
 
 
 def is_admin():
-    from ... import config
-    return config.is_admin()
+    """Running elevated: the check config.is_admin() always made (it now asks here)."""
+    try:
+        import ctypes
+        return bool(ctypes.windll.shell32.IsUserAnAdmin())
+    except Exception:
+        return False
 
 
 def open_path(path):

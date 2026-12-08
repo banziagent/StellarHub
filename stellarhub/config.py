@@ -1,7 +1,6 @@
 """Constants and locations shared by the whole app: where the UI, the data and the settings file are, which mode this
 copy runs in (installed, portable, isolated test copy) and how to launch it again. No heavy imports: this is loaded
 first, on the start path."""
-import ctypes
 import os
 import sys
 import tempfile
@@ -39,10 +38,9 @@ def bg(light=False, theme="deep"):
 
 
 def is_admin():
-    try:
-        return bool(ctypes.windll.shell32.IsUserAnAdmin())
-    except Exception:
-        return False
+    """Running elevated (Windows: an administrator's token; macOS/Linux: root)."""
+    from .platform import get
+    return get("shell").is_admin()
 
 
 def gui_python():

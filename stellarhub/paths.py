@@ -29,10 +29,15 @@ def program_dir():
 LOCKED_WHEN_ELEVATED = ("STELLARHUB_UPDATE_DIR", "STELLARHUB_UPDATE_URL", "STELLARHUB_PORTABLE", "STELLARHUB_PORTABLE_DATA")
 
 
+def _platform_paths():
+    from .platform import get
+    return get("paths")
+
+
 def _elevated():
     try:
-        import ctypes
-        return bool(ctypes.windll.shell32.IsUserAnAdmin())
+        from .platform import get
+        return bool(get("shell").is_admin())
     except Exception:
         return False
 
@@ -92,7 +97,7 @@ def data_dir():
     """Settings, logs, history: %APPDATA%\\StellarHub, or <program>\\Data in the portable version."""
     if PORTABLE:
         return _portable_data_dir()
-    real = os.path.join(os.environ.get("APPDATA") or os.path.expanduser("~"), "StellarHub")
+    real = _platform_paths().data_dir()  # (macOS: ~/Library/Application Support/StellarHub; Linux: $XDG_CONFIG_HOME)
     if os.environ.get("STELLARHUB_ISOLATED") == "1":
         return _isolated_data_dir(real)
     return real
@@ -126,10 +131,19 @@ def isolated_cache(*parts):
 
 
 def local_dir():
-    """Machine-local cache (the interface's browser profile): %LOCALAPPDATA%\\StellarHub, or <program>\\Data\\Local."""
+    """Machine-local cache (the interface's browser profile): %LOCALAPPDATA%\\StellarHub (macOS: ~/Library/Caches/
+    StellarHub; Linux: $XDG_CACHE_HOME/StellarHub), or <program>\\Data\\Local."""
     if PORTABLE:
         return os.path.join(data_dir(), "Local")
-    return os.path.join(os.environ.get("LOCALAPPDATA") or data_dir(), "StellarHub")
+    return _platform_paths().local_dir()
+
+
+def log_dir():
+    """Where stellarhub.log goes: the data folder (Windows, the portable copy, an isolated test copy); macOS:
+    ~/Library/Logs/StellarHub; Linux: $XDG_STATE_HOME/StellarHub."""
+    if PORTABLE or os.environ.get("STELLARHUB_ISOLATED") == "1":
+        return data_dir()
+    return _platform_paths().log_dir()
 
 
 def settings_file():
