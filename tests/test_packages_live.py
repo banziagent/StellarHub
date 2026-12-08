@@ -91,7 +91,8 @@ class Live(unittest.TestCase):
         import subprocess
         from stellarhub.platform.posix import packages as P
         cmd = {"macos": ["brew", "outdated", "--json=v2", "--greedy-auto-updates"],
-               "linux": ["pkcon", "--plain", "get-updates"]}[platform.OS]
+               "linux": ["pkgcli", "--json", "list-updates"] if P.which("pkgcli") else ["pkcon", "--plain", "get-updates"]
+               }[platform.OS]
         exe = P.which(cmd[0])
         if not exe:
             print("diagnose:", cmd[0], "not found", flush=True)

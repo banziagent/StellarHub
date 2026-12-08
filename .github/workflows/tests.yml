@@ -114,9 +114,20 @@ jobs:
           (cd $R && dpkg-scanpackages --multiversion . /dev/null | sudo tee Packages > /dev/null)
           echo "deb [trusted=yes] file:$R ./" | sudo tee /etc/apt/sources.list.d/stellarhub-ci.list
           sudo apt-get update -qq
-          pkcon --plain refresh > /dev/null || echo "pkcon refresh: $?"
-          echo "--- pkcon --plain get-updates (raw, tabs as ^I)"
-          pkcon --plain get-updates | cat -A | head -80
+          # PackageKit 1.3.4+ (Ubuntu 26.04): pkgcli; before: pkcon
+          if command -v pkgcli; then
+            pkgcli --version || true
+            pkgcli --no-color refresh || echo "pkgcli refresh: $?"
+            echo "--- pkgcli --json list-updates (raw)"
+            pkgcli --json --no-color list-updates | head -60 || echo "pkgcli list-updates: $?"
+            echo "--- pkgcli list-updates (text)"
+            pkgcli --no-color list-updates | head -20 || true
+          fi
+          if command -v pkcon; then
+            pkcon --plain refresh > /dev/null || echo "pkcon refresh: $?"
+            echo "--- pkcon --plain get-updates (raw, tabs as ^I)"
+            pkcon --plain get-updates | cat -A | head -80
+          fi
           echo "--- flatpak remote-ls --updates --user / snap refresh --list"
           flatpak remote-ls --updates --user --columns=application,branch,version,download-size,name 2>&1 | head -20 || true
           snap refresh --list 2>&1 | head -20 || true
@@ -135,17 +146,22 @@ jobs:
             mkdir -p $W/src-$v; printf '#!/bin/sh\necho %s\n' $v > $W/src-$v/shci-test; chmod +x $W/src-$v/shci-test
             tar -czf $W/shci-test-$v.tar.gz -C $W/src-$v shci-test
           done
-          brew tap-new --no-git stellarhub/ci
-          T="$(brew --repository)/Library/Taps/stellarhub/homebrew-ci/Formula"
+          brew tap-new stellarhub/ci
+          brew developer off || true
+          TAP="$(brew --repository)/Library/Taps/stellarhub/homebrew-ci"; T="$TAP/Formula"
+          commit() { git -C "$TAP" add -A && git -C "$TAP" -c user.name=ci -c user.email=ci@example.invalid commit -qm "$1"; }
           formula() {
             sum=$(shasum -a 256 $W/shci-test-$1.tar.gz | cut -d' ' -f1)
             printf 'class ShciTest < Formula\n  desc "StellarHub CI test formula"\n  homepage "https://example.invalid"\n  url "file://%s/shci-test-%s.tar.gz"\n  version "%s"\n  sha256 "%s"\n\n  def install\n    bin.install "shci-test"\n  end\nend\n' "$W" "$1" "$1" "$sum" > "$T/shci-test.rb"
           }
-          formula 1.0
+          formula 1.0; commit "shci-test 1.0"
           brew install --formula stellarhub/ci/shci-test
-          formula 2.0
+          formula 2.0; commit "shci-test 2.0"
           echo "--- brew outdated --json=v2 --greedy-auto-updates (raw)"
           brew outdated --json=v2 --greedy-auto-updates | head -c 3000; echo
+          echo "--- after brew update: still listed?"
+          brew update --quiet || true
+          brew outdated --json=v2 | grep -c shci-test || true
           echo "--- softwareupdate -l / mas"
           softwareupdate -l 2>&1 | head -30 || true
           command -v mas || echo "mas: not installed"

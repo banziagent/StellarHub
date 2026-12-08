@@ -125,6 +125,21 @@ class Parsers(unittest.TestCase):
                           ("python3-libdnf5", "5.2.8.1-1.fc41", "system")])
         self.assertEqual(P.parse_pkcon_updates("There are no updates available at this time.\n"), [])
 
+    def test_pkgcli_list_updates(self):
+        """PackageKit 1.3.4+ (Ubuntu 26.04): pkgcli's JSON lines."""
+        rows = P.parse_pkgcli_updates(fixture("pkgcli_list_updates.jsonl"))
+        check_rows(self, rows)
+        by = {r["name"]: r for r in rows}
+        self.assertEqual(list(by), ["openssl", "tzdata", "libglib2.0-0t64", "linux-generic", "stellarhub-ci-test"])
+        self.assertEqual(by["openssl"]["cat"], "security")
+        self.assertEqual(by["openssl"]["ref"], "openssl;3.5.3-1ubuntu2;amd64;resolute-security")
+        self.assertEqual(by["openssl"]["id"], "packagekit:openssl.amd64")
+        self.assertEqual((by["tzdata"]["cat"], by["tzdata"]["to"]), ("system", "2026c-1ubuntu1"))
+        self.assertTrue(by["linux-generic"]["optional"])
+        self.assertEqual(by["stellarhub-ci-test"]["ref"], "stellarhub-ci-test")   # a repo with a space: by name
+        self.assertTrue(all(r["batch"] == "packagekit" for r in rows))
+        self.assertEqual(P.parse_pkgcli_updates('{"info":"No updates"}\n'), [])
+
     def test_flatpak_updates(self):
         rows = P.parse_flatpak_updates(fixture("flatpak_remote_ls_updates.txt"), fixture("flatpak_list.txt"), "user")
         check_rows(self, rows)
@@ -227,8 +242,7 @@ class Upgrades(unittest.TestCase):
             (mac, {"mgr": "brew", "scope": "formula", "ref": "openssl@3"}, ["/usr/bin/brew", "upgrade", "--formula", "openssl@3"]),
             (mac, {"mgr": "mas", "ref": "497799835"}, ["/usr/bin/mas", "upgrade", "497799835"]),
             (lin, {"mgr": "packagekit", "refs": ["openssl;3.0.13-0ubuntu3.5;amd64;ubuntu-noble-security", "tzdata"]},
-             ["/usr/bin/pkcon", "--plain", "--noninteractive", "update",
-              "openssl;3.0.13-0ubuntu3.5;amd64;ubuntu-noble-security", "tzdata"]),
+             ["/usr/bin/pkgcli", "--yes", "--no-color", "update", "openssl", "tzdata"]),
             (lin, {"mgr": "flatpak", "scope": "system", "ref": "org.gimp.GIMP//stable"},
              ["/usr/bin/flatpak", "update", "-y", "--noninteractive", "--system", "org.gimp.GIMP//stable"]),
             (lin, {"mgr": "snap", "refs": ["firefox", "core22"]}, ["/usr/bin/pkexec", "/usr/bin/snap", "refresh", "firefox", "core22"]),
@@ -239,6 +253,14 @@ class Upgrades(unittest.TestCase):
             with mock.patch.object(P, "reboot_required", return_value=False):
                 self.assertEqual(mod.upgrade(Job(), it)[0], "done", it)
             self.assertEqual(self.calls, [cmd])
+
+    def test_pkcon_before_packagekit_1_3_4(self):
+        with mock.patch.object(P, "which", side_effect=lambda n: None if n == "pkgcli" else f"/usr/bin/{n}"), \
+                mock.patch.object(P, "reboot_required", return_value=False):
+            self.assertEqual(lin.upgrade(Job(), {"mgr": "packagekit", "refs": ["openssl;3.0.13-0ubuntu3.5;amd64;x", "tzdata"]})[0],
+                             "done")
+        self.assertEqual(self.calls, [["/usr/bin/pkcon", "--plain", "--noninteractive", "update",
+                                       "openssl;3.0.13-0ubuntu3.5;amd64;x", "tzdata"]])
 
     def test_bad_ids_never_reach_a_command(self):
         bad = [(mac, {"mgr": "brew", "scope": "cask", "ref": "--force"}), (mac, {"mgr": "brew", "scope": "tap", "ref": "x"}),
@@ -272,7 +294,8 @@ class Upgrades(unittest.TestCase):
 
     def test_pkcon_nothing_to_do_is_done_and_says_restart(self):
         self.code = 5
-        with mock.patch.object(P, "reboot_required", return_value=True):
+        with mock.patch.object(P, "reboot_required", return_value=True), \
+                mock.patch.object(P, "which", side_effect=lambda n: None if n == "pkgcli" else f"/usr/bin/{n}"):
             self.assertEqual(lin.upgrade(Job(), {"mgr": "packagekit", "ref": "tzdata"}), ("done", None, True))
 
     def test_mas_as_root_through_macos_password_prompt(self):
@@ -327,6 +350,17 @@ class Reading(unittest.TestCase):
         check_rows(self, o["items"] + s["items"])
         self.assertEqual(len(o["items"]), 5)
         self.assertEqual((s["tool"], len(s["items"]), s["whole"]), ("packagekit", 6, False))
+
+    def test_linux_with_pkgcli(self):
+        tools = {"pkgcli", "pkexec"}
+        with mock.patch.object(P, "which", side_effect=lambda n: f"/usr/bin/{n}" if n in tools else None), \
+                self.run_map({"pkgcli --json --no-color list-updates": (0, fixture("pkgcli_list_updates.jsonl"), "")}):
+            s = lin.system_updates(Job())
+            self.assertTrue([m for m in lin.managers() if m["id"] == "packagekit"][0]["found"])
+        self.assertEqual((s["tool"], len(s["items"]), s["error"]), ("packagekit", 5, None))
+        with mock.patch.object(P, "which", side_effect=lambda n: f"/usr/bin/{n}" if n in tools else None), \
+                self.run_map({"pkgcli --json --no-color list-updates": (1, '{"error":"Cannot connect to PackageKit"}\n', "")}):
+            self.assertEqual(lin.system_updates(Job())["error"], "Cannot connect to PackageKit")
 
     def test_arch(self):
         tools = {"pacman", "checkupdates", "pkexec"}

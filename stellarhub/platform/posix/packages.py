@@ -230,17 +230,26 @@ def parse_brew_info(text):
 BREW_FRESH = 3600   # s: Homebrew's lists younger than this are not fetched again
 
 
-def _brew_lists_age():
-    """Seconds since Homebrew last fetched its formula and cask lists (the JSON API files in its cache), or None."""
+def _brew_lists_age(brew=None):
+    """Seconds since Homebrew last brought its lists up to date, or None when it cannot be told: the newest of its
+    API files (the cache's api/ folder: their names change between versions) and of its own last fetch
+    (<repository>/.git/FETCH_HEAD; the repository is where the real brew script is, one folder up from bin/)."""
     cache = os.environ.get("HOMEBREW_CACHE") or os.path.expanduser(
         "~/Library/Caches/Homebrew" if os.path.isdir(os.path.expanduser("~/Library")) else "~/.cache/Homebrew")
-    ages = []
-    for f in ("formula.jws.json", "cask.jws.json"):
+    files = []
+    for d, _dirs, names in os.walk(os.path.join(cache, "api")):
+        files += [os.path.join(d, n) for n in names if n.endswith(".json")]
+    brew = brew or which("brew")
+    if brew:
+        files.append(os.path.join(os.path.dirname(os.path.dirname(os.path.realpath(brew))), ".git", "FETCH_HEAD"))
+    newest = None
+    for f in files:
         try:
-            ages.append(time.time() - os.path.getmtime(os.path.join(cache, "api", f)))
+            m = os.path.getmtime(f)
         except OSError:
-            return None
-    return max(ages)
+            continue
+        newest = m if newest is None else max(newest, m)
+    return None if newest is None else max(0.0, time.time() - newest)
 
 
 def brew_outdated(job=None):
@@ -249,7 +258,7 @@ def brew_outdated(job=None):
     brew = which("brew")
     if not brew:
         return [], {}, None
-    age = _brew_lists_age()
+    age = _brew_lists_age(brew)
     if age is None or age > BREW_FRESH:
         run([brew, "update", "--quiet"], timeout=90)
     if job is not None and getattr(job, "cancelled", False):
@@ -491,6 +500,101 @@ def pkcon_upgrade(job, it, on_line=None):
     if code is None and job is not None and getattr(job, "cancelled", False):
         return "cancel", None, False
     if re.search(r"not authori[sz]ed|authentication|authoriz", out or "", re.I):
+        return "fail", tr("You didn't give permission, so nothing was updated."), False
+    return "fail", last_line(out) or tr("Failed"), False
+
+
+# PackageKit 1.3.4+ (Ubuntu 26.04 and later) ships pkgcli instead of pkcon: the same daemon, a new client.
+_PKGCLI_SECURITY = {"security", "important", "critical"}
+
+
+def parse_pkgcli_updates(text):
+    """`pkgcli --json list-updates`: one JSON object per line, {"name", "version", "arch", "repo", "data", "state",
+    "severity" (only when there is one)}; other objects ({"info": ...}, {"error": ...}) and lines are skipped.
+    Security (by state or a high/critical severity) -> the Security group; blocked -> optional."""
+    rows = []
+    for ln in (text or "").splitlines():
+        ln = ln.strip()
+        if not ln.startswith("{"):
+            continue
+        try:
+            o = json.loads(ln)
+        except ValueError:
+            continue
+        if not isinstance(o, dict) or not o.get("name") or not o.get("version"):
+            continue
+        name, ver, arch = str(o["name"]), str(o["version"]), str(o.get("arch") or "")
+        data = str(o.get("data") or o.get("repo") or "")
+        if not _PK_NAME.match(name):
+            continue
+        ref = f"{name};{ver};{arch};{data}"
+        if not _PK_ID.match(ref):
+            ref = name   # an unusual repo name: the update goes by name anyway
+        state = str(o.get("state") or "").lower()
+        sev = str(o.get("severity") or "").lower()
+        sec = state in _PKGCLI_SECURITY or sev in ("high", "critical")
+        it = item("packagekit", ref, name, "", ver, cat="security" if sec else "system",
+                  pub=str(o.get("repo") or data or "PackageKit"), batch="packagekit")
+        it["id"] = f"packagekit:{name}.{arch}" if arch else f"packagekit:{name}"
+        if state == "blocked":
+            it["optional"] = True
+        rows.append(it)
+    return rows
+
+
+def packagekit_client():
+    """("pkgcli" | "pkcon", path) of the PackageKit client there is (pkgcli first: the one that replaces pkcon), or
+    (None, None)."""
+    for name in ("pkgcli", "pkcon"):
+        p = which(name)
+        if p:
+            return name, p
+    return None, None
+
+
+def packagekit_updates(job=None):
+    """(rows, error or None) with whichever PackageKit client there is; the lists are refreshed first (polkit lets
+    the person at the computer do it without a password; refused or offline, the lists are only older)."""
+    name, cli = packagekit_client()
+    if name == "pkcon":
+        return pkcon_updates(job)
+    if not cli:
+        return [], None
+    run([cli, "--no-color", "refresh"], timeout=180)
+    if job is not None and getattr(job, "cancelled", False):
+        return [], None
+    code, out, err = run([cli, "--json", "--no-color", "list-updates"], timeout=180)
+    if code is None or code != 0:
+        msg = ""
+        for ln in (out or "").splitlines():   # its own words: {"error": "..."}
+            try:
+                o = json.loads(ln)
+            except ValueError:
+                continue
+            if isinstance(o, dict) and o.get("error"):
+                msg = str(o["error"])
+        return [], msg or last_line(err, out) or "pkgcli"
+    return parse_pkgcli_updates(out), None
+
+
+def packagekit_upgrade(job, it, on_line=None):
+    """PackageKit's update of the rows chosen (one transaction: polkit asks once). pkgcli gets the names (it updates
+    each one to the version just listed, the newest), pkcon the package ids."""
+    name, cli = packagekit_client()
+    if name == "pkcon":
+        return pkcon_upgrade(job, it, on_line)
+    if not cli:
+        return "fail", tr("PackageKit isn't installed."), False
+    refs = list(it.get("refs") or [it.get("ref")])
+    if not refs or not all(isinstance(r, str) and (_PK_ID.match(r) or _PK_NAME.match(r)) for r in refs):
+        return "fail", tr("Not a package StellarHub can update."), False
+    names = list(dict.fromkeys(r.split(";")[0] for r in refs))
+    code, out = stream([cli, "--yes", "--no-color", "update", *names], job, on_line, timeout=7200)
+    if code == 0:
+        return "done", None, reboot_required()
+    if code is None and job is not None and getattr(job, "cancelled", False):
+        return "cancel", None, False
+    if code == 3 or re.search(r"not authori[sz]ed|authentication|authoriz|permission denied", out or "", re.I):
         return "fail", tr("You didn't give permission, so nothing was updated."), False
     return "fail", last_line(out) or tr("Failed"), False
 
