@@ -11,6 +11,8 @@ dist/
 .buildenv/
 *.spec
 !packaging/StellarHub.spec
+!packaging/StellarHub-macos.spec
+!packaging/StellarHub-linux.spec
 
 # one-request translation bundles (stellarhub/i18n.py build_bundles; the build and every source start make them)
 stellarhub/ui/i18n/_bundle/

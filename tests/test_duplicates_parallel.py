@@ -190,6 +190,9 @@ class RememberedHashes(unittest.TestCase):
             fh.read()
         self.assertEqual(storage._identity(p), before)
         st = os.stat(p)
+        # (Linux stamps the change time from a coarse clock, a few ms: right after the file was written, a change in
+        # the same tick kept the same ctime on a fast runner)
+        time.sleep(0.05)
         os.utime(p, ns=(st.st_atime_ns, st.st_mtime_ns))  # setting the dates back moves the change time
         self.assertNotEqual(storage._identity(p), before)
         self.assertIsNone(storage._identity(os.path.join(self.d, "missing.bin")))
