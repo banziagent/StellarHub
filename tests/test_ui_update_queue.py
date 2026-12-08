@@ -15,6 +15,7 @@ HARNESS = r"""
 const out = x => { process.stdout.write(JSON.stringify(x)); process.exit(0); };
 const REAL = true, ID = 'updater', S = {}, state = { admin: true };
 const t = s => s, dn = s => s;
+let NATIVE = () => true;   /* Windows; 4.0.0: false on macOS / Linux (the package managers' rows) */
 let toasts = 0, maxPar = 0, live = [], overlaps = [], started = [];
 const Q = { list: [], running: false, paused: false };
 const SH = { logActivity() {}, requireAdmin() { return false; },
@@ -179,6 +180,37 @@ class ParallelQueue(unittest.TestCase):
         self.assertEqual(r["started"], ["A", "B"])
         self.assertEqual(r["n"], 2)
         self.assertTrue(r["doneNow"])
+
+    def test_posix_package_rows_chosen_together_are_one_update(self):
+        """macOS / Linux (4.0.0): PackageKit's packages (and snaps) chosen together go as one engine job with their ids,
+        so the system asks for the password once; when it is done, every member row is done. Other rows (Flatpak,
+        Homebrew) stay one job each, and a batch of one is the row itself."""
+        src = read("js", "modules", "updater.js")
+        code = "\n".join([js_line(src, "const inQueue"), js_line(src, "const sameUpdate = "), js_function(src, "batchIds"),
+                          js_function(src, "enqueue"), js_function(src, "onItemDone")])
+        r = self.run_js("""
+          NATIVE = () => false;
+          const renderQueue = () => {}, $$ = () => [], refreshBadge = () => {}, updateOverviewCounts = () => {}, updateSelBars = () => {};
+          const CSS = { escape: s => s }, Spring = function () { this.set = () => {}; };
+          const jobs = []; const job0 = SH.job; SH.job = (m, n, args, o) => { jobs.push(args[0][0]); return job0(m, n, args, o); };
+          """ + code + """
+          const pk = (id, ref) => ({ id, ref, name: id, kind: 'pkg', mgr: 'packagekit', batch: 'packagekit', cat: 'system', mb: 1 });
+          S.sel = new Set();
+          S.byId = { a: pk('a', 'a;1;amd64;x'), b: pk('b', 'b;2;all;x'), f: { id: 'f', name: 'F', kind: 'pkg', mgr: 'flatpak', ref: 'org.a.F//stable', scope: 'user' },
+                     s: { id: 's', name: 'S', kind: 'pkg', mgr: 'snap', ref: 'vlc', batch: 'snap' } };
+          enqueue(['a', 'f', 'b', 's']);
+          await until(() => !Q.running);
+          Q.list.forEach(q => { if (q.st === 'done') onItemDone(q.it); });
+          out({ n: Q.list.length, jobs, done: ['a', 'b', 'f', 's'].map(k => !!S.byId[k].done) });
+        """)
+        self.assertEqual(r["n"], 3)
+        batch = [j for j in r["jobs"] if j.get("refs")]
+        self.assertEqual(len(batch), 1)
+        self.assertEqual(batch[0]["refs"], ["a;1;amd64;x", "b;2;all;x"])
+        self.assertEqual((batch[0]["kind"], batch[0]["mgr"]), ("pkg", "packagekit"))
+        self.assertIn({"kind": "pkg", "mgr": "flatpak", "ref": "org.a.F//stable", "scope": "user", "name": "F",
+                       "confirmed": False}, [{k: v for k, v in j.items() if v is not None} for j in r["jobs"]])
+        self.assertEqual(r["done"], [True, True, True, True])
 
     def test_an_update_that_did_not_install_gives_its_rows_back(self):
         """Failed, cancelled or waiting for admin mode: its rows offer Update again (they kept a disabled "Queued", and

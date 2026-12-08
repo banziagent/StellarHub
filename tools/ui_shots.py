@@ -63,7 +63,7 @@ def main():
     ap.add_argument("--browser", default="chromium", choices=["chromium", "webkit", "msedge"])
     ap.add_argument("--langs", default=",".join(LANGS))
     ap.add_argument("--modes", default="dark,light")
-    ap.add_argument("--views", default="home,settings,palette,monitor,storage")
+    ap.add_argument("--views", default="home,settings,palette,monitor,storage,updater")
     a = ap.parse_args()
     from playwright.sync_api import sync_playwright
 

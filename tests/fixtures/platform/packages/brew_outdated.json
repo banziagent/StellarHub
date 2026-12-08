@@ -1,0 +1,36 @@
+{
+  "formulae": [
+    {
+      "name": "openssl@3",
+      "installed_versions": [
+        "3.4.0"
+      ],
+      "current_version": "3.4.1",
+      "pinned": false,
+      "pinned_version": null
+    },
+    {
+      "name": "node",
+      "installed_versions": [
+        "23.3.0"
+      ],
+      "current_version": "23.4.0",
+      "pinned": true,
+      "pinned_version": "23.3.0"
+    }
+  ],
+  "casks": [
+    {
+      "name": "firefox",
+      "installed_versions": [
+        "133.0"
+      ],
+      "current_version": "133.0.3"
+    },
+    {
+      "name": "visual-studio-code",
+      "installed_versions": "1.95.3",
+      "current_version": "1.96.0"
+    }
+  ]
+}

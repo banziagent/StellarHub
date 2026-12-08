@@ -1,0 +1,4 @@
+org.mozilla.firefox	133.0	stable
+org.freedesktop.Platform.GL.default	24.2.8	24.08
+org.freedesktop.Platform.GL.default	23.3.5	23.08
+org.gimp.GIMP	2.10.38	stable

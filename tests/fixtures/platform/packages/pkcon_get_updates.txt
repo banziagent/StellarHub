@@ -1,0 +1,13 @@
+Transaction:	Getting updates
+Status: 	Waiting in queue
+Status: 	Starting
+Status: 	Querying
+Status: 	Loading cache
+Status: 	Finished
+Results:
+Security            	openssl-3.0.13-0ubuntu3.5.amd64 (ubuntu-noble-security)
+Normal              	libgtk-3-0t64-3.24.41-4ubuntu1.3.amd64 (ubuntu-noble-updates)
+Normal              	vim-common-2:9.1.0016-1ubuntu7.6.all (ubuntu-noble-updates)
+Bug fix             	base-files-13ubuntu10.2.amd64 (ubuntu-noble-updates)
+Enhancement         	tzdata-2025b-0ubuntu0.24.04.all (ubuntu-noble-updates)
+Blocked             	linux-generic-6.8.0-51.52.amd64 (ubuntu-noble-updates)

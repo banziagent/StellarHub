@@ -612,7 +612,7 @@ const BUILTIN = [
   { t: SH.t('Uninstall a program'), go: 'remover', tab: 'programs', ic: 'remover' },
   { t: SH.t('Restore something from quarantine'), go: 'remover', tab: 'quarantine', ic: 'restore' },
   { t: SH.t('Update all programs'), go: 'updater', tab: 'overview', ic: 'updater' },
-  { t: SH.t('Check for Windows updates'), go: 'updater', tab: 'windows', ic: 'windows' },
+  { t: SH.t('Check for Windows updates'), go: 'updater', tab: 'windows', ic: 'windows', cap: 'updater.winget' },
   { t: SH.t('What is taking up drive C:'), go: 'storage', tab: 'map', ic: 'storage' },
   { t: SH.t('Find duplicate files'), go: 'storage', tab: 'duplicates', ic: 'copy' },
   { t: SH.t('Clean temporary files'), go: 'optimizer', tab: 'clean', ic: 'broom' },
@@ -1469,12 +1469,18 @@ addEventListener('keydown', e => {
    info().caps (SH.caps, core.js) arrives with the boot's info(), before Home and the modules are drawn: the dock keeps
    the modules this system has (no separator twice in a row), Settings and the palette their sections and actions, the
    mode pill goes where administrator mode means nothing, and a module's tab may depend on a feature (TAB_CAP). Only
-   when the table hides something ('caps' is never emitted on Windows: nothing changes there). */
-const TAB_CAP = { monitor: { health: 'monitor.health' } };
+   when the table hides something ('caps' is never emitted on Windows: nothing changes there). A module may also say
+   what it is in this system's words (TAB_NAME: a tab's name; MOD_DESC: its description), e.g. the Program Updater's
+   Windows tab is the system's own updates on macOS and Linux. */
+const TAB_CAP = { monitor: { health: 'monitor.health' }, updater: { store: 'updater.store', runtimes: 'updater.components', dev: 'updater.dev' } };
+const TAB_NAME = { updater: { windows: [() => !SH.has('updater.winget'), () => SH.t('System')] } };
+const MOD_DESC = { updater: [() => !SH.has('updater.winget'), () => SH.t('Your apps and the system up to date, in a single queue.')] };
 function applyCaps() {
   const list = SH.capsList(DOCK);
   if (list.join() !== dockNow) { dockBuild(list); dkAct.clear(); paintDockActs(); dotDirty = true; }
   for (const m of MODS) {
+    const tn = TAB_NAME[m.id]; if (tn && m.tabs) m.tabs = m.tabs.map(tb => tn[tb[0]] && tn[tb[0]][0]() ? [tb[0], tn[tb[0]][1](), ...tb.slice(2)] : tb);
+    const md = MOD_DESC[m.id]; if (md && md[0]()) m.desc = md[1]();
     const tc = TAB_CAP[m.id]; if (!tc || !m.tabs) continue;
     m.tabs = m.tabs.map(tb => tc[tb[0]] ? [tb[0], tb[1], () => SH.has(tc[tb[0]]) && (!tb[2] || tb[2]())] : tb);
   }

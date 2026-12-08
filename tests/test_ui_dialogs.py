@@ -219,7 +219,7 @@ class Dialogs(unittest.TestCase):
         src = read("js", "modules", "updater.js")
         confirm = js_function(src, "confirmRun")
         out = self.run_js(r"""
-          const ID = 'updater', REAL = true, state = { view: 'updater', admin: true };
+          const ID = 'updater', REAL = true, state = { view: 'updater', admin: true }, NATIVE = () => true;
           const S = { byId: { a: { id: 'a', name: 'A' }, b: { id: 'b', name: 'B' } } }; const tile = () => '', vers = () => '';
           const v = document.body.appendChild(new El('section')); v.setAttribute('id', 'v-updater');
           let homeAt = 0; globalThis.addEventListener('keydown', e => { if (e.key === 'Escape' && !e.defaultPrevented) homeAt++; });

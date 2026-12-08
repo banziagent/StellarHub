@@ -1,0 +1,10 @@
+{"info":"Refreshing cache"}
+{"name":"openssl","version":"3.5.3-1ubuntu2","arch":"amd64","repo":"resolute-security","data":"resolute-security","state":"security","severity":"high"}
+{"name":"tzdata","version":"2026c-1ubuntu1","arch":"all","repo":"resolute-updates","state":"normal"}
+{"name":"libglib2.0-0t64","version":"2.86.1-1ubuntu0.1","arch":"amd64","repo":"resolute-updates","data":"resolute-updates","state":"bugfix"}
+{"name":"linux-generic","version":"6.17.0-12.12","arch":"amd64","repo":"resolute-updates","data":"resolute-updates","state":"blocked"}
+{"name":"stellarhub-ci-test","version":"2.0","arch":"all","repo":"local","data":"file:/srv/stellarhub-ci ./","state":"enhancement"}
+not json at all
+{"warning":"something to say"}
+{"name":"bsdutils","version":"1:2.41.3-3ubuntu2.4","arch":"amd64","repo":"ubuntu-resolute-updates-main","state":"bugfix"}
+{"name":"kubectl","version":"1.37.3-ubuntu26.04u2","arch":"amd64","repo":"microsoft_ubuntu_resolute_prod_resolute-resolute-main","state":"normal"}

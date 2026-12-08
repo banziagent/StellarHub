@@ -6,6 +6,11 @@
   registry the same way Settings does it, pending restart.
 - Development: pip (from the user's Python) and global npm packages.
 Long tasks (search and install) are JOBS with real progress; searching is read-only.
+
+macOS and Linux (4.0.0, plan.md phase 2.1): the same jobs, handed to the platform layer's package managers
+(stellarhub/platform/<os>/packages.py: Homebrew, mas and Software Update; Flatpak, snap, PackageKit or pacman).
+scan_apps and scan_windows answer in the same shapes (scan_windows is the system's own updates there), install()
+takes their rows as kind "pkg". Everything winget, Windows Update, pip and npm below is Windows' and unchanged.
 """
 import ctypes
 import json
@@ -28,8 +33,84 @@ from .ps import ps_json, gather, NO_WINDOW, kill_tree, run as _run, ToolError
 from .wingetfail import WINGET_CODES, WINGET_REBOOT_OK, describe, hexcode, parse_output, open_log, close_held  # noqa: F401
 
 EXPORTS = {"status", "notes", "pin", "unpin", "set_pause", "store_auto", "set_store_auto", "icon_for", "open_log",
-           "close_held"}
+           "close_held", "open_system_updates"}
 JOBS = {"scan_apps", "scan_windows", "scan_dev", "install"}
+
+# ---------------------------------------------------------------- macOS / Linux (4.0.0)
+_pk = []
+
+
+def _packages():
+    """The platform layer's package managers where winget is not the tool (macOS, Linux: NATIVE False), else None:
+    on Windows every function here runs its own code, as before."""
+    if not _pk:
+        from .. import platform
+        m = platform.get("packages")
+        _pk.append(None if m.NATIVE else m)
+    return _pk[0]
+
+
+def _pkg_scan_apps(pk, job):
+    """scan_apps' answer from the package managers: the same keys (no winget-only lists), plus "tool" (the page's
+    sign that these are not winget's), "managers" and "errors" (for its Sources panel) and "none" (no manager at all
+    on this computer, not even the system's)."""
+    job.progress(.05, tr("Asking the package managers what's new…"))
+    r = pk.outdated(job)
+    job.check()
+    mans = r.get("managers") or pk.managers()
+    errs = r.get("errors") or {}
+    found = [m["id"] for m in mans if m.get("found") and m.get("scope") == "apps"]
+    failed = None
+    if found and all(f in errs for f in found):   # every manager failed: offline or broken, never "up to date"
+        failed = "; ".join(f"{k}: {v}" for k, v in errs.items())[:300]
+    job.progress(.98, tr("{n} updates found.", n=len(r.get("items") or [])))
+    return {"tool": True, "none": not any(m.get("found") for m in mans), "managers": mans, "errors": errs,
+            "failed": failed, "items": [] if failed else (r.get("items") or []), "unknown": [], "storeOk": [],
+            "runtimesOk": [], "devOk": [], "pins": r.get("pins") or {}, "ts": time.time()}
+
+
+def _pkg_scan_system(pk, job):
+    """scan_windows' answer for the system's own updates (macOS: Software Update, listed only; Linux: PackageKit or
+    pacman): the same keys, with nothing for pause, history or the antivirus."""
+    from ..platform import caps
+    job.progress(.1, tr("Checking for system updates…"))
+    stop = threading.Event()
+
+    def tick():   # the tools report no progress: creep forward slowly so it looks alive
+        p = .1
+        while not stop.wait(1.0):
+            p = min(.9, p + (.9 - p) * .06)
+            job.progress(p, tr("Checking for system updates…"))
+    threading.Thread(target=tick, daemon=True).start()
+    try:
+        r = pk.system_updates(job)
+    finally:
+        stop.set()
+    if r.get("error"):   # a check that failed is an error, never "the system is up to date"
+        raise ToolError(tr("{tool} did not answer: {error}", tool=r.get("tool") or "", error=r["error"]))
+    return {"updates": r.get("items") or [], "history": [], "reboot": bool(r.get("reboot")), "pause": None,
+            "defender": None, "build": None, "version": "", "product": caps.current().get("osName") or "",
+            "admin": False, "tool": r.get("tool"), "missing": r.get("missing"), "manual": bool(r.get("manual")),
+            "whole": bool(r.get("whole")), "ts": time.time()}
+
+
+def _pkg_upgrade(job, it, report):
+    """One row (or one batch) of the package managers: what the user chose on the page, nothing else."""
+    pk = _packages()
+    if pk is None:
+        return "fail", tr("Not available on this system")
+    report("inst", .3)
+    st, msg, reboot = pk.upgrade(job, it, job.log)
+    if job.cancelled or st == "cancel":
+        return "cancel", tr("Cancelled")
+    return st, msg, reboot
+
+
+def open_system_updates():
+    """macOS: System Settings > Software Update (its updates are installed there); Linux: the software centre."""
+    pk = _packages()
+    return bool(pk and pk.open_system_updates())
+
 
 # ---------------------------------------------------------------- helpers
 def _admin():
@@ -412,6 +493,9 @@ def _upgrade_list(job):
 
 def scan_apps(job):
     """Read-only: what winget can update and what is installed outside winget."""
+    pk = _packages()
+    if pk:
+        return _pkg_scan_apps(pk, job)
     if not _exe("winget"):
         return {"winget": False}
     job.progress(.05, tr("Asking winget what's new…"))
@@ -624,6 +708,9 @@ def _wu_cat(u):
 
 def scan_windows(job):
     """Read-only: a real Windows Update search (takes 20-60 s), history, pause, restart and antivirus."""
+    pk = _packages()
+    if pk:
+        return _pkg_scan_system(pk, job)
     job.progress(.1, tr("Searching Windows Update…"))
     stop = threading.Event()
 
@@ -1032,9 +1119,12 @@ def install(job, items):
         report("down", 0)
         try:
             k = it.get("kind")
-            with powerctl.guard(it.get("name") or it.get("wid") or ""):  # an installer's own restart is stopped (#35)
-                r = (_winget_upgrade if k == "winget" else _wu_install if k == "wu" else _defender_update if k == "defender"
-                     else _pkg_install)(job, it, report)
+            if k == "pkg":   # macOS / Linux: the package managers (powerctl's guard is Windows')
+                r = _pkg_upgrade(job, it, report)
+            else:
+                with powerctl.guard(it.get("name") or it.get("wid") or ""):  # an installer's own restart is stopped (#35)
+                    r = (_winget_upgrade if k == "winget" else _wu_install if k == "wu" else _defender_update if k == "defender"
+                         else _pkg_install)(job, it, report)
         except Exception as e:
             r = ("fail", str(e)[:160])
         cur["st"], cur["msg"] = r[0], r[1]
@@ -1048,7 +1138,7 @@ def install(job, items):
             cur["p"] = 1
         job.progress(sum(1 for s in states if s["st"] in ("done", "fail", "admin", "cancel")) / len(states),
                      it.get("name", ""), force=True, cur=i, items=states)
-    if reboot:
+    if reboot and not _packages():
         powerctl.restart_needed("updater")   # [Restart now] [Later]; never a restart by itself
     return {"items": states, "reboot": reboot}
 
