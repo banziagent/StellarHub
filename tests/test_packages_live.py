@@ -47,6 +47,19 @@ class Live(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.pk = platform.get("packages")
+        # tests/__init__.py points HOME (macOS) and the XDG folders inside the run's temporary folder, so that no test
+        # touches the user's own files; the real package managers need the real ones (Homebrew keeps there, among
+        # other things, which third-party taps the person trusted, and refuses the others' formulae).
+        cls._env = dict(os.environ)
+        if os.environ.get("STELLARHUB_TEST_REAL_HOME"):
+            os.environ["HOME"] = os.environ["STELLARHUB_TEST_REAL_HOME"]
+            for v in ("XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_CACHE_HOME", "XDG_STATE_HOME"):
+                os.environ.pop(v, None)
+
+    @classmethod
+    def tearDownClass(cls):
+        os.environ.clear()
+        os.environ.update(cls._env)
 
     def check_rows(self, rows):
         for r in rows:

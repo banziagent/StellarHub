@@ -161,9 +161,6 @@ jobs:
           formula 2.0; commit "shci-test 2.0"
           echo "--- brew outdated --json=v2 --greedy-auto-updates (raw)"
           brew outdated --json=v2 --greedy-auto-updates | head -c 3000; echo
-          echo "--- after brew update: still listed?"
-          brew update --quiet || true
-          brew outdated --json=v2 | grep -c shci-test || true
           echo "--- softwareupdate -l / mas"
           softwareupdate -l 2>&1 | head -30 || true
           command -v mas || echo "mas: not installed"
@@ -175,13 +172,7 @@ jobs:
           STELLARHUB_PKG_LIVE: '1'
           STELLARHUB_PKG_PACKAGEKIT: ${{ runner.os == 'Linux' && '1' || '' }}
           STELLARHUB_PKG_TEST: ${{ runner.os == 'Linux' && '{"where":"system","name":"stellarhub-ci-test","to":"2.0"}' || '{"where":"apps","name":"shci-test","to":"2.0"}' }}
-        run: |
-          if [ "$RUNNER_OS" = "macOS" ]; then
-            n() { "$@" brew outdated --json=v2 --greedy-auto-updates 2>/dev/null | grep -c shci-test; }
-            echo "shci-test listed: plain $(n) / LC_ALL=C $(n env LC_ALL=C LANG=C) / TERM=dumb $(n env TERM=dumb) / NONINTERACTIVE $(n env NONINTERACTIVE=1) / NO_COLOR $(n env NO_COLOR=1 HOMEBREW_NO_COLOR=1 HOMEBREW_NO_EMOJI=1)"
-            PYTHONPATH=. python tools/ci_brew_env.py || true
-          fi
-          python -m unittest -v tests.test_packages_live < /dev/null
+        run: python -m unittest -v tests.test_packages_live < /dev/null
 
       # The app itself starts with its window (tools/smoke_start.py, STELLARHUB_SMOKE): the page reaches ui_ready, SH.inApp,
       # the dock is exactly home, monitor, updater, storage, benchmark, tester, the six engine calls of the start answer ok from
