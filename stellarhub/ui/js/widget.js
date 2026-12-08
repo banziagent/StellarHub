@@ -129,7 +129,8 @@ function sendLimits() {
   const L = limits(), d = devicePixelRatio || 1;
   const v = [L.minW, L.minH, L.maxW, L.maxH].map(x => Math.ceil(x * d));
   const key = v.join(','); if (key === limitsSent) return; limitsSent = key;
-  SH.call('widget_limits', ...v);
+  /* with the page's scale: macOS / Linux keep them in the window's own (logical) px (Windows uses device px) */
+  SH.call('widget_limits', ...v, d);
 }
 new ResizeObserver(() => requestAnimationFrame(fit)).observe(document.getElementById('w'));
 function draw(r) {
@@ -179,9 +180,44 @@ function fitWindow(st) {
   });
 }
 /* resize handles: Windows' own resize loop does the dragging */
-document.querySelectorAll('.wrz').forEach(h => h.addEventListener('mousedown', e => {
-  if (e.button !== 0) return; e.preventDefault(); e.stopPropagation(); SH.call('widget_drag_resize', h.dataset.edge);
-}));
+/* macOS / Linux (inside StellarHub, without WebView2): there is no system loop to hand the drag to. The page follows the
+   pointer (captured, so it keeps coming outside the window) and the engine sizes the window, one call at a time (the
+   latest size wins), within the limits and with the opposite edge fixed (widget_drag_size); the last one saves it. */
+const PAGE_DRAG = SH.inApp && !SH.webview2;
+function dragSize(edge, x0, y0, w0, h0, ev) {
+  const dx = ev.screenX - x0, dy = ev.screenY - y0, L = limits(), clamp = (x, a, b) => Math.round(Math.max(a, Math.min(b, x)));
+  const W = w0 + (edge.includes('e') ? dx : edge.includes('w') ? -dx : 0), H = h0 + (edge.includes('s') ? dy : edge.includes('n') ? -dy : 0);
+  return [clamp(W, L.minW, Math.max(L.minW, L.maxW)), clamp(H, L.minH, Math.max(L.minH, L.maxH))];
+}
+function pageDrag(h, e) {
+  const edge = h.dataset.edge, x0 = e.screenX, y0 = e.screenY, w0 = innerWidth, h0 = innerHeight;
+  let want = null, busy = false, last = '';
+  const pump = () => {
+    if (busy || !want) return;
+    const [W, H, end] = want; want = null;
+    if (W + 'x' + H === last && !end) return;
+    last = W + 'x' + H; busy = true;
+    /* the end saved the size: read the settings again, as Windows' loop has the engine do (SH.widgetResized) */
+    Promise.resolve(SH.call('widget_drag_size', edge, W, H, !!end)).finally(() => { busy = false; if (end) SH.widgetResized(); pump(); });
+  };
+  const move = ev => { want = dragSize(edge, x0, y0, w0, h0, ev); pump(); };
+  const up = ev => {
+    h.removeEventListener('pointermove', move); h.removeEventListener('pointerup', up); h.removeEventListener('pointercancel', up);
+    want = [...dragSize(edge, x0, y0, w0, h0, ev), true]; pump();
+  };
+  try { h.setPointerCapture(e.pointerId); } catch {}
+  h.addEventListener('pointermove', move); h.addEventListener('pointerup', up); h.addEventListener('pointercancel', up);
+}
+document.querySelectorAll('.wrz').forEach(h => {
+  if (PAGE_DRAG) {
+    h.addEventListener('pointerdown', e => { if (e.button !== 0) return; e.preventDefault(); e.stopPropagation(); pageDrag(h, e); });
+    h.addEventListener('mousedown', e => { e.preventDefault(); e.stopPropagation(); });
+    return;
+  }
+  h.addEventListener('mousedown', e => {
+    if (e.button !== 0) return; e.preventDefault(); e.stopPropagation(); SH.call('widget_drag_resize', h.dataset.edge);
+  });
+});
 SH.widgetResized = () => { SH.loadSettings().then(() => paint(SH.tele.v)); };
 /* Python calls this when the theme, accent or animation setting changes */
 SH.lookChanged = async () => {

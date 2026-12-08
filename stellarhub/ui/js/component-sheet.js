@@ -49,6 +49,11 @@ const CFG = {
     stats: () => [[t('Build'), (comp('sys').rows.find(r => r[0] === 'Build') || [, dash])[1]], ['BIOS', SH.PC.bios || dash], [t('Uptime'), T.has('uptime') ? upt(v().uptime) : dash], [t('Type'), SH.PC.typeName || dash]],
     actions: [[t('Check for updates'), 'updater', 'windows', 'windows'], [t('Repair Windows'), 'optimizer', 'repair', 'wrench']] },
 };
+/* macOS / Linux (4.0.0): an action shows where its module and that tab exist (shell.js SH.tabExists: TAB_CAP and a
+   tab's own condition). The Program Updater's "windows" tab is the system's own updates there (named System), so
+   Check for updates leads to it, with the system's icon instead of Windows' logo. Windows: every action, as before. */
+const actionThere = (m, tab) => (SH.tabExists ? SH.tabExists(m, tab) : SH.has(m));
+const actIcon = i => i === 'windows' && SH.caps.os !== 'windows' ? (SH.icons.has('os') ? 'os' : 'updater') : i;
 /* a Ryzen without graphics of its own (5900X, 5800X3D...): no AMD graphics driver reports its temperature (issue #10) */
 function ryzenNoIgpu() { const g = comp('gpu'), igpu = ((g.rows || []).find(r => r[0] === 'Integrated') || [, ''])[1];
   return /\b(ryzen|threadripper)\b/i.test(comp('cpu').title || '') && !/amd|radeon/i.test(igpu || '') && !/amd radeon(\(tm\))? graphics|radeon \d{3}m/i.test(g.title || ''); }
@@ -134,7 +139,7 @@ async function html(id) {
     <div class="cs-b${k.wide ? ' wide' : ''}">
       <div class="cs-l">${left}</div>
       <div class="cs-r"><h4>${t('Specs')}</h4><dl>${rows.map(([a, b]) => { const live = k.liveRows && k.liveRows().find(r => r[0] === a); return `<dt data-k="${esc(a)}">${esc(t(a))}</dt><dd>${esc(live ? live[1] : b)}</dd>`; }).join('')}</dl>
-        <div class="cs-acts">${(k.actions || []).filter(([, m, tab]) => SH.caps.os === 'windows' || (SH.has(m) && tab !== 'windows')).map(([label, m, tab, i], n) => `<button class="btn ${n ? 'sec' : 'pri'}" data-m="${m}" data-tab="${tab}">${ic(i)}${esc(label)}</button>`).join('')}</div></div>
+        <div class="cs-acts">${(k.actions || []).filter(([, m, tab]) => SH.caps.os === 'windows' || actionThere(m, tab)).map(([label, m, tab, i], n) => `<button class="btn ${n ? 'sec' : 'pri'}" data-m="${m}" data-tab="${tab}">${ic(actIcon(i))}${esc(label)}</button>`).join('')}</div></div>
     </div>`;
 }
 function update() {

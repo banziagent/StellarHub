@@ -376,6 +376,8 @@ const modState = {}; // id -> {tab, rendered:Set, ix, iw}
 function allTabsOf(m) { const def = registry.modules[m.id] || {}; return (def.tabs || m.tabs || []).map(t => Array.isArray(t) ? { id: t[0], name: t[1], when: t[2] } : t); }
 const tabShown = t => { try { return !t.when || !!t.when(); } catch { return true; } };
 function tabsOf(m) { return allTabsOf(m).filter(tabShown); }
+/* 4.0.0: the module exists on this system and so does that tab of it (TAB_CAP, a tab's own condition); no tab: the module */
+SH.tabExists = (mid, tab) => { const m = SH.has(mid) && modById(mid); return !!m && (!tab || tabsOf(m).some(t => t.id === tab)); };
 /* shows or hides the tab buttons of a module according to their conditions; moves off a tab that just went away */
 function syncTabs(mid) {
   const m = modById(mid), ms = modState[mid], s = $('#v-' + mid); if (!m || !ms || !s) return;
@@ -640,7 +642,9 @@ const BUILTIN = [
 /* 4.0.0: what the palette offers exists on this system (SH.caps): a module, a module's tab or action (go), a Settings
    section (secCap), administrator mode, or an action's own capability (cap: a module id or feature key) */
 /* os: an entry for Windows only, or for macOS / Linux only (4.0.0) */
-const capOk = a => (!a.cap || SH.has(a.cap)) && (!a.os || a.os === (SH.caps.os === 'windows' ? 'windows' : 'posix')) && (!a.go || (a.go === 'settings' ? secCap(a.section) : a.go === 'admin' ? SH.has('admin') : SH.has(a.go)));
+const capOk = a => (!a.cap || SH.has(a.cap)) && (!a.os || a.os === (SH.caps.os === 'windows' ? 'windows' : 'posix')) && (!a.go || (a.go === 'settings' ? secCap(a.section) : a.go === 'admin' ? SH.has('admin') : SH.has(a.go)))
+  /* macOS / Linux: and the tab it opens is there too (a module's tab can depend on a feature: TAB_CAP) */
+  && (SH.caps.os === 'windows' || !a.go || !a.tab || a.go === 'settings' || a.go === 'admin' || SH.tabExists(a.go, a.tab));
 /* the system's own name where a text says "Windows" (the Match the system color mode) */
 const sysText = a => a.sys && SH.caps.os !== 'windows' ? { ...a, t: SH.t('Match the light or dark setting of {os}', { os: SH.osName }), ic: 'sun' } : a;
 /* g is the group id (compared below); its name is translated when shown */

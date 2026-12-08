@@ -91,6 +91,8 @@ const IN_APP = (() => {
   try { if (new URLSearchParams(location.search).get('app') === '1') return true; } catch {}
   return !!(window.pywebview && window.pywebview.api);
 })();
+/* WebView2: the page runs in StellarHub's Windows window (4.0.0: what macOS / Linux do differently asks SH.webview2) */
+const WEBVIEW2 = !!(window.chrome && window.chrome.webview);
 /* What this system has (4.0.0): info().caps, from stellarhub/platform/caps.py ({ os, osName, modules: {id: bool},
    features: {key: bool} }). SH.has(key) answers for a module id or a feature key; SH.caps is the table, SH.osName the
    system's name for texts ("macOS 15.1"). Until info() answers, and in a browser (sample mode), everything exists, as on
@@ -282,7 +284,10 @@ async function loadSettings() {
   /* the registry cleaner is opt-in (setting registryCleaner, default off). Someone upgrading, with no such key saved yet,
      keeps it on only if they already have registry-fix backups; the answer is saved so this runs once. */
   if (inApp && isObj(saved) && typeof saved.registryCleaner !== 'boolean') {
-    let had = false; try { had = (await engine('optimizer', 'registry_backups_exist')) === true; } catch {}
+    /* 4.0.0: only where there is a Super Optimizer (SH.caps; macOS / Linux have none, and asking before the table came
+       was a refusal in the log). WebView2 is Windows, where it always exists: nothing waits there, as before. */
+    if (!WEBVIEW2) await capsReady;
+    let had = false; if (has('optimizer')) { try { had = (await engine('optimizer', 'registry_backups_exist')) === true; } catch {} }
     state.settings.registryCleaner = had; call('settings_set', { registryCleaner: had });
   }
   /* the language lives in the settings; i18n.js read a local copy to translate before this point. If they differ
@@ -1502,6 +1507,7 @@ const compIcon = c => !c ? 'cpu' : c.id === 'sys' ? (caps.os === 'windows' ? 'wi
   : c.id === 'wifi' && /ethernet|gbe\b|gigabit|\blan\b|2\.5 ?g|10 ?g/i.test(`${c.title || ''} ${(c.rows || []).flat().join(' ')}`) && !/wi-?fi|wireless|802\.11/i.test(c.title || '') ? 'ethernet' : c.id;
 window.SH = Object.assign(window.SH || {}, {
   inApp: IN_APP,
+  webview2: WEBVIEW2,
   has, capsList, capsReady, setCaps, errText,
   $, $$, ROOT, state, DEFAULTS, FACT, ORBIT, motion, effInt, on, emit, call, apiReady, loadSettings, sanitizeSettings, setSetting, compIcon,
   resolveMode, applyMode, tone,
