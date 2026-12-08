@@ -157,6 +157,7 @@ class SamplerSleepsWhileHidden(unittest.TestCase):
         s.active, s.rate, s.lite, s.ping_on = False, 0.25, False, False
         s._stop, s._wake, s._wake_slow = threading.Event(), threading.Event(), threading.Event()
         s._slow, s._acpi_missing = {"ping": None, "wifiSignal": None}, False
+        s._wifi_probe = (time.monotonic(), False)   # (as __init__ leaves it, said "no Wi-Fi": the real one is not asked)
         s.sample = mock.Mock(return_value={})
         s.push = mock.Mock()
         s._release_gpu = mock.Mock()
