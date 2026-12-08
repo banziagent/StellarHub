@@ -718,7 +718,7 @@ class Wiring(unittest.TestCase):
         for f, s in (("optimizer.js", "x: { k: 'freed', b: freed }"), ("optimizer.js", "x: { k: 'fixed', n: 1 }"),
                      ("optimizer.js", "x: { k: 'fixed', n: r.fixed || 0 }"), ("storage.js", "x: { k: 'freed', b: n.size }"),
                      ("storage.js", "x: { k: 'freed', b: freed }"), ("updater.js", "x: { k: 'upd', n: 1 }"),
-                     ("drivers.js", "x: { k: 'drv', n: nOk }"), ("remover.js", "x: { k: 'rm', n: 1 }"), ("remover.js", "x: { k: 'rm', n: ps.length }")):
+                     ("drivers.js", "x: { k: 'drv', n: nOk }"), ("remover.js", "x: { k: 'rm', n: 1 }"), ("remover.js", "x: { k: 'rm', n: nDone }")):
             self.assertIn(s, self.read("js", "modules", f), f)
         self.assertEqual(self.read("js", "modules", "storage.js").count("x: { k: 'freed'"), 4)
         self.assertNotIn("x: { k:", self.read("js", "modules", "hangar.js"))       # installs are not maintenance
