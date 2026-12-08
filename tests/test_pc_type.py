@@ -144,6 +144,14 @@ class BuildUsesIt(unittest.TestCase):
     def test_same_box_without_battery_stays_a_desktop(self):
         self.assertEqual(self.build(False)["type"], "desktop")
 
+    def test_the_system_name_says_its_version_once(self):
+        """macOS / Linux name their system with its version already in it ("macOS 15.1"): not "macOS 15.1 15.1"."""
+        with mock.patch.object(system, "_POSIX", True):
+            self.assertEqual(self.build(False, os="macOS 15.1", osVer="15.1")["os"], "macOS 15.1")
+            self.assertEqual(self.build(False, os="Ubuntu 24.04.1 LTS", osVer="24.04")["os"], "Ubuntu 24.04.1 LTS")
+            self.assertEqual(self.build(False, os="Fedora Linux 41", osVer=None)["os"], "Fedora Linux 41")
+        self.assertEqual(self.build(False)["os"], "Windows 11 Home 24H2")   # Windows: as before
+
 
 if __name__ == "__main__":
     unittest.main()

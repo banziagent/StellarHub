@@ -14,6 +14,9 @@ class EngineApi:
         from .. import engine as E
         try:
             return {"ok": True, "data": E.resolve(mod, fn, "call")(*(args or []))}
+        except platform.NotAvailable as e:   # macOS / Linux: a module this system does not have (never on Windows)
+            print(f"[engine {mod}.{fn}] {e}")
+            return {"ok": False, "error": str(e)}
         except Exception as e:
             import traceback
             print(f"[engine {mod}.{fn}]", traceback.format_exc())

@@ -696,6 +696,8 @@ def _build():
     code = model.split("_")[-1] if "_" in model else (model if model != nice else "")
     osname = (r.get("os") or "Windows").replace("Microsoft ", "").strip()
     os_full = f"{osname} {r.get('osVer') or ''}".strip()
+    if _POSIX and str(r.get("osVer") or "") and str(r.get("osVer")) in osname:
+        os_full = osname     # "macOS 15.1", "Ubuntu 24.04.1 LTS" already say it (not "macOS 15.1 15.1")
     cpu = r.get("cpu") or {}
     gpus = [g for g in (r.get("gpus") or []) if g.get("name")]
     from .telemetry import card_order, gpu_kind
