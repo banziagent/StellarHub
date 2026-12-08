@@ -2,7 +2,8 @@
 
   python tools/release_sign.py keygen [--export [FILE]]   create the release key (once)
   python tools/release_sign.py pubkey                      print the public key (hex) for selfupdate.py TRUSTED_KEYS
-  python tools/release_sign.py sign FILE... --version X    write FILE.sig next to each file
+  python tools/release_sign.py sign FILE... --version X    write FILE.sig next to each file (the six release files:
+                                                           Setup .exe, Portable .zip, macOS .zip/.dmg, AppImage, .deb)
   python tools/release_sign.py verify FILE SIG --version X check a download (anyone can run this)
   python tools/release_sign.py restore BACKUP_FILE         put the key back on a new PC from the --export backup
 
@@ -146,7 +147,25 @@ def cmd_restore(a):
     print("Key restored. Public key:", ed25519.public_key(seed).hex())
 
 
+def release_name_ok(name, version):
+    """True for the name of a release file of `version`, one of the six an app takes (selfupdate.RELEASE_FILES):
+    StellarHub-Setup-X.exe, StellarHub-Portable-X.zip, StellarHub-X-macos-arm64.zip / .dmg,
+    StellarHub-X-x86_64.AppImage, stellarhub_X_amd64.deb. A signature is bound to the file name: a file signed under
+    any other name (a typo, a renamed download) would be refused by every copy."""
+    want = selfupdate.parse_version(version)
+    for rx in selfupdate.RELEASE_FILES:
+        m = rx.match(name)
+        if m and want and selfupdate.parse_version(m.group(1)) == want:
+            return True
+    return False
+
+
 def cmd_sign(a):
+    bad = [os.path.basename(f) for f in a.files if not release_name_ok(os.path.basename(f), a.version)]
+    if bad and not a.any_name:
+        raise SystemExit("Not a release file of version %s: %s\nThe app takes only StellarHub-Setup-X.exe, "
+                         "StellarHub-Portable-X.zip, StellarHub-X-macos-arm64.zip/.dmg, StellarHub-X-x86_64.AppImage and "
+                         "stellarhub_X_amd64.deb (use --any-name to sign it anyway)." % (a.version, ", ".join(bad)))
     seed = load_seed()
     pub = ed25519.public_key(seed)
     if selfupdate.TRUSTED_KEYS and pub.hex() not in selfupdate.TRUSTED_KEYS:
@@ -189,6 +208,7 @@ def main(argv=None):
     s = sub.add_parser("sign", help="sign release files")
     s.add_argument("files", nargs="+")
     s.add_argument("--version", required=True)
+    s.add_argument("--any-name", action="store_true", help="also sign files that are not release files of that version")
     v = sub.add_parser("verify", help="verify a downloaded file")
     v.add_argument("file")
     v.add_argument("sig")

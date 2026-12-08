@@ -317,8 +317,7 @@ class Jobs(unittest.TestCase):
 
 
 
-@windows_only  # (self-update on macOS and Linux: phase 3; caps selfUpdate is off there)
-class StagedUpdateAtStart(unittest.TestCase):
+class StagedUpdateAtStart(unittest.TestCase):  # (macOS, Linux too since phase 3: caps selfUpdate)
     def test_settings_unreadable_for_a_moment_is_not_a_failed_update(self):
         """A settings file locked for a moment (antivirus, backup) said "The update could not be installed" at start,
         although nothing was tried. Now the start just goes on; the staged update waits for the next start."""

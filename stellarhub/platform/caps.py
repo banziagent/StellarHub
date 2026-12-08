@@ -26,7 +26,7 @@ FEATURES = {
     "admin": "running as administrator means something to the app (prompts, relaunch elevated, admin hints)",
     "settings.alwaysAdmin": "Settings > Always open as administrator (scheduled task)",
     "autostart": "Settings > open at sign-in, in the tray (autostart.py)",
-    "selfUpdate": "StellarHub updates itself (engine/selfupdate.py): on macOS/Linux from phase 3",
+    "selfUpdate": "StellarHub updates itself (engine/selfupdate.py; macOS: the .app, Linux: AppImage or .deb)",
     "taskbarProgress": "progress on the taskbar button / Dock tile (taskbar.py)",
     "profiles": "Profiles (Gaming / Quiet): power plans, closing apps (engine/profiles.py)",
     "cpuTempOffer": "the offer to install PawnIO to read the CPU temperature (js/cputemp.js, engine/lhm.py)",
@@ -49,7 +49,7 @@ FEATURES = {
 
 _POSIX_FEATURES = {
     "customChrome": False, "trayPanel": False, "widget": True, "admin": False, "settings.alwaysAdmin": False,
-    "autostart": True, "selfUpdate": False, "taskbarProgress": False, "profiles": False, "cpuTempOffer": False,
+    "autostart": True, "selfUpdate": True, "taskbarProgress": False, "profiles": False, "cpuTempOffer": False,
     "monitor.dns": False, "monitor.batteryReport": True, "storage.fastScan": False, "storage.restore": True,
     "health": True, "health.restorePoints": False, "weekly": True, "backups": False,
     "settings.tools": False, "power": False, "trayFree": False, "monitor.health": False, "health.antivirus": False,

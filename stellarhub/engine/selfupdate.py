@@ -45,6 +45,13 @@ repository, only for a newer version, and only runs a file whose signature is va
 until it runs. What it reads from the user's profile are three flags (cancel, background download, install now): they
 can stop it, or change when a verified update is installed, never what. In an installed copy running elevated the test
 switches in the environment (STELLARHUB_UPDATE_DIR / _URL, STELLARHUB_PORTABLE...) are ignored (paths.env).
+
+macOS and Linux (4.0.0): the same check, choice of file, download, signature and state.json, with that system's
+release file (StellarHub-X-macos-arm64.zip, StellarHub-X-x86_64.AppImage or stellarhub_X_amd64.deb, by how the copy
+was installed: platform/<os>/selfupdate.py, base.selfupdate) and its own way to put it in place (_run_updater_posix,
+_finish_update_posix). A copy never takes another system's file: each system matches only its own name, and the
+signature is bound to that name. Windows asks the platform layer only which of its two files it takes (NATIVE): the
+rest of this module runs there exactly as before.
 """
 import ctypes
 import hashlib
@@ -72,6 +79,15 @@ TRUSTED_KEYS = [
 ]
 ASSET_RE = re.compile(r"^StellarHub-Setup-(\d+(?:\.\d+){1,3})\.exe$", re.I)
 PORTABLE_RE = re.compile(r"^StellarHub-Portable-(\d+(?:\.\d+){1,3})\.zip$", re.I)
+MACOS_RE = re.compile(r"^StellarHub-(\d+(?:\.\d+){1,3})-macos-arm64\.zip$", re.I)
+DMG_RE = re.compile(r"^StellarHub-(\d+(?:\.\d+){1,3})-macos-arm64\.dmg$", re.I)  # first install only (a browser)
+APPIMAGE_RE = re.compile(r"^StellarHub-(\d+(?:\.\d+){1,3})-x86_64\.AppImage$", re.I)
+DEB_RE = re.compile(r"^stellarhub_(\d+(?:\.\d+){1,3})_amd64\.deb$", re.I)
+# the file each kind of copy updates with (platform.get("selfupdate").asset_kind)
+ASSETS = {"setup": ASSET_RE, "portable": PORTABLE_RE, "macos": MACOS_RE, "appimage": APPIMAGE_RE, "deb": DEB_RE}
+# every file of a release that is signed (tools/release_sign.py): the six above, each with its .sig and .sha256
+RELEASE_FILES = (ASSET_RE, PORTABLE_RE, MACOS_RE, DMG_RE, APPIMAGE_RE, DEB_RE)
+POSIX_MODES = ("app", "appimage", "deb")  # the macOS / Linux modes that update themselves (others: "source", "page")
 NO_WINDOW = 0x08000000
 DETACHED = 0x00000008 | 0x00000200  # DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP
 NEW_GROUP, BREAKAWAY = 0x00000200, 0x01000000  # CREATE_NEW_PROCESS_GROUP, CREATE_BREAKAWAY_FROM_JOB
@@ -79,6 +95,17 @@ FROZEN = bool(getattr(sys, "frozen", False))
 
 
 # ---------------------------------------------------------------- places
+def _plat():
+    """This system's part of the updates (platform/<os>/selfupdate.py)."""
+    from .. import platform
+    return platform.get("selfupdate")
+
+
+def _native():
+    """True on Windows, where this module does everything itself."""
+    return _plat().NATIVE
+
+
 def _data_dir():
     from .. import paths
     return paths.data_dir()
@@ -91,7 +118,8 @@ def install_dir():
 def update_dir():
     """Where the updater downloads and reports: next to the program (STELLARHUB_UPDATE_DIR in tests)."""
     from .. import paths
-    return paths.env("STELLARHUB_UPDATE_DIR") or os.path.join(install_dir(), "update")
+    return paths.env("STELLARHUB_UPDATE_DIR") or (os.path.join(install_dir(), "update") if _native()
+                                                  else _plat().update_dir())  # (macOS, Linux: the program is read-only)
 
 
 def state_path():
@@ -303,6 +331,15 @@ def signature_ok(name, ver, sha256_hex, sig, keys=None):
     return False
 
 
+def asset_re(portable=None):
+    """The name of the release file this copy updates with: its system's, for its kind of install (Windows: the
+    installer, or the .zip in the portable version)."""
+    plat = _plat()
+    if plat.NATIVE:
+        portable = _portable() if portable is None else portable
+    return ASSETS[plat.asset_kind(bool(portable))]
+
+
 def _pick(rel, portable=None):
     """Like pick(), but a release whose file has no .sig comes back with sig_url "" (check() offers its page)."""
     if not isinstance(rel, dict) or rel.get("draft") or rel.get("prerelease"):
@@ -310,8 +347,7 @@ def _pick(rel, portable=None):
     ver = str(rel.get("tag_name") or "").lstrip("vV")
     if not parse_version(ver):
         return None
-    portable = _portable() if portable is None else portable
-    pattern = PORTABLE_RE if portable else ASSET_RE
+    pattern = asset_re(portable)
     assets = {str(a.get("name") or ""): a for a in rel.get("assets") or [] if isinstance(a, dict)}
     setup = None
     for name, a in assets.items():
@@ -345,7 +381,10 @@ def pick(rel, portable=None):
 def mode():
     """How this copy updates: source (from the source code: no installer), direct (a per-user install, which needs
     no administrator rights, or a copy that already has them), task (installed for all users, through the scheduled
-    task) or uac (installed for all users, no task yet: Windows asks once and the updater then makes the task)."""
+    task) or uac (installed for all users, no task yet: Windows asks once and the updater then makes the task).
+    macOS / Linux: source, app, appimage, deb or page (platform/<os>/selfupdate.py)."""
+    if not _native():
+        return _plat().mode()
     if not FROZEN:
         return "source"
     if _portable():
@@ -433,6 +472,8 @@ def start(allow_uac=True):
     m = mode()
     if m == "source":
         return {"ok": False, "mode": m, "error": tr("This copy runs from the source code: download the new version from GitHub.")}
+    if not _native():
+        return _start_posix(m)
     _clear_cancel()
     at = time.time()
     exe = sys.executable
@@ -470,6 +511,9 @@ def finish(to, route=None):
             json.dump(note, fh)
     except OSError:
         pass
+    if not _native():  # the new AppImage, the new .app or this program's --finish-update for the .deb
+        plat = _plat()
+        return plat.spawn(plat.reopen_cmd(state(), os.getpid()))
     new = _new_copy() if _portable() else None
     if new:
         # the new copy waits for this one to close, copies itself over it and opens it
@@ -541,9 +585,10 @@ def remove_old_installers(upto, tries=60, gap=2.0):
     new version opens, so a file in use is tried again every `gap` s, `tries` times. Only names of the release's
     installer are touched; a newer one (staged meanwhile) stays. True when none is left."""
     d = update_dir()
+    rx = ASSET_RE if _native() else asset_re()  # (macOS, Linux: a .deb stays there after it was installed)
     try:
         left = [os.path.join(d, f) for f in os.listdir(d)
-                if ASSET_RE.match(f) and not newer(ASSET_RE.match(f).group(1), upto)]
+                if rx.match(f) and not newer(rx.match(f).group(1), upto)]
     except OSError:
         return True
     for i in range(tries):
@@ -675,6 +720,8 @@ def _download(url, dest, size, on_progress):
 
 def run_updater():
     """--self-update. Exit code 0 when it handed over to the installer (or there was nothing to do)."""
+    if not _native():
+        return _run_updater_posix()
     d = update_dir()
     prefetch = os.path.exists(_prefetch_flag())
     _rm(_prefetch_flag())
@@ -1013,7 +1060,10 @@ def finish_update(dst, pid):
     """--finish-update <dst> <pid>, run by the NEW portable copy (unpacked in <dst>/update/new): waits for the old
     StellarHub to close, copies its own program files over the old ones (the Data folder with the settings and the
     update folder are left alone; the old files come back if something fails), then opens the updated StellarHub.
-    No script and no hidden process: the updated program installs itself, as installers do."""
+    No script and no hidden process: the updated program installs itself, as installers do.
+    macOS / Linux: see _finish_update_posix."""
+    if not _native():
+        return _finish_update_posix(dst, pid)
     import shutil
     src = install_dir()
     dst = os.path.realpath(dst)
@@ -1149,3 +1199,113 @@ def _rm_any(p):
         shutil.rmtree(p, ignore_errors=True)
     elif os.path.lexists(p):
         _rm(p)
+
+# ---------------------------------------------------------------- macOS and Linux (platform/<os>/selfupdate.py)
+def _start_posix(m):
+    """start() on macOS / Linux: the updater is this program (an AppImage: its file) with --self-update, detached.
+    It never needs the administrator: a .deb asks for the password only once the app has closed."""
+    if m not in POSIX_MODES:
+        return {"ok": False, "mode": m, "error": tr("This release has no automatic update for this copy; download it from its page.")}
+    _clear_cancel()
+    at = time.time()
+    plat = _plat()
+    if not plat.spawn(plat.updater_cmd()):
+        return {"ok": False, "mode": m, "error": tr("The updater did not start.")}
+    return {"ok": True, "mode": m, "at": at}
+
+
+def _run_updater_posix():
+    """--self-update on macOS / Linux, as the user (never elevated): checks GitHub, downloads this system's file,
+    verifies its signature like on Windows, then lets the platform put it as far in place as it can with the app
+    open (AppImage: replaced; macOS: unpacked and checked beside the bundle; .deb: nothing yet) and says "ready". The
+    app then starts what platform reopen_cmd() says and closes. Exit code 0 when there was nothing more to do."""
+    plat = _plat()
+    d = update_dir()
+    _rm(_prefetch_flag())
+    _rm(_now_flag())
+    try:
+        os.makedirs(d, exist_ok=True)
+    except OSError:
+        return 3
+    global _LOCK
+    if _LOCK is None:
+        _LOCK = plat.lock(d, 900, _cancelled)
+    if _LOCK is None:
+        return 0  # another updater kept going for too long, or the user cancelled while waiting
+    m = plat.mode()
+    if m not in POSIX_MODES:
+        _write_state(st="failed", why="source" if m == "source" else "page")
+        return 2 if m == "source" else 3
+    try:
+        _write_state(st="checking")
+        info = pick(_latest())
+        if not info or not newer(info["ver"], VERSION):
+            _write_state(st="uptodate", ver=VERSION)
+            return 0
+        ver, setup = info["ver"], info["setup"]
+        path = os.path.join(d, setup["name"])
+        for f in os.listdir(d):  # what an earlier update left (never this version's file, if it is already here)
+            if f != setup["name"] and (f.endswith(".part") or any(rx.match(f) for rx in RELEASE_FILES)):
+                _rm(os.path.join(d, f))
+        sig = _get(info["sig_url"], 4096)
+        if not (os.path.isfile(path) and signature_ok(setup["name"], ver, _sha256(path), sig)):
+            _rm(path)
+            part = path + ".part"
+            _write_state(st="download", ver=ver, got=0, total=setup["size"])
+            digest = _download(setup["url"], part, setup["size"],
+                               lambda got, total: _write_state(st="download", ver=ver, got=got, total=total))
+            if digest is None:
+                _write_state(st="cancelled", ver=ver)
+                _rm(part)
+                return 0
+            _write_state(st="verify", ver=ver)
+            if not signature_ok(setup["name"], ver, digest, sig):
+                _rm(part)
+                _write_state(st="failed", ver=ver, why="signature")
+                return 4
+            os.replace(part, path)
+        if _cancelled():
+            _rm(path)
+            _write_state(st="cancelled", ver=ver)
+            return 0
+        _write_state(st="installing", ver=ver)
+        extra = plat.install(path, ver)
+        _write_state(st="ready", ver=ver, file=path, sig=sig.hex(), **(extra or {}))
+        return 0
+    except Exception as e:
+        why = getattr(e, "why", "error")
+        _write_state(st="failed", why=why, error=str(e)[:200])
+        return 4 if why == "signature" else 5
+
+
+def _finish_update_posix(dst, pid):
+    """--finish-update <dst> <pid> on macOS / Linux, once the app (pid) has closed: macOS, run by the NEW bundle
+    (dst: the old one); Linux .deb, run by this (old) program (dst: the downloaded package, whose signature is checked
+    once more right before it is installed). Puts the update in place (platform apply) and opens StellarHub: the new
+    version, or the old one, still there, if anything failed (the app then says so: after_update)."""
+    plat = _plat()
+    st = state()
+    ver = str(st.get("ver") or "")
+    plat.wait_pid(pid, 60)
+    try:
+        if st.get("st") != "ready":
+            raise ValueError("no verified update is waiting")
+        name = os.path.basename(dst)
+        if asset_re().match(name):  # a package (the .deb): the signed file itself, checked again right now
+            sig = bytes.fromhex(str(st.get("sig") or ""))
+            if not (newer(ver, VERSION) and os.path.realpath(os.path.dirname(dst)) == os.path.realpath(update_dir())
+                    and signature_ok(name, ver, _sha256(dst), sig)):
+                e = ValueError("the update's signature does not verify")
+                e.why = "signature"
+                raise e
+        exe = plat.apply(dst, st)
+    except Exception as e:
+        _write_state(st="failed", ver=ver, why=getattr(e, "why", "apply"), error=str(e)[:200])
+        print("[update] not applied:", e, flush=True)
+        plat.spawn([plat.program(dst)])
+        return 5
+    _write_state(st="done", ver=ver)
+    if isinstance(dst, str) and asset_re().match(os.path.basename(dst)):
+        _rm(dst)
+    plat.spawn([exe])
+    return 0

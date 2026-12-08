@@ -372,9 +372,85 @@ class benchio:
         Benchmark calls it where it exists (getattr); Windows never falls back to cached I/O."""
 
 
+# ---------------------------------------------------------------------------------------------------- selfupdate
+class selfupdate:
+    """StellarHub's own updates (phase 3). engine/selfupdate.py keeps everything that is the same everywhere: asking
+    GitHub (or STELLARHUB_UPDATE_URL), choosing the release file, downloading it, checking its Ed25519 signature
+    (manifest: file name, version, SHA-256; TRUSTED_KEYS), state.json and the note for after the update. This
+    interface says which file this copy takes and how it is put in place.
+      Windows: NATIVE, and engine/selfupdate.py's own code does the rest exactly as before (Setup / portable .zip).
+      macOS:   StellarHub-X-macos-arm64.zip: unpacked with ditto beside the .app (codesign --verify --deep --strict),
+               then the NEW copy, once the app has closed, swaps the bundles (--finish-update) and opens itself.
+      Linux:   an AppImage ($APPIMAGE) takes StellarHub-X-x86_64.AppImage and replaces its own file (os.replace,
+               the running copy keeps the old one open); the .deb takes stellarhub_X_amd64.deb, installed once the
+               app has closed with `pkexec apt-get install` (the system asks for the password)."""
+
+    NATIVE = True  # bool: True on Windows only (engine/selfupdate.py does it all); the members below are POSIX's
+
+    def asset_kind(portable):
+        """str: the release file this copy updates with, a key of engine/selfupdate.ASSETS: "setup" | "portable"
+        (Windows, `portable` says which) | "macos" | "appimage" | "deb". Never another system's."""
+
+    @posix_only
+    def mode():
+        """str: how this copy updates: "source" (from the source code), "app" (macOS bundle in a folder this user can
+        write), "appimage" (an AppImage this user can replace), "deb" (installed by the .deb, pkexec and apt-get
+        present) or "page" (anything else: a read-only place, a translocated or unknown copy: only the release page
+        is offered)."""
+
+    @posix_only
+    def update_dir():
+        """str: where the updater downloads and keeps state.json: <local_dir()>/update (the program's own folder is
+        read-only or signed)."""
+
+    @posix_only
+    def updater_cmd():
+        """[str]: the command line that starts the updater (this program with --self-update, detached). An AppImage
+        starts its file ($APPIMAGE), not the mounted program: the updater must outlive the app's mount."""
+
+    @posix_only
+    def install(path, ver):
+        """dict: put the verified download `path` (release version `ver`) where it goes as far as can be done with the
+        app still open; what it returns goes into state.json with "ready". AppImage: the file is replaced ({} ); macOS:
+        unpacked and checked beside the bundle ({"new": <new .app>}); .deb: nothing yet ({}). Raises (with .why:
+        "apply", "signature", "admin") when it cannot."""
+
+    @posix_only
+    def reopen_cmd(st, pid):
+        """[str]: what the app starts right before it closes for the update (state.json `st` says "ready"; `pid` is the
+        app's): the new AppImage with --wait-pid, the new .app with --finish-update <bundle> <pid>, or this program
+        with --finish-update <file.deb> <pid>. [] when there is nothing to start."""
+
+    @posix_only
+    def apply(dst, st):
+        """str: --finish-update, once the app has closed: put the update in place (macOS: `dst` is the old bundle, the
+        new one is the running program; .deb: `dst` is the downloaded and re-verified file) and return the program to
+        open. Raises (with .why) when it could not; the old version is then still there to open (program(dst))."""
+
+    @posix_only
+    def program(dst):
+        """str: the program to open after apply() failed: the old version, still in place."""
+
+    @posix_only
+    def spawn(argv):
+        """bool: start argv detached (own session, no inherited handles, the environment without what PyInstaller's
+        bootloader set for this program). False when it could not be started."""
+
+    @posix_only
+    def wait_pid(pid, seconds):
+        """bool: True once process `pid` is gone (False when it is still there after `seconds`)."""
+
+    @posix_only
+    def lock(folder, wait, cancelled):
+        """The open lock file of the one updater that runs (fcntl.flock in `folder`, waited for up to `wait` s while
+        cancelled() is False); True when no lock file can be made (the update still runs); None when another updater
+        kept it or the user cancelled."""
+
+
 # -------------------------------------------------------------------------------------------- for the tests
 SPEC = {"paths": paths, "instance": instance, "shell": shell, "window": window, "tray": tray,
-        "autostart": autostart, "hwinfo": hwinfo, "sensors": sensors, "fs": fs, "benchio": benchio}
+        "autostart": autostart, "hwinfo": hwinfo, "sensors": sensors, "fs": fs, "benchio": benchio,
+        "selfupdate": selfupdate}
 
 
 def signatures(name, os=None):

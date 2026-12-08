@@ -353,7 +353,8 @@ def _smoke_shot():
 
 
 def _smoke_base(api):
-    return {"os": platform.OS, "phaseAt": round(_since(), 2), "uiReadyAt": getattr(api, "_smoke_ready_at", None),
+    from . import VERSION
+    return {"os": platform.OS, "version": VERSION, "frozen": FROZEN, "phaseAt": round(_since(), 2), "uiReadyAt": getattr(api, "_smoke_ready_at", None),
             "tray": getattr(api, "_tray", None) is not None,
             "caps": caps.current(), "errors": list(getattr(api, "_smoke_errors", [])),
             "tele": list(getattr(api, "_smoke_tele", []))}
