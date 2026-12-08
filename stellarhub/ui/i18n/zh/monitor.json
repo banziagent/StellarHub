@@ -357,5 +357,9 @@
   "According to Windows. Its SMART data (temperature, wear) could not be read.": "根据 Windows 的报告。无法读取其 SMART 数据（温度、磨损）。",
   "The graphics built into the processor are the only ones in this PC, so the chart above is theirs.": "处理器内置的显卡是这台电脑唯一的显卡，所以上面的图表就是它的。",
   "Built into the processor. It only draws a screen plugged into the motherboard; the dedicated GPU does the rest.": "内置于处理器。它只负责接在主板上的屏幕，其余由独立 GPU 完成。",
-  "Your Ryzen has no built-in graphics, so AMD’s graphics driver can’t report its temperature, and Windows doesn’t either. Reading it needs a kernel driver, which StellarHub doesn’t install because antivirus software flags them. Open HWiNFO (with Shared Memory Support on), Core Temp or LibreHardwareMonitor and StellarHub reads the temperature from it.": "你的 Ryzen 没有集成显卡，因此 AMD 显卡驱动无法报告它的温度，Windows 也不能。读取温度需要内核驱动，而杀毒软件会标记这类驱动，所以 StellarHub 不安装。打开 HWiNFO（开启 Shared Memory Support）、Core Temp 或 LibreHardwareMonitor，StellarHub 就会从中读取温度。"
+  "Your Ryzen has no built-in graphics, so AMD’s graphics driver can’t report its temperature, and Windows doesn’t either. Reading it needs a kernel driver, which StellarHub doesn’t install because antivirus software flags them. Open HWiNFO (with Shared Memory Support on), Core Temp or LibreHardwareMonitor and StellarHub reads the temperature from it.": "你的 Ryzen 没有集成显卡，因此 AMD 显卡驱动无法报告它的温度，Windows 也不能。读取温度需要内核驱动，而杀毒软件会标记这类驱动，所以 StellarHub 不安装。打开 HWiNFO（开启 Shared Memory Support）、Core Temp 或 LibreHardwareMonitor，StellarHub 就会从中读取温度。",
+  "Hot spot": "热点",
+  "Memory temperature": "显存温度",
+  "Memory clock": "显存频率",
+  "Voltage": "电压"
 }

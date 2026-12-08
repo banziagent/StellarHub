@@ -357,5 +357,9 @@
   "According to Windows. Its SMART data (temperature, wear) could not be read.": "За даними Windows. Не вдалося прочитати дані SMART (температуру, зношення).",
   "The graphics built into the processor are the only ones in this PC, so the chart above is theirs.": "Вбудована в процесор графіка — єдина в цьому комп'ютері, тому графік вище показує її.",
   "Built into the processor. It only draws a screen plugged into the motherboard; the dedicated GPU does the rest.": "Вбудована в процесор. Виводить зображення лише на екран, під'єднаний до материнської плати; решту робить дискретна відеокарта.",
-  "Your Ryzen has no built-in graphics, so AMD’s graphics driver can’t report its temperature, and Windows doesn’t either. Reading it needs a kernel driver, which StellarHub doesn’t install because antivirus software flags them. Open HWiNFO (with Shared Memory Support on), Core Temp or LibreHardwareMonitor and StellarHub reads the temperature from it.": "У вашого Ryzen немає вбудованої графіки, тому графічний драйвер AMD не може повідомити його температуру, і Windows теж. Щоб її прочитати, потрібен драйвер ядра, а StellarHub такі не встановлює: антивіруси їх позначають. Відкрийте HWiNFO (з увімкненим Shared Memory Support), Core Temp або LibreHardwareMonitor, і StellarHub візьме температуру звідти."
+  "Your Ryzen has no built-in graphics, so AMD’s graphics driver can’t report its temperature, and Windows doesn’t either. Reading it needs a kernel driver, which StellarHub doesn’t install because antivirus software flags them. Open HWiNFO (with Shared Memory Support on), Core Temp or LibreHardwareMonitor and StellarHub reads the temperature from it.": "У вашого Ryzen немає вбудованої графіки, тому графічний драйвер AMD не може повідомити його температуру, і Windows теж. Щоб її прочитати, потрібен драйвер ядра, а StellarHub такі не встановлює: антивіруси їх позначають. Відкрийте HWiNFO (з увімкненим Shared Memory Support), Core Temp або LibreHardwareMonitor, і StellarHub візьме температуру звідти.",
+  "Hot spot": "Гаряча точка",
+  "Memory temperature": "Температура пам'яті",
+  "Memory clock": "Частота пам'яті",
+  "Voltage": "Напруга"
 }

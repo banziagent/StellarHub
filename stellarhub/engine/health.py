@@ -569,10 +569,11 @@ def _admin():
         return False
 
 
-def read_disks(rows=None, nvme=None, admin=None, counters=None):
+def read_disks(rows=None, nvme=None, admin=None, counters=None, ata=None):
     """{diskId: {n, bus, h, w, sp, spm, t, me, poh, cr, adm}} from Windows' storage WMI (no administrator needed) and,
-    for NVMe, the drive's own health log (monitor._with_nvme, integer % used). Other buses get their wear only when
-    elevated (reliability counters); otherwise w is None and the rules keep the last known wear."""
+    for NVMe, the drive's own health log (monitor._with_nvme, integer % used), for SATA SSDs their Device Statistics
+    (monitor._with_ata). Other drives get their wear only when elevated (reliability counters); otherwise w is None
+    and the rules keep the last known wear."""
     from . import monitor
     if rows is None:
         from . import wmi
@@ -597,7 +598,21 @@ def read_disks(rows=None, nvme=None, admin=None, counters=None):
             if x.get("src") == "nvme":
                 d.update({"w": int(x["wear"]), "sp": int(x["spare"]), "spm": int(x["spareMin"]), "t": x.get("temp"),
                           "me": int(x["mediaErr"]), "poh": int(x["hours"]), "cr": int(x["crit"])})
-        elif counters and did in counters:
+            use_counters = False
+        elif bus in ("SATA", "ATA") and r.get("MediaType") != 3:
+            # a SATA SSD's own Device Statistics (monitor._with_ata, issue #45): the wear it reports, without
+            # administrator mode; Windows' counter below only when the drive's log has none
+            x = monitor._with_ata({"bus": bus, "id": did, "health": "Healthy", "media": "SSD"}, query=ata, admin=False)
+            if x.get("wear") is not None:
+                d["w"] = int(x["wear"])
+                if isinstance(x.get("temp"), int):
+                    d["t"] = x["temp"]
+                if isinstance(x.get("hours"), int) and x["hours"]:
+                    d["poh"] = x["hours"]
+            use_counters = d["w"] is None
+        else:
+            use_counters = True
+        if use_counters and counters and did in counters:
             c = counters[did]
             w, poh = c.get("Wear"), c.get("PowerOnHours")
             if isinstance(w, int) and (w or poh):      # a 0 without any hours is no reading (monitor._tidy_smart)

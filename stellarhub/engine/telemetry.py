@@ -420,16 +420,24 @@ class _Nvml:
             if d is None:
                 return None  # not one of NVML's GPUs: never another card's values
         u, temp, power, clock, fan, mem = _NvUtil(), ctypes.c_uint(), ctypes.c_uint(), ctypes.c_uint(), ctypes.c_uint(), _NvMem()
+        mclock = ctypes.c_uint()
         ok = lambda rc: rc == 0
         return {
             "gpu": u.gpu if ok(L.nvmlDeviceGetUtilizationRates(d, ctypes.byref(u))) else None,
             "temp": temp.value if ok(L.nvmlDeviceGetTemperature(d, 0, ctypes.byref(temp))) else None,
             "power": round(power.value / 1000) if ok(L.nvmlDeviceGetPowerUsage(d, ctypes.byref(power))) else None,
             "clock": round(clock.value / 1000, 2) if ok(L.nvmlDeviceGetClockInfo(d, 0, ctypes.byref(clock))) else None,
+            # NVML_CLOCK_MEM (2), MHz. NVML has no voltage reading: none is shown for NVIDIA cards (issue #45)
+            "memClock": round(mclock.value / 1000, 2) if ok(L.nvmlDeviceGetClockInfo(d, 2, ctypes.byref(mclock))) and mclock.value else None,
             "fan": fan.value if ok(L.nvmlDeviceGetFanSpeed(d, ctypes.byref(fan))) else None,
             "vramTotal": round(mem.total / GB) if ok(L.nvmlDeviceGetMemoryInfo(d, ctypes.byref(mem))) else None,
             "vramUsed": round(mem.used / GB, 2) if mem.total else None,
         }
+
+
+def _amd_extra(a):
+    """The readings ADL gives beyond temperature, power, clock and fan (issue #45), each None when the card has none."""
+    return {k: a.get(k) for k in ("hotspot", "memTemp", "volt", "memClock")}
 
 
 def _state_at(loc, devices):
@@ -716,6 +724,10 @@ class Sampler:
             "gpu": g.get("gpu"), "gpuTemp": g.get("temp"), "gpuPower": g.get("power"), "gpuClock": g.get("clock"),
             "vram": g.get("vram"), "vramTotal": g.get("vramTotal"), "fanGpu": g.get("fan"), "fanCpu": self._cpu_fan(),
             "igpu": g.get("igpu"), "gpuState": g.get("state"), "gpus": g.get("gpus"),
+            # what only some drivers give (issue #45): AMD's hot spot, memory temperature and core voltage, both makers'
+            # memory clock. None (not sent as 0) where there is no such reading
+            "gpuHotspot": g.get("hotspot"), "gpuMemTemp": g.get("memTemp"), "gpuVolt": g.get("volt"),
+            "gpuMemClock": g.get("memClock"),
             "uptime": int(time.time() - psutil.boot_time()), "ts": time.time(),
         }
         return fakepc.telemetry(out) if fakepc.active() else out  # developer-only: a test copy posing as a tower
@@ -755,7 +767,7 @@ class Sampler:
             if igpu and self.gpu_wanted and ("amd" in iname.lower() or "radeon" in iname.lower()):
                 a = self._amd_safe(iname, ADDR.get(igpu))  # an APU's graphics are always awake: its sensors cost nothing
                 if a:
-                    out.update(temp=a["temp"], power=a["power"], clock=a["clock"])
+                    out.update(temp=a["temp"], power=a["power"], clock=a["clock"], **_amd_extra(a))
             return out
         # power state of the dedicated GPUs (cheap; refreshed every 2 s)
         if now - self._pstate_at > 2:
@@ -820,7 +832,8 @@ class Sampler:
                 else:
                     last.clear()
                     last.update(nv)
-                c.update(temp=nv["temp"], power=nv["power"], clock=nv["clock"], fan=nv["fan"], vramTotal=nv["vramTotal"] or dedicated)
+                c.update(temp=nv["temp"], power=nv["power"], clock=nv["clock"], fan=nv["fan"], vramTotal=nv["vramTotal"] or dedicated,
+                         memClock=nv.get("memClock"))
                 if c["gpu"] is None:
                     c["gpu"] = nv["gpu"]
                 if c["vram"] is None:
@@ -829,7 +842,7 @@ class Sampler:
             used.add("amd")
             a = self._amd_safe(name, loc)  # AMD's own driver library (ADL): temperature, power, clock, fan
             if a:
-                c.update(temp=a["temp"], power=a["power"], clock=a["clock"], fan=a["fanPct"])
+                c.update(temp=a["temp"], power=a["power"], clock=a["clock"], fan=a["fanPct"], **_amd_extra(a))
         c["state"] = "active"
         return c
 

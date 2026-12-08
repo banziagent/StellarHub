@@ -379,6 +379,23 @@ function iNote(igpu, v) {
 const otherCards = () => (comp('gpu').others || []).filter(o => o.kind === 'discrete');
 const liveCard = (v, o) => { const all = (v && v.gpus) || [], at = o.loc ? all.find(c => c.loc && String(c.loc) === String(o.loc)) : null;
   if (at) return at; const same = all.slice(1).filter(c => short(c.name) === short(o.name)); return same.length === 1 ? same[0] : null; };
+/* what some drivers give beyond the main readings (issue #45): AMD's hot spot, memory temperature, core voltage and
+   memory clock (ADL), NVIDIA's memory clock (NVML has no voltage). The main card: the hot spot under its temperature
+   (where NVIDIA's margin before throttling is not shown), the voltage under its power, the rest on a line under its
+   video memory; each other card: one line. A reading a card does not give is left out, and with none the line is
+   hidden. c: the card's own values (the sample's gpu fields, or its entry in gpus), as {hotspot, memTemp, volt,
+   memClock, clock} */
+const VOLT = new Intl.NumberFormat(document.documentElement.lang || undefined, { minimumFractionDigits: 3, maximumFractionDigits: 3 });
+function extras(c, clock) {
+  const n = x => !nil(x);
+  return [n(c.hotspot) && [_t('Hot spot'), Math.round(c.hotspot) + ' °C'], n(c.memTemp) && [_t('Memory temperature'), Math.round(c.memTemp) + ' °C'],
+    clock && n(c.clock) && [_t('Clock'), fmt1(c.clock) + ' GHz'], n(c.memClock) && [_t('Memory clock'), fmt1(c.memClock) + ' GHz'],
+    n(c.volt) && [_t('Voltage'), VOLT.format(c.volt) + ' V']].filter(Boolean);
+}
+function paintExtras(p, list) {
+  if (!p) return; const h = list.map(([a, b]) => `<span>${a} <b>${b}</b></span>`).join('');
+  if (p._h !== h) { p._h = h; p.innerHTML = h; p.hidden = !h; }
+}
 R.gpu = (el, t) => {
   const g = comp('gpu'), igpu = row('gpu', LBL.igpu), others = otherCards();
   const mons = (comp('display').monitors || []);
@@ -386,9 +403,10 @@ R.gpu = (el, t) => {
     <div class="pan wide" data-asm>${head(esc(short(gpuTitle())), _t('driver {v}', { v: `<span id="gDrv">${esc(row('gpu', LBL.driver) || '–')}</span>` }))}
       <div class="gsplit">
         <div class="gl"><div class="gpuhero">${gauge('gG')}<div class="stats s4">
-          ${stat(_t('Temperature'), 'gT', '°C', '<span id="gTl"></span>')}${stat(_tc('Power'), 'gP', 'W', '')}${stat(_t('Clock'), 'gC', 'GHz', '<span id="gCm"></span>')}
+          ${stat(_t('Temperature'), 'gT', '°C', '<span id="gTl"></span>')}${stat(_tc('Power'), 'gP', 'W', '<span id="gPv"></span>')}${stat(_t('Clock'), 'gC', 'GHz', '<span id="gCm"></span>')}
           <div class="st"><span class="sl">${_t('Fan')}</span><b>${fanIc('gFan')}<span id="gFn">–</span><small id="gFnU">%</small></b><span class="ss" id="gFnW"></span></div></div></div>
-          <div class="vram"><span>${_t('Video memory')}</span><b>${_t('{used} of {total} GB', { used: '<span id="gV">–</span>', total: '<span id="gVT">–</span>' })}</b><div class="bar acc"><span id="gVB"></span></div></div></div>
+          <div class="vram"><span>${_t('Video memory')}</span><b>${_t('{used} of {total} GB', { used: '<span id="gV">–</span>', total: '<span id="gVT">–</span>' })}</b><div class="bar acc"><span id="gVB"></span></div></div>
+          <p class="gx" id="gX" hidden></p></div>
         <div class="gr"><div class="legend"><span><i style="background:var(--accent)"></i>${_t('usage')}</span><span><i class="dash" style="border-color:var(--accent2)"></i>${_t('temperature')}</span></div>
           <div class="chwrap">${cv('gCh')}</div>${axis}</div></div>
       <p class="mnote gstate" id="gState" hidden></p></div>
@@ -398,6 +416,7 @@ R.gpu = (el, t) => {
     ${others.map((o, i) => `<div class="pan og" data-asm>${head(esc(short(o.name)), _t('Other graphics'))}
       <div class="stats s3">${stat(_t('Usage'), `gO${i}u`, '%')}${stat(_t('Temperature'), `gO${i}t`, '°C')}${stat(_tc('Power'), `gO${i}p`, 'W')}</div>
       <div class="vram"><span>${_t('Video memory')}</span><b>${_t('{used} of {total} GB', { used: `<span id="gO${i}v">–</span>`, total: `<span id="gO${i}vt">${o.vram || '–'}</span>` })}</b><div class="bar acc"><span id="gO${i}vb"></span></div></div>
+      <p class="gx" id="gO${i}x" hidden></p>
       <p class="mnote gstate" id="gO${i}s" hidden></p></div>`).join('')}
     <div class="pan" data-asm>${head(_t('Using the GPU'), procInfo.gpuPerProcess === false ? _t('not available') : '')}<div class="tops" id="gTop"></div></div>
     <div class="pan" data-asm>${head(_t('Displays'), `${mons.length || '–'}`)}<div class="rows">
@@ -412,6 +431,10 @@ R.gpu = (el, t) => {
     const st = S(el, 'gState'), msg = why.gpuState[v.gpuState] || '';
     if (st.textContent !== msg) { st.textContent = msg; st.hidden = !msg; }
     const nt = S(el, 'gINote'), note = iNote(igpu, v); if (nt.textContent !== note) nt.textContent = note;
+    const tl = S(el, 'gTl'), hs = nil(v.gpuHotspot) ? '' : `${_t('Hot spot')} ${Math.round(v.gpuHotspot)} °C`;
+    if (!tl.dataset.gi && tl.textContent !== hs) tl.textContent = hs;
+    const pv = S(el, 'gPv'), vo = nil(v.gpuVolt) ? '' : `${_t('Voltage')} ${VOLT.format(v.gpuVolt)} V`; if (pv.textContent !== vo) pv.textContent = vo;
+    paintExtras(S(el, 'gX'), extras({ memTemp: v.gpuMemTemp, memClock: v.gpuMemClock }));
   });
   if (S(el, 'gI')) { num(t, S(el, 'gI'), v => v.igpu); chart(t, S(el, 'gICh'), { series: [{ key: 'igpu', col: 'accent2', fill: true, label: _t('Usage') }] }); }
   num(t, S(el, 'gV'), v => v.vram, fmt1); num(t, S(el, 'gVT'), v => v.vramTotal); bar(t, S(el, 'gVB'), v => v.vramTotal ? v.vram / v.vramTotal : 0);
@@ -421,7 +444,8 @@ R.gpu = (el, t) => {
     num(t, S(el, `gO${i}u`), v => L(v).gpu); num(t, S(el, `gO${i}t`), v => L(v).temp); num(t, S(el, `gO${i}p`), v => L(v).power);
     num(t, S(el, `gO${i}v`), v => L(v).vram, fmt1); num(t, S(el, `gO${i}vt`), v => L(v).vramTotal || o.vram);
     bar(t, S(el, `gO${i}vb`), v => { const c = L(v), tot = c.vramTotal || o.vram; return tot ? c.vram / tot : 0; });
-    fn(t, v => { const st = S(el, `gO${i}s`), msg = why.gpuState[L(v).state] || ''; if (st.textContent !== msg) { st.textContent = msg; st.hidden = !msg; } });
+    fn(t, v => { const st = S(el, `gO${i}s`), msg = why.gpuState[L(v).state] || ''; if (st.textContent !== msg) { st.textContent = msg; st.hidden = !msg; }
+      paintExtras(S(el, `gO${i}x`), extras(L(v), true)); });
   });
   chart(t, S(el, 'gCh'), { series: [{ key: 'gpu', col: 'accent', fill: true, label: _t('Usage') }, { key: 'gpuTemp', col: 'accent2', dash: [5, 4], w: 1.5, label: _tc('Temp.'), unit: ' °C', opt: true }] });
   topList(t, S(el, 'gTop'), 'gpu', 6, pct, 0);
@@ -429,7 +453,7 @@ R.gpu = (el, t) => {
     if (!gi || !gi.driver) return; /* {asleep:true} with nothing cached: the GPU was not woken up to read it */
     S(el, 'gDrv').textContent = gi.driver;
     if (gi.maxClock) S(el, 'gCm').textContent = _t('max {v} GHz', { v: fmt1(gi.maxClock) });
-    if (gi.tlimitMargin != null) S(el, 'gTl').textContent = _t('{n} °C before throttling', { n: gi.tlimitMargin });
+    if (gi.tlimitMargin != null) { S(el, 'gTl').textContent = _t('{n} °C before throttling', { n: gi.tlimitMargin }); S(el, 'gTl').dataset.gi = '1'; }
     const add = [gi.pcie && [_t('Connection'), gi.pcie], gi.powerLimit && [_t('Max power'), gi.powerLimit + ' W']].filter(Boolean);
     S(el, 'gSpec').insertAdjacentHTML('beforeend', add.map(([a, b]) => `<dt>${a}</dt><dd>${esc(b)}</dd>`).join(''));
   });

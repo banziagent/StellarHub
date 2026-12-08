@@ -600,7 +600,7 @@ def disks():
         except Exception:  # noqa: BLE001
             return _trim_fsutil()
     phys, vols, trim = gather(get_phys, get_vols, get_trim)  # three independent reads, at the same time
-    phys = [_with_nvme(_tidy_smart(dict(x))) for x in (phys or []) if isinstance(x, dict)]
+    phys = [_with_ata(_with_nvme(_tidy_smart(dict(x)))) for x in (phys or []) if isinstance(x, dict)]
     return {"physical": phys, "volumes": vols, "admin": _admin(), "trim": trim}
 
 
@@ -637,10 +637,10 @@ _NVME_IDENTIFY, _NVME_LOG_PAGE = 1, 2               # NVMeDataTypeIdentify, NVMe
 _NVME_LOG_HEALTH, _NVME_CNS_CONTROLLER = 2, 1
 
 
-def _nvme_query(disk_no, data_type, value, length):
-    """Raw bytes of one NVMe protocol-specific query on \\\\.\\PhysicalDrive<n>, or None (not NVMe, no access...)."""
+def _disk_io(disk_no, code, inp, out_size, access=0):
+    """One DeviceIoControl on \\\\.\\PhysicalDrive<n>: (output bytes, bytes returned), or None (no such disk, no access,
+    a request the driver refuses). access 0 opens it for queries only."""
     from ctypes import wintypes
-    import struct
     k32 = ctypes.WinDLL("kernel32", use_last_error=True)
     k32.CreateFileW.restype = wintypes.HANDLE
     k32.CreateFileW.argtypes = [wintypes.LPCWSTR, wintypes.DWORD, wintypes.DWORD, ctypes.c_void_p, wintypes.DWORD,
@@ -648,21 +648,39 @@ def _nvme_query(disk_no, data_type, value, length):
     k32.DeviceIoControl.argtypes = [wintypes.HANDLE, wintypes.DWORD, ctypes.c_void_p, wintypes.DWORD, ctypes.c_void_p,
                                     wintypes.DWORD, ctypes.POINTER(wintypes.DWORD), ctypes.c_void_p]
     k32.CloseHandle.argtypes = [wintypes.HANDLE]
-    h = k32.CreateFileW(f"\\\\.\\PhysicalDrive{int(disk_no)}", 0, 3, None, 3, 0, None)  # no access: queries only
+    h = k32.CreateFileW(f"\\\\.\\PhysicalDrive{int(disk_no)}", access, 3, None, 3, 0, None)
     if not h or h == wintypes.HANDLE(-1).value:
         return None
     try:
-        head = 8 + 40  # STORAGE_PROPERTY_QUERY up to AdditionalParameters, then STORAGE_PROTOCOL_SPECIFIC_DATA
-        size = head + length
-        buf = ctypes.create_string_buffer(size)
-        struct.pack_into("<II", buf, 0, _PROTOCOL_PROPERTY, 0)
-        struct.pack_into("<IIIIII", buf, 8, _PROTOCOL_NVME, data_type, value, 0, 40, length)
+        ib = ctypes.create_string_buffer(bytes(inp), len(inp))
+        ob = ctypes.create_string_buffer(out_size)
         got = wintypes.DWORD()
-        if not k32.DeviceIoControl(h, _IOCTL_STORAGE_QUERY_PROPERTY, buf, size, buf, size, ctypes.byref(got), None):
+        if not k32.DeviceIoControl(h, code, ib, len(inp), ob, out_size, ctypes.byref(got), None):
             return None
-        return _nvme_payload(buf.raw[:min(got.value, size)], length)
+        return ob.raw, got.value
     finally:
         k32.CloseHandle(h)
+
+
+def _nvme_query(disk_no, data_type, value, length):
+    """Raw bytes of one NVMe protocol-specific query on \\\\.\\PhysicalDrive<n>, or None (not NVMe, no access...)."""
+    return _protocol_query(disk_no, _PROTOCOL_NVME, data_type, value, 0, length)
+
+
+def _protocol_query(disk_no, protocol, data_type, value, sub, length):
+    """One protocol-specific query (StorageDeviceProtocolSpecificProperty), on a handle opened without any access
+    rights: NVMe's log pages and identify data, an ATA drive's log pages. Read-only."""
+    import struct
+    head = 8 + 40  # STORAGE_PROPERTY_QUERY up to AdditionalParameters, then STORAGE_PROTOCOL_SPECIFIC_DATA
+    size = head + length
+    buf = bytearray(size)
+    struct.pack_into("<II", buf, 0, _PROTOCOL_PROPERTY, 0)
+    struct.pack_into("<IIIIII", buf, 8, protocol, data_type, value, sub, 40, length)
+    r = _disk_io(disk_no, _IOCTL_STORAGE_QUERY_PROPERTY, buf, size)
+    if r is None:
+        return None
+    raw, got = r
+    return _nvme_payload(raw[:min(got, size)], length)
 
 
 def _nvme_payload(raw, length):
@@ -719,6 +737,157 @@ def _with_nvme(x, query=None):
     if h["crit"] or h["wear"] >= 100 or (h["spareMin"] and h["spare"] < h["spareMin"]):
         if str(x.get("health") or "").lower() == "healthy":
             x["health"] = "Warning"
+    return x
+
+
+# SATA drives: the drive's own Device Statistics log (ATA/ACS General Purpose Log 04h), through the same query as
+# NVMe's health log, without administrator mode (issue #45). Windows' reliability counter "Wear" stays 0 on SATA SSDs
+# that do report their wear there: one with 1 % used showed "100 % of its lifespan left". Each statistic is a 64-bit
+# word: bit 63 supported, bit 62 valid, the value in the low bits; a page starts with its revision (1) and its number.
+# Page 1: power-on resets (8), power-on hours (16), logical sectors written (24). Page 5: current temperature (8,
+# signed °C). Page 7 (solid-state drives): Percentage Used Endurance Indicator (8).
+_PROTOCOL_ATA, _ATA_LOG_PAGE = 2, 2                 # ProtocolTypeAta, AtaDataTypeLogPage
+_ATA_DEVSTATS = 0x04
+
+
+def _ata_query(disk_no, page):
+    """One page (512 bytes) of a SATA drive's Device Statistics log, or None."""
+    return _protocol_query(disk_no, _PROTOCOL_ATA, _ATA_LOG_PAGE, _ATA_DEVSTATS, page, 512)
+
+
+def _devstat(d, offset, bits=48):
+    """A Device Statistics value at `offset`, or None when the drive marks it unsupported or not valid."""
+    if not d or len(d) < offset + 8:
+        return None
+    q = int.from_bytes(d[offset:offset + 8], "little")
+    if not (q >> 63) & 1 or not (q >> 62) & 1:
+        return None
+    return q & ((1 << bits) - 1)
+
+
+def _devstat_page(d, n):
+    """The page when it is what it says it is (revision 1, page number n), else None."""
+    return d if d and len(d) >= 16 and d[0] == 1 and d[2] == n else None
+
+
+def _parse_ata_stats(pages, sector=512):
+    """{page number: bytes} of the Device Statistics log -> the disk card's fields the drive reports."""
+    out = {}
+    p1 = _devstat_page(pages.get(1), 1)
+    if p1:
+        for k, off, bits in (("starts", 8, 32), ("hours", 16, 32), ("written", 24, 48)):
+            v = _devstat(p1, off, bits)
+            if v is not None:
+                out[k] = v * sector if k == "written" else v
+    p5 = _devstat_page(pages.get(5), 5)
+    t = _devstat(p5, 8, 8) if p5 else None
+    if t is not None:
+        t = t - 256 if t > 127 else t
+        if 0 < t < 120:
+            out["temp"] = t
+    p7 = _devstat_page(pages.get(7), 7)
+    used = _devstat(p7, 8, 8) if p7 else None
+    if used is not None:
+        out["wear"] = used        # may pass 100: the drive has written more than it is rated for
+    return out
+
+
+def _sector_size(disk_no):
+    """Bytes per logical sector (StorageAccessAlignmentProperty): what Device Statistics count sectors in."""
+    import struct
+    try:
+        q = bytearray(12)
+        struct.pack_into("<II", q, 0, 6, 0)      # StorageAccessAlignmentProperty, PropertyStandardQuery
+        r = _disk_io(disk_no, _IOCTL_STORAGE_QUERY_PROPERTY, q, 28)
+        if r and r[1] >= 20:
+            n = struct.unpack_from("<I", r[0], 16)[0]  # BytesPerLogicalSector
+            if n in (512, 4096):
+                return n
+    except Exception:
+        pass
+    return 512
+
+
+# Without page 7, as administrator: the wear some makers keep only in a SMART attribute, as its normalized value (the
+# life left, 100 = new): Samsung 177 (Wear Leveling Count), Crucial / Micron 202 (Percent Lifetime Remaining), Intel 233
+# (Media Wearout Indicator) and 231 (SSD Life Left: Kingston, ADATA, SandForce and Phison drives...). The first three
+# are read only on their own maker's drives (the same number means something else on others). SMART READ DATA through
+# SMART_RCV_DRIVE_DATA needs a handle with read and write access (administrator); it only reads.
+_SMART_RCV_DRIVE_DATA = 0x7C088
+
+
+def _smart_attrs(disk_no):
+    """{attribute id: (normalized, worst, raw)} from SMART READ DATA, or None."""
+    import struct
+    inp = bytearray(33)                                            # SENDCMDINPARAMS (packed)
+    struct.pack_into("<I8B", inp, 0, 512, 0xD0, 1, 1, 0x4F, 0xC2, 0xA0, 0xB0, 0)
+    r = _disk_io(disk_no, _SMART_RCV_DRIVE_DATA, inp, 16 + 512, access=0xC0000000)
+    if not r or r[1] < 16 + 362:
+        return None
+    return _parse_smart(r[0][16:16 + 512])                         # SENDCMDOUTPARAMS: the sector after 16 bytes
+
+
+def _parse_smart(d):
+    """The 30 attribute slots of a SMART READ DATA sector -> {id: (normalized, worst, raw)}."""
+    out = {}
+    for i in range(30):
+        e = d[2 + i * 12:14 + i * 12]
+        if len(e) == 12 and e[0]:
+            out[e[0]] = (e[3], e[4], int.from_bytes(e[5:11], "little"))
+    return out
+
+
+def _smart_life(name, attrs):
+    """The life left (%) the drive's maker reports in a SMART attribute, or None (see above)."""
+    n = str(name or "").strip().upper()
+    if "SAMSUNG" in n:
+        ids = (177,)
+    elif re.search(r"CRUCIAL|MICRON|MTFD|^CT\d", n):
+        ids = (202,)
+    elif "INTEL" in n or n.startswith("SSDSC"):
+        ids = (233,)
+    else:
+        ids = ()
+    for a in ids + (231,):
+        if a in attrs and 1 <= attrs[a][0] <= 100:
+            return attrs[a][0]
+    return None
+
+
+def _with_ata(x, query=None, smart=None, sector=None, admin=None):
+    """A SATA SSD's card from its own Device Statistics log (no administrator mode needed), and, where that log has no
+    wear, its maker's SMART wear attribute (administrator mode). Hard disks and other buses are left as they are."""
+    if str(x.get("bus") or "").lower() not in ("sata", "ata") or not str(x.get("id") or "").isdigit():
+        return x
+    if str(x.get("media") or "").upper() == "HDD":
+        return x
+    query = query or _ata_query
+    no = int(x["id"])
+    pages = {}
+    try:
+        p0 = _devstat_page(query(no, 0), 0)
+        listed = set(p0[9:9 + p0[8]]) if p0 else set()
+        for n in (1, 5, 7):
+            if n in listed:
+                pages[n] = query(no, n)
+    except Exception:
+        pages = {}
+    try:
+        got = _parse_ata_stats(pages, (sector or _sector_size)(no) if 1 in pages else 512)
+    except Exception:
+        got = {}
+    if "wear" not in got and (_admin() if admin is None else admin):
+        try:
+            life = _smart_life(x.get("name"), (smart or _smart_attrs)(no) or {})
+        except Exception:
+            life = None
+        if life is not None:
+            got.update(wear=100 - life, wearSrc="smart")
+    if not got:
+        return x
+    x.update(got, smart=True, noSmart=False, src=x.get("src") or "ata")
+    if got.get("wear") is not None and got["wear"] >= 100 and str(x.get("health") or "").lower() == "healthy":
+        x["health"] = "Warning"
     return x
 
 

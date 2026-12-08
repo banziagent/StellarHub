@@ -357,5 +357,9 @@
   "According to Windows. Its SMART data (temperature, wear) could not be read.": "Windows の情報です。SMART データ (温度、消耗) を読み取れませんでした。",
   "The graphics built into the processor are the only ones in this PC, so the chart above is theirs.": "この PC のグラフィックスはプロセッサー内蔵のものだけなので、上のグラフはその内蔵グラフィックスのものです。",
   "Built into the processor. It only draws a screen plugged into the motherboard; the dedicated GPU does the rest.": "プロセッサーに内蔵されています。マザーボードにつないだ画面だけを表示し、それ以外は専用 GPU が担当します。",
-  "Your Ryzen has no built-in graphics, so AMD’s graphics driver can’t report its temperature, and Windows doesn’t either. Reading it needs a kernel driver, which StellarHub doesn’t install because antivirus software flags them. Open HWiNFO (with Shared Memory Support on), Core Temp or LibreHardwareMonitor and StellarHub reads the temperature from it.": "この Ryzen には内蔵グラフィックスがないため、AMD のグラフィックス ドライバーは温度を報告できず、Windows も報告しません。読み取るにはカーネル ドライバーが必要ですが、ウイルス対策ソフトに検出されるため StellarHub はインストールしません。HWiNFO (Shared Memory Support をオン)、Core Temp、または LibreHardwareMonitor を開くと、StellarHub はそこから温度を読み取ります。"
+  "Your Ryzen has no built-in graphics, so AMD’s graphics driver can’t report its temperature, and Windows doesn’t either. Reading it needs a kernel driver, which StellarHub doesn’t install because antivirus software flags them. Open HWiNFO (with Shared Memory Support on), Core Temp or LibreHardwareMonitor and StellarHub reads the temperature from it.": "この Ryzen には内蔵グラフィックスがないため、AMD のグラフィックス ドライバーは温度を報告できず、Windows も報告しません。読み取るにはカーネル ドライバーが必要ですが、ウイルス対策ソフトに検出されるため StellarHub はインストールしません。HWiNFO (Shared Memory Support をオン)、Core Temp、または LibreHardwareMonitor を開くと、StellarHub はそこから温度を読み取ります。",
+  "Hot spot": "ホットスポット",
+  "Memory temperature": "メモリ温度",
+  "Memory clock": "メモリ クロック",
+  "Voltage": "電圧"
 }

@@ -117,6 +117,11 @@ html[data-mode=light] #v-monitor .core.e .th b{background:linear-gradient(0deg,v
 #v-monitor .vram{margin-top:16px;display:grid;grid-template-columns:1fr auto;gap:0 var(--sp-md);font-size:var(--fs-sm);color:var(--mute)}
 #v-monitor .vram b{color:var(--ink);font-weight:500}
 #v-monitor .vram .bar{grid-column:1/-1}
+/* a card's other readings, where its driver gives them (issue #45): hot spot, memory temperature, voltage, memory clock */
+#v-monitor .gx{display:flex;flex-wrap:wrap;gap:4px 16px;margin-top:10px;font-size:var(--fs-sm);color:var(--mute)}
+#v-monitor .gx[hidden]{display:none}
+#v-monitor .gx span{white-space:nowrap}
+#v-monitor .gx b{color:var(--ink);font-weight:500}
 
 /* memory */
 #v-monitor .stack{position:relative;height:12px;border-radius:var(--r-s);background:var(--raise3);overflow:hidden;margin-top:6px}

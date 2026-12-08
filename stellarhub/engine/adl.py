@@ -18,8 +18,8 @@ import threading
 
 ADL_OK = 0
 ADL_MAX_PATH = 256
-PMLOG = {"clock": 1, "temp": 8, "memTemp": 9, "fanRpm": 14, "fanPct": 15, "activity": 19, "asicPower": 23,
-         "hotspot": 27, "gfxTemp": 28, "cpuTemp": 32, "cpuPower": 33, "boardPower": 73}
+PMLOG = {"clock": 1, "memClock": 2, "temp": 8, "memTemp": 9, "fanRpm": 14, "fanPct": 15, "activity": 19, "gfxVolt": 21,
+         "asicPower": 23, "hotspot": 27, "gfxTemp": 28, "cpuTemp": 32, "cpuPower": 33, "boardPower": 73}
 
 
 class AdapterInfo(ctypes.Structure):
@@ -70,8 +70,10 @@ def _milli_c(v):
 
 
 def pick(sensors, version):
-    """{temp, hotspot, power, fan, fanPct, clock, cpuTemp, cpuPower} from PMLog sensors ({number: value} of the supported
-    ones), with what each card generation reports in which unit. Missing or implausible values are None."""
+    """{temp, hotspot, memTemp, power, fan, fanPct, clock, memClock, volt, cpuTemp, cpuPower} from PMLog sensors ({number:
+    value} of the supported ones), with what each card generation reports in which unit (clocks in MHz, the graphics
+    core's voltage in mV: ADL's old ADLSensorType list says so). Missing or implausible values are None (issue #45: the
+    voltage and the other temperatures only where the driver gives them)."""
     s = sensors.get
     temp = s(PMLOG["temp"])
     if not _plausible(temp):
@@ -79,6 +81,7 @@ def pick(sensors, version):
     hot = s(PMLOG["hotspot"])
     power = s(PMLOG["boardPower"]) or s(PMLOG["asicPower"])  # RDNA 3/4 report the board; older ones the ASIC
     clock = s(PMLOG["clock"])
+    mclk, mv, mem = s(PMLOG["memClock"]), s(PMLOG["gfxVolt"]), s(PMLOG["memTemp"])
     cpu = s(PMLOG["cpuTemp"])
     return {"temp": temp if _plausible(temp) else (hot if _plausible(hot) else None),
             "hotspot": hot if _plausible(hot) else None,
@@ -86,6 +89,9 @@ def pick(sensors, version):
             "fan": s(PMLOG["fanRpm"]) if _plausible(s(PMLOG["fanRpm"]), 1, 10000) else None,
             "fanPct": s(PMLOG["fanPct"]) if _plausible(s(PMLOG["fanPct"]), 0, 100) else None,
             "clock": round(clock / 1000, 2) if _plausible(clock, 1, 10000) else None,
+            "memTemp": mem if _plausible(mem) else None,
+            "memClock": round(mclk / 1000, 2) if _plausible(mclk, 10, 40000) else None,
+            "volt": round(mv / 1000, 3) if _plausible(mv, 200, 2000) else None,
             "cpuTemp": cpu if _plausible(cpu, 15, 125) else None,
             "cpuPower": s(PMLOG["cpuPower"]) if _plausible(s(PMLOG["cpuPower"]), 1, 500) else None,
             "od": version}
