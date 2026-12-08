@@ -47,5 +47,9 @@
   "pcfit|High": "高",
   "pcfit|Low": "低",
   "pcfit|On": "オン",
-  "pcfit|Off": "オフ"
+  "pcfit|Off": "オフ",
+  "Free memory in the tray": "トレイにいる間はメモリを解放",
+  "When the window has been hidden in the tray this long, StellarHub lets its interface go and keeps working in the background. Opening it again takes a moment longer and brings you back to where you were. Never while something is running.": "ウィンドウがこの時間トレイに隠れたままになると、StellarHub は画面を解放してバックグラウンドで動き続けます。もう一度開くと少しだけ時間がかかり、前にいた場所に戻ります。何かが実行中のときは解放しません。",
+  "After {n} min": "{n} 分後",
+  "After 1 hour": "1 時間後"
 }

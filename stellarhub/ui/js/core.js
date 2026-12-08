@@ -42,6 +42,10 @@ const DEFAULTS = {
      (low: one pixel per CSS pixel, no antialiasing). preload: get ready ahead of time (Live Monitor's process counters
      open when the pointer heads for it). */
   autoTune: true, tuneHints: true, quality3d: 'high', preload: true,
+  /* 3.4. Free memory in the tray (stellarhub/pagefree.py, Settings > Performance): minutes hidden in the tray before the
+     window's page is let go ('0': never). On for every tier: reopening then costs about a second behind the start
+     screen, once, and gives back every WebView2 process. */
+  trayFree: '10',
 };
 /* fxPaused: the Gaming profile's "Calm StellarHub" (effInt() is 'min': nothing loops); profileLite: the Quiet profile's
    Lighter effects (telemetry.js); profile: 'normal' | 'gaming' | 'quiet'. The engine is the truth: SH.emit('profile',

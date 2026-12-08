@@ -835,7 +835,7 @@ addEventListener('keydown', e => {
 }, true);
 new MutationObserver(syncSoon).observe(document.body, { childList: true, subtree: true });
 ['#palO', '#setO'].forEach(q => { const o = $(q); if (o) new MutationObserver(syncSoon).observe(o, { attributes: true, attributeFilter: ['class'] }); });
-SH.modal = { sync: syncModal, get open() { return modal; } };
+SH.modal = { sync: syncModal, get open() { return modal; }, selectors: MODALS };
 
 /* ---------- the API for modules ---------- */
 SH.gamepad = {

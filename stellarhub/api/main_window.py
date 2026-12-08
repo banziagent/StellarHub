@@ -149,6 +149,7 @@ class MainWindowApi:
         if self._tray is not None and self.settings_get().get("trayOnClose", True):
             self._window.hide()
             self._visible = False
+            self._hidden_at = time.monotonic()
             self._tele_refresh()
             if not self._told_tray:
                 self._told_tray = True
@@ -272,7 +273,8 @@ class MainWindowApi:
         return False
 
     def show_main(self):
-        if self._page in ("deferred", "loading"):   # a start in the tray whose page is not there yet (lazypage.py)
+        self._hidden_at = None
+        if self._page in ("deferred", "loading", "unloaded"):   # a page not there yet (lazypage.py) or let go (pagefree.py)
             self._visible = True
             self._tele_refresh()
             if not self._reveal_pending:
@@ -307,6 +309,7 @@ class MainWindowApi:
     def taskbar_progress(self, state, value=0):
         """The aggregate of the user's running activities on StellarHub's taskbar button: state "none",
         "indeterminate", "normal" (value 0..1) or "error". Returns at once; a worker thread talks to the taskbar."""
+        self._tb_state = str(state)
         try:
             tb = getattr(self, "_taskbar", None)
             if tb is None:

@@ -90,6 +90,7 @@ def main():
 
     api = Api()
     api._visible = not launch.hidden  # before anything can show the window (a second copy's "show" via listen_single)
+    api._hidden_at = None if api._visible else time.monotonic()
     # opened with Windows, in the tray: the page loads when the user opens the window or once the PC is quiet (lazypage).
     # Decided now (nothing is queued for a page that is not coming); the hold itself is put in last before the window
     defer = startup.defer_page(launch)
@@ -190,6 +191,8 @@ def main():
     window.events.loaded += lambda: _phase("page loaded")
     if defer:
         startup.page_later(api)
+    from . import pagefree
+    pagefree.watch(api)  # the page is let go after a while in the tray (Settings > Performance), loads again on opening
     _phase("engine attached")
     startup.refresh_ui_cache()
     # last before the window: it needs .NET (pythonnet), which the prefetch thread is still loading. Here the work above

@@ -157,10 +157,10 @@ async function simulate(tk, always) {
 }
 
 /* ---------- the elevated copy: back to the same place ---------- */
-function valid(tk) {
+function valid(tk, anyAge) {
   if (!tk || typeof tk !== 'object' || tk.v !== 1) return null;
   let at = +tk.at; if (at > 0 && at < 1e11) at *= 1000;  /* Python stamps it in seconds when it saves it */
-  if (!(at > 0) || Math.abs(Date.now() - at) > MAX_AGE) return null;
+  if (!(at > 0) || (!anyAge && Math.abs(Date.now() - at) > MAX_AGE)) return null;
   const s = (x, rx) => typeof x === 'string' && rx.test(x) ? x : '';
   const out = { v: 1, at, module: s(tk.module, /^[a-z]{2,24}$/), tab: s(tk.tab, /^[a-z]{1,24}$/), settings: s(tk.settings, /^[a-z]{2,24}$/), home: s(tk.home, /^[a-z0-9]{1,24}$/),
     scroll: (Array.isArray(tk.scroll) ? tk.scroll : []).slice(0, 16).filter(x => x && (/^(view|tab|settings)$/.test(x.k) || ID_SEL.test(x.k)) && Number.isFinite(x.y) && x.y >= 0),
@@ -196,7 +196,7 @@ const helpers = {
   },
 };
 let resuming = false;
-async function restore(tk) {
+async function restore(tk, o = {}) {
   if (!tk) return;
   resuming = true;
   try {
@@ -222,9 +222,27 @@ async function restore(tk) {
       let ok = false;
       try { ok = await run(tk.args || {}, helpers); } catch (e) { console.error(e); ok = false; }
       if (ok === false) changed();
-    } else SH.toast(t("You're in administrator mode now. Pick up where you left off."), { kind: 'success' });
+    } else if (!o.quiet) SH.toast(t("You're in administrator mode now. Pick up where you left off."), { kind: 'success' });
   } finally { resuming = false; }
 }
+
+/* ---------- the page let go while StellarHub waits in the tray (stellarhub/pagefree.py, 3.4) ----------
+   After a while hidden in the tray (Settings > Performance), Python asks: ask() says yes (SH.call('page_free', ticket))
+   only when nothing is going on here: no activity at all (the user's own or one a module started by itself: a scan, an
+   install, the benchmark...), no dialog waiting for an answer and no resume running. Otherwise it stays silent and is
+   asked again later. The page that loads when the window opens again gets the ticket back (back): the same module, tab,
+   settings section, Home view, search text and scroll, without a word. */
+function busyHere() {
+  if (SH.activity && SH.activity.list().length) return true;
+  if (dlg || resuming) return true;
+  const sel = SH.modal && SH.modal.selectors;
+  return !!(sel && sel.length && document.querySelector(sel.join(',')));
+}
+SH.pageFree = {
+  busy: busyHere,
+  ask() { if (busyHere()) return false; SH.call('page_free', ticket()); return true; },
+  back(tk) { const v = valid(tk, true); if (v) { v.action = ''; restore(v, { quiet: true }); } return !!v; },
+};
 
 /* ---------- the public calls ---------- */
 SH.requireAdmin = (reason, o = {}) => { if (state.admin) return true; prompt(reason, o); return false; };

@@ -70,7 +70,7 @@ class EngineApi:
         payload = json.dumps(data)
         code = f"window.SH && SH.tele.push && SH.tele.push({payload})"
         targets = []
-        if self._visible and not self._minimized:
+        if self._visible and not self._minimized and self._page not in ("loading", "unloaded"):  # (a page on its way: not yet)
             targets.append(self._window)
         if self._widget is not None:
             targets.append(self._widget)

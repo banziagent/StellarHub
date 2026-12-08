@@ -47,5 +47,9 @@
   "pcfit|High": "Haute",
   "pcfit|Low": "Basse",
   "pcfit|On": "Activé",
-  "pcfit|Off": "Désactivé"
+  "pcfit|Off": "Désactivé",
+  "Free memory in the tray": "Libérer la mémoire dans la zone de notification",
+  "When the window has been hidden in the tray this long, StellarHub lets its interface go and keeps working in the background. Opening it again takes a moment longer and brings you back to where you were. Never while something is running.": "Quand la fenêtre est restée cachée dans la zone de notification aussi longtemps, StellarHub libère son interface et continue de travailler en arrière-plan. La rouvrir prend un instant de plus et vous ramène là où vous étiez. Jamais pendant qu'une tâche est en cours.",
+  "After {n} min": "Après {n} min",
+  "After 1 hour": "Après 1 heure"
 }

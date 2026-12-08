@@ -266,7 +266,29 @@ function mountVariant(id, intro) {
   try { def.mount(wrap, ctx); } catch (e) { console.error(e); wrap.innerHTML = `<div class="empty"><b>${t('This view failed')}</b>${esc(e.message)}</div>`; }
   $$('#vswitch button').forEach(x => x.classList.toggle('on', x.dataset.v === def.id)); const sg = $('#vswitch .seg'); if (sg) SH.placeSeg(sg);
 }
-SH.on('setting', ({ key, val }) => { if (key === 'homeVariant') mountVariant(val); });
+/* A heavy view (the 3D model: a WebGL context, three.js, its textures and lights, graphics memory and a GPU process
+   kept busy) is let go once Home has been out of sight for a minute (another module, or the window in the tray or
+   minimized) and built again, without its entrance, when Home shows. A quick look elsewhere keeps it as it was. */
+const PARK_MS = 60000;
+let parked = false, parkT = 0, winShown = true;
+const homeInSight = () => state.view === 'home' && winShown && !document.hidden;
+function parkSoon() { clearTimeout(parkT); parkT = setTimeout(park, PARK_MS); }
+function park() {
+  if (!current || !current.heavy || homeInSight()) return;
+  try { current.unmount && current.unmount(); } catch (e) { console.error(e); }
+  if (currentWrap) currentWrap.remove();
+  current = null; currentWrap = null; parked = true;
+}
+function unpark() {
+  clearTimeout(parkT);
+  if (!parked || !built || !homeInSight()) return;
+  parked = false; mountVariant(state.settings.homeVariant, false);
+}
+SH.on('view', d => { if (d && d.to === 'home') unpark(); else if (d && d.from === 'home') parkSoon(); });
+SH.on('window', d => { winShown = !!(d && d.shown); if (winShown) unpark(); else parkSoon(); });
+SH.on('shown', d => { winShown = !!(d && d.shown); if (!winShown) parkSoon(); });   /* a page loaded in the tray */
+document.addEventListener('visibilitychange', () => { if (document.hidden) parkSoon(); else unpark(); });
+SH.on('setting', ({ key, val }) => { if (key === 'homeVariant') { parked = false; mountVariant(val); } });
 SH.on('variant:registered', () => { renderSwitch(); if (!current && built) mountVariant(state.settings.homeVariant, true); });
 addEventListener('resize', () => { if (current && current.resize) try { current.resize(); } catch (e) { console.error(e); } });
 

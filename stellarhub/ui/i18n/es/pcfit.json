@@ -47,5 +47,9 @@
   "pcfit|High": "Alta",
   "pcfit|Low": "Baja",
   "pcfit|On": "Activado",
-  "pcfit|Off": "Desactivado"
+  "pcfit|Off": "Desactivado",
+  "Free memory in the tray": "Liberar memoria en la bandeja",
+  "When the window has been hidden in the tray this long, StellarHub lets its interface go and keeps working in the background. Opening it again takes a moment longer and brings you back to where you were. Never while something is running.": "Cuando la ventana lleva este tiempo oculta en la bandeja, StellarHub suelta su interfaz y sigue trabajando en segundo plano. Al abrirla de nuevo tarda un momento más y te devuelve a donde estabas. Nunca mientras algo está en marcha.",
+  "After {n} min": "A los {n} min",
+  "After 1 hour": "A la hora"
 }

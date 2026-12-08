@@ -47,5 +47,9 @@
   "pcfit|High": "高",
   "pcfit|Low": "低",
   "pcfit|On": "开",
-  "pcfit|Off": "关"
+  "pcfit|Off": "关",
+  "Free memory in the tray": "在托盘中时释放内存",
+  "When the window has been hidden in the tray this long, StellarHub lets its interface go and keeps working in the background. Opening it again takes a moment longer and brings you back to where you were. Never while something is running.": "窗口在托盘中隐藏这么久后，StellarHub 会释放其界面并在后台继续工作。再次打开时会稍慢一点，并回到你离开时的位置。有任务正在运行时绝不会这样做。",
+  "After {n} min": "{n} 分钟后",
+  "After 1 hour": "1 小时后"
 }

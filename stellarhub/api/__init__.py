@@ -61,22 +61,107 @@ class Api(SettingsApi, MainWindowApi, WidgetApi, TrayPanelApi, EngineApi):
         self._light = False         # light mode (3.0.0): what the interface resolved last (set_color_mode)
         # A start in the tray that loads the page later (lazypage.py, round 5): "deferred" (not asked for yet),
         # "loading" (on its way) or "ready" (ui_ready came). None: the page loads at the start, as always.
+        # "unloaded": let go after a while in the tray (pagefree.py, 3.4); it loads again like a deferred one.
         self._page = None
         self._early = []            # what the main window was sent while its page was on its way: sent at ui_ready
+        self._hidden_at = None      # time.monotonic() when the main window went to the tray (None: not hidden)
+        self._page_at = 0.0         # when the page last said it was ready (ui_ready)
+        self._free_asked = -1e9     # when the page was last asked whether it can be let go (pagefree.step)
+        self._freed_at = None       # when it was let go
+        self._free_back = None      # where the user was (SH.resume's ticket), for the page that loads again
+        self._tb_state = "none"     # the page's activities on the taskbar button (taskbar_progress)
 
     def _attach(self, window):
         self._window = window
 
     def _load_page(self):
-        """A start in the tray: the main window's page starts loading now (lazypage.load). True when it was held."""
+        """A start in the tray: the main window's page starts loading now (lazypage.load). A page let go in the tray
+        (pagefree.py): a new WebView2 control is made and the page comes back to where the user was. True when the page
+        was not there and is now on its way."""
         with self._lock:
-            if self._page != "deferred":
+            was = self._page
+            if was not in ("deferred", "unloaded"):
                 return False
             self._page = "loading"
+            if was == "unloaded" and self._free_back:
+                # the first thing the new page is told (at its ui_ready, before anything queued after this)
+                self._early.insert(0, f"window.SH && SH.pageFree && SH.pageFree.back({json.dumps(self._free_back)})")
         phase("page asked for")
-        from .. import lazypage
-        lazypage.load(self._window)
+        if was == "deferred":
+            from .. import lazypage
+            lazypage.load(self._window)
+            return True
+        from .. import pagefree, startup
+        light = self._light
+        pagefree.reload(self._window, after=(startup.skip_request_events, winmgr.grant_media,
+                                             lambda w: winmgr.apply_color_mode(w, light, edge=False)))
         return True
+
+    # ---------- the page let go while in the tray (pagefree.py, 3.4) ----------
+    def _taskbar_busy(self):
+        """An activity the page follows is on the taskbar button (progress or busy)."""
+        return self._tb_state in ("normal", "indeterminate")
+
+    def _free_ask(self):
+        """The window has been in the tray long enough: the page is asked whether it can be let go (SH.pageFree.ask
+        answers through page_free, or not at all when something is going on)."""
+        self._js("window.SH && SH.pageFree && SH.pageFree.ask()")
+
+    def _can_free(self, now=None):
+        from .. import pagefree
+        now = time.monotonic() if now is None else now
+        try:
+            from ..engine import jobs
+            busy = bool(jobs.running())
+        except Exception:
+            busy = True
+        mins = pagefree.minutes(self.settings_get())
+        hidden = None if self._visible else self._hidden_at
+        return (self._page in (None, "ready") and not self._reveal_pending and not self._quitting and self._tray is not None
+                and pagefree.due(now, hidden, self._page_at, mins, busy=busy or self._taskbar_busy()))
+
+    def page_free(self, ticket=None):
+        """The page says it can be let go (SH.pageFree.ask), with where the user is. Checked again here, then the
+        main window's WebView2 control is closed a moment later (after this answer has gone back to the page)."""
+        if not self._can_free():
+            return False
+        tk = ticket if isinstance(ticket, dict) and len(json.dumps(ticket)) < 20000 else None
+
+        def go():
+            from .. import pagefree
+            with self._lock:
+                if not self._can_free():
+                    return
+                self._page = "unloaded"
+                self._freed_at = time.monotonic()
+                self._free_back = tk
+                self._early = []
+            self._told_shown = None          # the next page is told whether the window is on screen
+            with self._lock:                 # what was queued for the old page goes with it (a new sender is made)
+                sd = self._senders.pop(self._window, None)
+            if sd is not None:
+                sd.stop()
+            phase("page let go in the tray")
+            pagefree.unload(self._window)
+        t = threading.Timer(1.5, go)
+        t.daemon = True
+        t.start()
+        return True
+
+    def _panel_free(self, now, mins):
+        """The tray panel, hidden for `mins` minutes, is closed (made again at the next click): while it lives,
+        WebView2's processes stay for it."""
+        pw = self._panel
+        if pw is None or self._panel_shown or not mins or not self._panel_hidden_at:
+            return False
+        if time.time() - self._panel_hidden_at < mins * 60:
+            return False
+        try:
+            pw.destroy()
+            return True
+        except Exception as e:
+            print("tray panel:", e)
+            return False
 
     def _begin_reveal(self):
         """The user opened a window whose page is not there yet: the start screen comes up and the window shows once
@@ -101,6 +186,10 @@ class Api(SettingsApi, MainWindowApi, WidgetApi, TrayPanelApi, EngineApi):
             early, self._early = self._early, []
         for code in early:
             self._js(code)
+        if self._freed_at is not None:
+            # a page made again after it was let go: WebView2's visibility and memory target (wv_visible) are set
+            # for the new control, and the page is told whether the window is on screen
+            threading.Thread(target=self._tele_refresh, daemon=True, name="tele-refresh").start()
         return True
 
     def _on_screen(self):
@@ -127,11 +216,12 @@ class Api(SettingsApi, MainWindowApi, WidgetApi, TrayPanelApi, EngineApi):
             return
         self._reveal_pending = False
         self._page_ready()  # (a page that loaded later and never said it was ready: the window shows anyway, at 45 s)
-        try:  # from off screen to the primary monitor, where show_main maximizes it
-            wa = winmgr.work_area()
-            self._window.move(wa.left + 60, wa.top + 40)
-        except Exception as e:
-            print("reveal:", e)
+        if self._freed_at is None:  # (a page let go in the tray: the window is where the user left it)
+            try:  # from off screen to the primary monitor, where show_main maximizes it
+                wa = winmgr.work_area()
+                self._window.move(wa.left + 60, wa.top + 40)
+            except Exception as e:
+                print("reveal:", e)
         self.show_main()
         try:
             from .. import splash
@@ -148,6 +238,7 @@ class Api(SettingsApi, MainWindowApi, WidgetApi, TrayPanelApi, EngineApi):
         """The interface finished its first frame: logs how long the start took, from the process launch. Answers
         whether the window is on screen now (False when it started hidden in the tray): the UI plays the start sound."""
         phase("ui_ready")
+        self._page_at = time.monotonic()
         late = self._page_ready()
         self._reveal()
         phase("revealed")
@@ -170,7 +261,7 @@ class Api(SettingsApi, MainWindowApi, WidgetApi, TrayPanelApi, EngineApi):
         if w is None:
             return
         with self._lock:
-            if w is self._window and self._page in ("deferred", "loading"):
+            if w is self._window and self._page in ("deferred", "loading", "unloaded"):
                 # a start in the tray whose page is not there yet: nothing to tell it before it is asked for (it reads
                 # everything when it starts); once asked for, kept for its ui_ready (live samples are not)
                 if self._page == "loading" and not lossy:

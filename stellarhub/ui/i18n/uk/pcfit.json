@@ -47,5 +47,9 @@
   "pcfit|High": "Висока",
   "pcfit|Low": "Низька",
   "pcfit|On": "Увімк.",
-  "pcfit|Off": "Вимк."
+  "pcfit|Off": "Вимк.",
+  "Free memory in the tray": "Звільняти пам'ять у треї",
+  "When the window has been hidden in the tray this long, StellarHub lets its interface go and keeps working in the background. Opening it again takes a moment longer and brings you back to where you were. Never while something is running.": "Коли вікно стільки часу приховане в треї, StellarHub звільняє інтерфейс і далі працює у фоні. Повторне відкриття займе трохи більше часу й поверне вас туди, де ви були. Ніколи — поки щось виконується.",
+  "After {n} min": "Через {n} хв",
+  "After 1 hour": "Через 1 годину"
 }

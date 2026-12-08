@@ -1599,7 +1599,7 @@ function release() {
 }
 
 SH.homeVariant({
-  id: 'model3d', name: SH.t('3D model'), short: '3D',
+  id: 'model3d', name: SH.t('3D model'), short: '3D', heavy: true,   /* let go after a minute out of sight (home.js park) */
   desc: SH.t('Your PC in 3D: drag to rotate it and hover a component to see where it is.'),
   mount(el, ctx) {
     mounted = true; ctxRef = ctx; const my = ++token;
