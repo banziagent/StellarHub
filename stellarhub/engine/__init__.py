@@ -6,6 +6,10 @@ Each module is a file stellarhub/engine/<name>.py that declares:
                                  and report progress with job.progress(...) / job.log(...)
 The UI calls them with SH.engine('<module>', '<function>', ...args) or SH.job('<module>', '<function>', args, options).
 Everything they return must be JSON-serializable.
+
+On macOS and Linux a module that does not exist there (stellarhub/platform/caps.py, ENGINE) is refused before it is
+imported: NotAvailable, a PermissionError, so the API answers {"ok": False, "error": ...}. On Windows every module is
+allowed, as always.
 """
 import importlib
 
@@ -16,6 +20,9 @@ def module(name):
     if not isinstance(name, str) or not name.isidentifier() or name.startswith("_"):
         raise ValueError(f"invalid module: {name!r}")
     if name not in _cache:
+        from ..platform import NotAvailable, caps
+        if not caps.module_allowed(name):
+            raise NotAvailable(name)
         _cache[name] = importlib.import_module(f"{__name__}.{name}")
     return _cache[name]
 

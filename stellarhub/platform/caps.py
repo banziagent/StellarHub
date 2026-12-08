@@ -1,0 +1,136 @@
+"""What exists on this system: the interface hides what is not there, the engine refuses it (4.0.0).
+
+    caps.current()            -> {"os": "linux", "osName": "Ubuntu 24.04.1 LTS", "modules": {...}, "features": {...}}
+    caps.has("monitor.dns")   -> bool (a module id or a feature key)
+    caps.module_allowed("drivers") -> bool, for an ENGINE module (stellarhub/engine/<name>.py)
+
+Api.info() sends current() to the page as info().caps (and info().platform = OS); js/core.js keeps it as SH.caps.
+On Windows everything is True: the page and the engine behave exactly as before.
+
+Data only, no I/O at import. The values are the phase 1 targets of the plan (multiplataforma/plan.md, 2.3): during
+the parallel work packages nobody edits this file; a module or a feature turns True on macOS/Linux at integration,
+when its implementation is in and tested."""
+from . import OS
+
+# The interface's modules: every id of the dock (js/shell.js DOCK) must be here (tests/test_caps.py checks it).
+MODULES = ("home", "monitor", "drivers", "remover", "updater", "hangar", "storage", "optimizer", "privacy",
+           "benchmark", "tester", "autopilot")
+PORTABLE_MODULES = ("home", "monitor", "storage", "benchmark", "tester")
+
+# Parts of a module, or of the app, that exist on some systems only. Windows: all True.
+FEATURES = {
+    # app and window
+    "customChrome": "StellarHub draws its own title bar and window buttons (chrome.py); else the system's frame",
+    "trayPanel": "the panel that opens beside the tray icon (api/tray_panel.py); else the icon has a menu only",
+    "widget": "the floating mini monitor (api/widget.py)",
+    "admin": "running as administrator means something to the app (prompts, relaunch elevated, admin hints)",
+    "settings.alwaysAdmin": "Settings > Always open as administrator (scheduled task)",
+    "autostart": "Settings > open at sign-in, in the tray (autostart.py)",
+    "selfUpdate": "StellarHub updates itself (engine/selfupdate.py): on macOS/Linux from phase 3",
+    "taskbarProgress": "progress on the taskbar button / Dock tile (taskbar.py)",
+    "profiles": "Profiles (Gaming / Quiet): power plans, closing apps (engine/profiles.py)",
+    "cpuTempOffer": "the offer to install PawnIO to read the CPU temperature (js/cputemp.js, engine/lhm.py)",
+    # inside modules
+    "monitor.dns": "Live Monitor > Network: change the DNS servers",
+    "monitor.batteryReport": "Live Monitor > Battery: the capacity / cycles report",
+    "storage.fastScan": "Storage Checker: the NTFS fast scan (engine/ntfs.py)",
+    "storage.restore": "Storage Checker: put back what was sent to the bin",
+    "health": "Health over time (engine/health.py)",
+    "health.restorePoints": "Health / Weekly report: System Restore points",
+    "weekly": "the Weekly report (engine/weekly.py)",
+    "backups": "registry and service backups (engine/backups.py, js/backups.js)",
+}
+
+_POSIX_FEATURES = {
+    "customChrome": False, "trayPanel": False, "widget": True, "admin": False, "settings.alwaysAdmin": False,
+    "autostart": True, "selfUpdate": False, "taskbarProgress": False, "profiles": False, "cpuTempOffer": False,
+    "monitor.dns": False, "monitor.batteryReport": True, "storage.fastScan": False, "storage.restore": True,
+    "health": True, "health.restorePoints": False, "weekly": True, "backups": False,
+}
+_TABLE = {
+    "windows": ({m: True for m in MODULES}, {f: True for f in FEATURES}),
+    "macos": ({m: m in PORTABLE_MODULES for m in MODULES}, dict(_POSIX_FEATURES)),
+    "linux": ({m: m in PORTABLE_MODULES for m in MODULES}, dict(_POSIX_FEATURES)),
+}
+
+# Every engine module (stellarhub/engine/<name>.py or package) -> what lets the interface call it through
+# SH.engine / SH.job: True (always), False (never outside Windows) or a module id / feature key above. On Windows every
+# module is allowed whatever this says. tests/test_caps.py checks that every file in stellarhub/engine/ is listed.
+ENGINE = {
+    "adl": "cpuTempOffer", "appx": False, "authenticode": False, "autopilot": "autopilot", "backups": "backups",
+    "benchmark": "benchmark", "debloat": "optimizer", "drivers": "drivers", "fakepc": True, "hangar": "hangar",
+    "health": "health", "jobs": True, "lhm": "cpuTempOffer", "monitor": "monitor", "ntfs": "storage.fastScan",
+    "optimizer": "optimizer", "pcfit": True, "privacy": "privacy", "profiles": "profiles", "ps": False,
+    "removal": "remover", "remover": "remover", "secstatus": "privacy", "selfupdate": "selfUpdate",
+    "sensors": "cpuTempOffer", "startapps": "optimizer", "storage": "storage", "system": "home",
+    "telemetry": True, "updater": "updater", "weekly": "weekly", "wevt": False, "wingetfail": "updater",
+    "wlan": False, "wmi": False,
+}
+
+_NAMES = {"windows": "Windows", "macos": "macOS", "linux": "Linux"}
+
+
+def table(os_name):
+    """The capabilities of system `os_name` ("windows" | "macos" | "linux") without its osName: pure data, for tests
+    and for current(). A fresh copy each call."""
+    mods, feats = _TABLE[os_name]
+    return {"os": os_name, "osName": _NAMES[os_name], "modules": dict(mods), "features": dict(feats)}
+
+
+def _os_name():
+    """The system's name for texts ("macOS 15.1", "Ubuntu 24.04.1 LTS"); cheap: no process is started."""
+    try:
+        if OS == "macos":
+            import platform as _std
+            v = _std.mac_ver()[0]
+            return f"macOS {v}" if v else "macOS"
+        if OS == "linux":
+            for p in ("/etc/os-release", "/usr/lib/os-release"):
+                try:
+                    with open(p, encoding="utf-8") as fh:
+                        for line in fh:
+                            if line.startswith("PRETTY_NAME="):
+                                name = line.split("=", 1)[1].strip().strip('"').strip("'")
+                                if name:
+                                    return name
+                except OSError:
+                    continue
+    except Exception:  # noqa: BLE001  a name for texts: never worth an error
+        pass
+    return _NAMES[OS]
+
+
+_current = []
+
+
+def current():
+    """This system's capabilities (computed once): what Api.info() sends as `caps`."""
+    if not _current:
+        c = table(OS)
+        c["osName"] = _os_name()
+        _current.append(c)
+    return _current[0]
+
+
+def has(key, os_name=None):
+    """True if module id or feature `key` exists on this system (or on `os_name`). Unknown keys: False outside
+    Windows, True on Windows (nothing new is ever hidden there)."""
+    os_name = os_name or OS
+    if os_name == "windows":
+        return True
+    mods, feats = _TABLE[os_name]
+    if key in mods:
+        return mods[key]
+    return bool(feats.get(key, False))
+
+
+def module_allowed(name, os_name=None):
+    """May the interface call engine module `name` (SH.engine / SH.job)? Always True on Windows. Elsewhere by ENGINE;
+    a module not listed there is refused."""
+    os_name = os_name or OS
+    if os_name == "windows":
+        return True
+    gate = ENGINE.get(name, False)
+    if isinstance(gate, bool):
+        return gate
+    return has(gate, os_name)

@@ -202,9 +202,12 @@ class Api(SettingsApi, MainWindowApi, WidgetApi, TrayPanelApi, EngineApi):
         # adminTask: "Always open as administrator" opens without the Windows prompt (an all-users install's task);
         # False: Windows asks at each start (per-user, portable or source copies: elevation.uses_admin_task)
         from .. import elevation
+        from ..platform import OS, caps
         # appsLight: Windows' apps theme for Match Windows (light mode, 3.0.0); None when it can't be read
+        # platform, caps (4.0.0): the system and what exists on it (stellarhub/platform/caps.py; all True on Windows)
         return {"version": VERSION, "codename": CODENAME, "admin": config.is_admin(), "portable": config.PORTABLE,
-                "adminTask": elevation.uses_admin_task(), "appsLight": winmgr.apps_light()}
+                "adminTask": elevation.uses_admin_task(), "appsLight": winmgr.apps_light(),
+                "platform": OS, "caps": caps.current()}
 
     _reveal_pending = False
 
