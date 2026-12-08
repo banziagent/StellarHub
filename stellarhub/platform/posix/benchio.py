@@ -111,8 +111,21 @@ def pin(cpu):
 _memcmp = []
 
 
+def _address(x, n):
+    """(address, keep-alive) of x: an address (int) or a ctypes object as is; a buffer (aligned()'s memoryview, its
+    mmap, a bytearray) through a ctypes view over its memory (no copy); a read-only one (bytes) through a copy."""
+    if x is None or isinstance(x, (int, ctypes._SimpleCData, ctypes.Array, ctypes._Pointer)):
+        return x, None
+    try:
+        view = (ctypes.c_char * n).from_buffer(x)
+    except TypeError:               # read-only
+        view = (ctypes.c_char * n).from_buffer_copy(x)
+    return ctypes.addressof(view), view
+
+
 def memcmp(a, b, n):
-    """base.benchio.memcmp: libc's memcmp over n bytes at addresses (or ctypes buffers) a and b."""
+    """base.benchio.memcmp: libc's memcmp over n bytes of a and b: addresses (the Benchmark's memory test), ctypes
+    objects, or buffers (aligned()'s views)."""
     if not _memcmp:
         import ctypes.util
         libc = ctypes.CDLL(ctypes.util.find_library("c") or None)
@@ -120,7 +133,11 @@ def memcmp(a, b, n):
         f.argtypes = [ctypes.c_void_p, ctypes.c_void_p, ctypes.c_size_t]
         f.restype = ctypes.c_int
         _memcmp.append(f)
-    return _memcmp[0](a, b, n)
+    (pa, ka), (pb, kb) = _address(a, n), _address(b, n)
+    try:
+        return _memcmp[0](pa, pb, n)
+    finally:
+        del ka, kb
 
 
 __all__ = ['ALIGN', 'open_direct', 'aligned', 'pread', 'pwrite', 'close', 'pin', 'memcmp', 'drop_cache', 'Handle']

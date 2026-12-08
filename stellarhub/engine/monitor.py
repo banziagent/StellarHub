@@ -267,14 +267,18 @@ def _read_pdh(pdh):
     return inst, vals, gpu
 
 
+_PS_ATTRS = ["pid", "name", "cpu_percent", "memory_info"] + (["io_counters"] if hasattr(psutil.Process, "io_counters") else [])
+
+
 def _read_psutil():
     """Fallback when the performance counters don't work: the same (inst, vals, gpu) from psutil. CPU is % of one
     core (the first reading of a process is 0: psutil keeps the Process objects between calls), RAM the process'
     private bytes, disk the read+write rate since the previous call. No GPU per process. The attributes are read
-    together (one system query per process instead of three)."""
+    together (one system query per process instead of three). macOS has no per-process disk counters (psutil's
+    Process has no io_counters there, and asking process_iter for it raises): its disk column stays 0."""
     now = time.monotonic()
     inst, cpu, ram, io, alive = [], {}, {}, {}, set()
-    for p in psutil.process_iter(["pid", "name", "cpu_percent", "memory_info", "io_counters"]):
+    for p in psutil.process_iter(_PS_ATTRS):
         i = p.info
         pid = i["pid"]
         if not pid:
@@ -284,7 +288,7 @@ def _read_psutil():
         cpu[pid] = float(i["cpu_percent"] or 0.0)
         mem = i["memory_info"]
         ram[pid] = float(getattr(mem, "private", None) or getattr(mem, "rss", 0) or 0) if mem else 0.0
-        c = i["io_counters"]
+        c = i.get("io_counters")
         io[pid] = 0.0
         if c is not None:
             total = c.read_bytes + c.write_bytes

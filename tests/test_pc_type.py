@@ -131,7 +131,9 @@ class BuildUsesIt(unittest.TestCase):
              "monSizes": [{"inst": "M0", "w": 15, "h": 9}], "monConn": [{"inst": "M0", "tech": 11}]}
         r.update(fields)
         bat = SimpleNamespace(percent=80, power_plugged=False) if battery else None
-        with mock.patch.object(system, "_query", lambda: r), mock.patch.object(system.psutil, "sensors_battery", lambda: bat):
+        # _build() reads the facts through the platform layer (macOS/Linux: the real runner's, a virtual machine on CI)
+        with mock.patch.object(system, "_query", lambda: r), mock.patch.object(system.psutil, "sensors_battery", lambda: bat), \
+                mock.patch.object(system, "_hw", lambda: SimpleNamespace(query=lambda: r, sys_drive=lambda: "/")):
             return system._build()
 
     @windows_only

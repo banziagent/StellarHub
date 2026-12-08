@@ -19,16 +19,25 @@ def read(*p):
         return fh.read()
 
 
+def _app():
+    """What page_url() puts first outside WebView2 (macOS, Linux): ?app=1 (core.js SH.inApp); nothing on Windows."""
+    from stellarhub import startup
+    return "" if startup.windows_desktop() else "app=1&"
+
+
 class FirstStartAddress(unittest.TestCase):
     def url(self, s, light=None):
         from stellarhub import startup, winmgr
-        with mock.patch.object(winmgr, "apps_light", return_value=light):
+        # Match Windows reads the system's mode through winmgr.system_light (Windows: apps_light; macOS/Linux: the
+        # platform layer's shell.system_dark)
+        with mock.patch.object(winmgr, "apps_light", return_value=light), \
+                mock.patch.object(winmgr, "system_light", return_value=light):
             return startup.page_url(s=s)
 
     def test_language_mode_and_theme_from_the_settings(self):
         u = self.url({"language": "ru", "colorMode": "light", "theme": "dusk"})
-        self.assertTrue(u.endswith("index.html?lang=ru&look=light&theme=dusk"), u)
-        self.assertTrue(self.url({}).endswith("index.html?lang=auto"))
+        self.assertTrue(u.endswith(f"index.html?{_app()}lang=ru&look=light&theme=dusk"), u)
+        self.assertTrue(self.url({}).endswith(f"index.html?{_app()}lang=auto"))
         self.assertIn("look=dark", self.url({"colorMode": "system"}, light=False))
         self.assertIn("look=light", self.url({"colorMode": "system"}, light=True))
         self.assertIn("look=dark", self.url({"colorMode": "dark"}, light=True))
@@ -40,7 +49,7 @@ class FirstStartAddress(unittest.TestCase):
         self.assertNotIn("theme=", u)
         from stellarhub import startup
         with mock.patch.object(startup.settings, "get", side_effect=RuntimeError("unreadable")):
-            self.assertTrue(startup.page_url().endswith("index.html"))
+            self.assertTrue(startup.page_url().endswith("index.html" + ("?app=1" if _app() else "")))
 
     def test_the_main_window_opens_it(self):
         src = read("stellarhub", "app.py")
@@ -53,7 +62,7 @@ class FirstStartAddress(unittest.TestCase):
         u = self.url({"language": "ru", "colorMode": "light"})
         common = os.path.dirname(u.split("#")[0])  # http.start_server: not a folder -> its dirname
         self.assertEqual(os.path.normcase(common), os.path.normcase(startup.config.UI_DIR))
-        self.assertEqual(urljoin("http://127.0.0.1:5000/", os.path.relpath(u, common)), "http://127.0.0.1:5000/index.html?lang=ru&look=light")
+        self.assertEqual(urljoin("http://127.0.0.1:5000/", os.path.relpath(u, common)), f"http://127.0.0.1:5000/index.html?{_app()}lang=ru&look=light")
 
     @unittest.skipUnless(shutil.which("node"), "needs Node.js")
     def test_i18n_takes_the_language_and_cleans_the_address_later(self):
