@@ -205,16 +205,19 @@ jobs:
           QT_QPA_PLATFORM: xcb
           QTWEBENGINE_CHROMIUM_FLAGS: --disable-gpu
           LIBGL_ALWAYS_SOFTWARE: '1'
+          LIBGL_DEBUG: verbose   # (why a GL driver does not load, if one does not)
         run: |
           xvfb-run -a -s "-screen 0 1600x1000x24" python tools/smoke_start.py --exe /usr/bin/stellarhub --timeout 150 | tee deb-start.log
           grep -q "Chromium sandbox: on" deb-start.log || { echo "The .deb's program did not keep Chromium's sandbox"; exit 1; }
 
       - name: The AppImage starts, its sandbox off only because the system refuses it
+        if: ${{ !cancelled() }}
         timeout-minutes: 8
         env:
           QT_QPA_PLATFORM: xcb
           QTWEBENGINE_CHROMIUM_FLAGS: --disable-gpu
           LIBGL_ALWAYS_SOFTWARE: '1'
+          LIBGL_DEBUG: verbose
         run: |
           AI="$(ls dist/StellarHub-*-x86_64.AppImage)"
           chmod +x "$AI"

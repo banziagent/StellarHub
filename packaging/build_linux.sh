@@ -129,7 +129,7 @@ Version: $VERSION
 Architecture: amd64
 Maintainer: Esteban Arosemena <69443735+estebanarosemena@users.noreply.github.com>
 Installed-Size: $SIZE
-Depends: libc6 (>= 2.35), libgl1, libegl1, libopengl0, libxcb1, libwayland-client0, libwayland-cursor0, libwayland-egl1, libwayland-server0, libfontconfig1, libdbus-1-3, libxkbcommon0, libxkbcommon-x11-0, libx11-xcb1, libxcb-cursor0, libxcb-icccm4, libxcb-keysyms1, libxcb-image0, libxcb-render-util0, libxcb-shape0, libxcb-randr0, libxcb-xfixes0, libxcb-sync1, libxcb-xkb1, libxcb-xinerama0, libnss3, libnspr4, libxcomposite1, libxdamage1, libxrandr2, libxtst6, libxshmfence1, libxkbfile1, libgbm1, libdrm2, libasound2t64 | libasound2
+Depends: libc6 (>= 2.35), libstdc++6 (>= 12), libgcc-s1, libgl1, libegl1, libopengl0, libxcb1, libwayland-client0, libwayland-cursor0, libwayland-egl1, libwayland-server0, libfontconfig1, libdbus-1-3, libxkbcommon0, libxkbcommon-x11-0, libx11-xcb1, libxcb-cursor0, libxcb-icccm4, libxcb-keysyms1, libxcb-image0, libxcb-render-util0, libxcb-shape0, libxcb-randr0, libxcb-xfixes0, libxcb-sync1, libxcb-xkb1, libxcb-xinerama0, libnss3, libnspr4, libxcomposite1, libxdamage1, libxrandr2, libxtst6, libxshmfence1, libxkbfile1, libgbm1, libdrm2, libasound2t64 | libasound2
 Recommends: pkexec | policykit-1, libgl1-mesa-dri, libglx-mesa0
 Section: utils
 Priority: optional
