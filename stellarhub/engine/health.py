@@ -24,7 +24,8 @@ How it records (no new process, nothing that loops by itself):
   startup time (once per boot), the battery's capacity and the System log's errors since the last snapshot (in
   process, engine/wevt.py). On a worker thread, ~100-400 ms.
 - Day close: the first tick after local midnight (or the start on a new day) turns the day into one record of
-  days.json (at most 400, newest last). A clock moved back never reopens a closed day.
+  days.json (at most 400, newest last). A clock moved back never reopens a closed day; one that had jumped more than a
+  day ahead and came back re-dates the open day to the real one, and closed days after tomorrow are dropped.
 Files (<data>/health, next to settings.json): days.json, today.json, state.json. Written as tmp + os.replace; a file
 that does not parse is renamed .bad and recording starts again; a full disk only skips that write. Isolated test
 copies never record (config.ISOLATED); a test copy posing as another PC (fakepc) shows a made-up history.
@@ -78,6 +79,7 @@ _today = None              # {"d", "h", "max", "act", "tray", "snap", "x"}
 _days = []                 # closed records, oldest first
 _state = {}                # {"acks", "boots", "lastSnap", "lastSnapAt", "seen", "ev", "evAt"}
 _closing = []              # days closed by feed() (no I/O there): the next tick writes them
+_pruned = False            # future days were dropped from _days (a clock that had jumped ahead): days.json to rewrite
 _min = None                # the minute being summed
 _last_feed = 0.0
 _last_flush = 0.0
@@ -259,6 +261,7 @@ def _load():
     with _lock:
         _days = _read_json("days.json", [], _valid_days)
         _days.sort(key=lambda r: r["d"])
+        _drop_future(_day(_now()))
         _state = _read_json("state.json", {}, lambda s: isinstance(s, dict))
         _today = _read_json("today.json", None, _valid_today)
         _loaded = True
@@ -307,15 +310,48 @@ def feed(sample):
     return None
 
 
+AHEAD_DAYS = 1             # an open day this far ahead of the clock is a clock that had jumped forward (#42)
+
+
+def _ahead(d, today):
+    """Days that date d is ahead of today (0 or less = not ahead); 0 for a date that does not parse."""
+    try:
+        return (datetime.date.fromisoformat(d) - datetime.date.fromisoformat(today)).days
+    except (TypeError, ValueError):
+        return 0
+
+
+def _drop_future(today):
+    """Closed days dated after tomorrow can only come from a clock that had jumped ahead: they are dropped (they would
+    hold the place of real days and never be reached). True when some were."""
+    global _pruned, _ver
+    keep = [r for r in _days if _ahead(r["d"], today) <= AHEAD_DAYS]
+    if len(keep) == len(_days):
+        return False
+    print("[health] dropped", len(_days) - len(keep), "day(s) dated after tomorrow (the clock had jumped ahead)")
+    _days[:] = keep
+    _pruned = True
+    _ver += 1
+    return True
+
+
 def _day_for(d):
     """The accumulator for local date d. A later date closes the current day (in memory: the next tick writes it);
-    an earlier one (the clock moved back) keeps adding to the current day: a closed day never reopens."""
+    an earlier one (the clock moved back) keeps adding to the current day: a closed day never reopens. When the current
+    day is more than a day ahead of d, the clock had jumped forward and came back (#42): the open day is re-dated to d
+    (what it holds was measured now, not on that future date) and closed days after tomorrow are dropped; otherwise
+    it would keep adding to that future day until the calendar reached it."""
     global _today
     if _today is None:
         _today = _new_today(d)
     elif d > _today["d"]:
         _closing.append(_today)
         _today = _new_today(d)
+    elif _ahead(_today["d"], d) > AHEAD_DAYS:
+        print("[health] the clock came back from", _today["d"], "to", d, ": the open day is re-dated")
+        _today["d"] = d
+        _closing[:] = [t for t in _closing if _ahead(t["d"], d) <= AHEAD_DAYS]
+        _drop_future(d)
     return _today
 
 
@@ -406,12 +442,15 @@ def _store_day(t):
 
 def _flush(force=False):
     """Writes what changed: closed days (days.json, then the day's evaluation), today.json every 15 minutes."""
-    global _dirty, _last_flush, _ver
+    global _dirty, _last_flush, _ver, _pruned
     with _lock:
         now = _now()
         closed = False
         while _closing:
             closed = _store_day(_closing.pop(0)) or closed
+        if _pruned:
+            _pruned = False
+            closed = True
         if closed:
             _write_json("days.json", _days)
             _evaluate(now)
@@ -1294,9 +1333,9 @@ def _quit_flush():
 def _reset():
     """Tests: forget everything in memory (the files stay)."""
     global _on, _loaded, _started, _today, _days, _state, _min, _last_feed, _last_flush, _last_tray, _tray_base
-    global _setting_at, _dirty, _snap_busy, _ver
+    global _setting_at, _dirty, _snap_busy, _ver, _pruned
     with _lock:
-        _on = _loaded = _dirty = _snap_busy = False
+        _on = _loaded = _dirty = _snap_busy = _pruned = False
         _started = _last_feed = _last_flush = _last_tray = 0.0
         _setting_at = -1e18
         _today, _days, _state, _min, _tray_base = None, [], {}, None, None

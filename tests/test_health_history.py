@@ -61,9 +61,19 @@ class Base(unittest.TestCase):
             self.addCleanup(p.stop)
         health._reset()
         self.addCleanup(health._reset)
+        self.addCleanup(self._join_snapshots)   # runs before the clock is unpatched (cleanups run last-in first-out)
         self.lang = i18n.language()
         self.addCleanup(i18n.set_language, self.lang)
         i18n.set_language("en")
+
+    @staticmethod
+    def _join_snapshots():
+        """A daily snapshot a tick started on its thread ends inside its own test: left running, it wrote into the
+        next test's day with that test's clock."""
+        import threading
+        for th in threading.enumerate():
+            if th.name == "health-snapshot":
+                th.join(30)
 
     def start(self):
         """What attach() does at start, without its atexit hook."""
@@ -251,6 +261,51 @@ class DayClose(Base):
         self.assertEqual([(r["d"], r["act"]) for r in days], [(D(1), 1)])
         self.assertEqual(health._today["d"], TODAY)
         self.assertEqual(health._today["h"]["cpu"][90], 1)   # counted on the current day instead
+
+    def test_a_clock_that_jumped_ahead_and_came_back_re_dates_the_open_day(self):
+        """#42: a clock set 10 days ahead, then put right. The open day had that future date and kept collecting; now
+        it takes the real date, and the future day closed while the clock was wrong is dropped."""
+        future = (datetime.date.fromisoformat(TODAY) + datetime.timedelta(days=10)).isoformat()
+        future2 = (datetime.date.fromisoformat(TODAY) + datetime.timedelta(days=11)).isoformat()
+        no_snap = mock.patch.object(health, "_snap_due", return_value=False)   # no snapshot thread outliving the test
+        no_snap.start()
+        self.addCleanup(no_snap.stop)
+        self.now = ts(TODAY, 9)
+        self.start()
+        self.feed_minute(ts(TODAY, 9), cpu=20)
+        self.feed_minute(ts(future, 9), cpu=40)              # the clock jumps ahead
+        self.feed_minute(ts(future2, 9), cpu=40)             # ... and a day goes by on it
+        health.tick()
+        self.assertEqual([r["d"] for r in self.file("days.json")], [TODAY, future])
+        self.feed_minute(ts(TODAY, 10), cpu=60)              # put right
+        self.feed_minute(ts(TODAY, 10, 1), cpu=60)
+        self.assertEqual(health._today["d"], TODAY)
+        health.tick()
+        self.assertEqual([r["d"] for r in self.file("days.json")], [TODAY])
+        self.assertEqual(health._today["h"]["cpu"][60], 1)   # counted on today now
+
+    def test_one_day_ahead_is_left_alone(self):
+        """Only more than a day ahead counts as a wrong clock (a day just closed at midnight is not one)."""
+        tomorrow = (datetime.date.fromisoformat(TODAY) + datetime.timedelta(days=1)).isoformat()
+        health._today = health._new_today(tomorrow)
+        health._loaded = True
+        self.assertEqual(health._day_for(TODAY)["d"], tomorrow)
+
+    def test_days_after_tomorrow_are_dropped_at_load(self):
+        later = (datetime.date.fromisoformat(TODAY) + datetime.timedelta(days=5)).isoformat()
+        tomorrow = (datetime.date.fromisoformat(TODAY) + datetime.timedelta(days=1)).isoformat()
+        with open(os.path.join(self.dir, "days.json"), "w", encoding="utf-8") as fh:
+            json.dump([{"d": D(1), "act": 5}, {"d": tomorrow, "act": 2}, {"d": later, "act": 3}], fh)
+        with open(os.path.join(self.dir, "today.json"), "w", encoding="utf-8") as fh:
+            json.dump(health._new_today(later), fh)
+        no_snap = mock.patch.object(health, "_snap_due", return_value=False)
+        no_snap.start()
+        self.addCleanup(no_snap.stop)
+        self.start()
+        self.assertEqual([r["d"] for r in health._days], [D(1), tomorrow])
+        self.assertEqual(health._today["d"], TODAY)          # the open day re-dated too
+        health.tick()
+        self.assertEqual([r["d"] for r in self.file("days.json")], [D(1), tomorrow])
 
     def test_a_dst_day_closes_once_with_its_23_hours(self):
         """A made-up zone: UTC+1 until 02:00 local on DST day, UTC+2 after (that day has 23 hours)."""
