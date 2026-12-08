@@ -283,6 +283,18 @@ class sensors:
           batteryFullWh, wifiSignal (0-100).
         (Live Monitor's battery report, Windows' powercfg, stays in engine/monitor.py: WP-B decides its POSIX form.)"""
 
+    @posix_only
+    def gpu_wanted(on):
+        """The Sampler's set_active(gpu=...): False = nobody looks at GPU data (or the window is hidden): let go of
+        driver sessions that keep a dedicated card awake (NVML) and leave alone the cards the system may power down,
+        as Windows' Sampler does. True = read them again. Returns nothing."""
+
+    @posix_only
+    def disk_temps(ids=None):
+        """{disk id (hwinfo.disks()'s "id"): {"temp": C, "tempLimit": C | None}} of the drives that report their
+        temperature without administrator rights (Linux: NVMe's hwmon, SATA with drivetemp; macOS: none); `ids`
+        limits it to those disks. {} when none. (Windows: engine/monitor.py reads SMART itself.)"""
+
 
 # ------------------------------------------------------------------------------------------------------------- fs
 class fs:

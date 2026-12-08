@@ -52,6 +52,9 @@ FEATURES = {
     "updater.store": "Program Updater > Store (Microsoft Store apps)",
     "updater.components": "Program Updater > Components (.NET, Visual C++, WebView2, the BIOS card)",
     "updater.dev": "Program Updater > Development (pip, npm, Git, WSL)",
+    # sensors (plan 2.6)
+    "sensors.cpuTemp": "the processor temperature can be read without administrator rights (Windows: ACPI or a "
+                       "hardware monitor; Linux: hwmon). macOS: not without root, the interface says so",
 }
 
 _POSIX_FEATURES = {
@@ -61,11 +64,14 @@ _POSIX_FEATURES = {
     "health": True, "health.restorePoints": False, "weekly": True, "backups": False,
     "settings.tools": False, "power": False, "trayFree": False, "monitor.health": False, "health.antivirus": False,
     "updater.winget": False, "updater.store": False, "updater.components": False, "updater.dev": False,
+    "sensors.cpuTemp": False,
 }
 _TABLE = {
     "windows": ({m: True for m in MODULES}, {f: True for f in FEATURES}),
     "macos": ({m: m in PORTABLE_MODULES or m in PHASE2_MODULES for m in MODULES}, dict(_POSIX_FEATURES)),
-    "linux": ({m: m in PORTABLE_MODULES or m in PHASE2_MODULES for m in MODULES}, dict(_POSIX_FEATURES)),
+    # plan 2.6: hwmon gives the processor's (and the cards', the drives') temperatures without root
+    "linux": ({m: m in PORTABLE_MODULES or m in PHASE2_MODULES for m in MODULES},
+              dict(_POSIX_FEATURES, **{"sensors.cpuTemp": True})),
 }
 
 # Every engine module (stellarhub/engine/<name>.py or package) -> what lets the interface call it through

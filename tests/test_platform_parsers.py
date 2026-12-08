@@ -5,6 +5,7 @@ import json
 import os
 import plistlib
 import shutil
+import sys
 import tempfile
 import unittest
 from unittest import mock
@@ -290,6 +291,21 @@ class MacHwinfo(unittest.TestCase):
         self.assertEqual(ports, {"en0": "Wi-Fi", "bridge0": "Thunderbolt Bridge"})
         self.assertEqual(mhw.build({})["gpus"], [])
 
+    def test_virtual_mac_disk_and_startup_volume(self):
+        """A virtual Mac lists no NVMe / SATA drive (CI showed "Disk GB"): the startup volume's drive stands in, and
+        Home names the volume ("Macintosh HD", not "Drive C:")."""
+        data = {"SPNVMeDataType": [], "SPStorageDataType": [
+            {"_name": "Data", "bsd_name": "disk3s5", "mount_point": "/System/Volumes/Data", "size_in_bytes": 107374182400},
+            {"_name": "Macintosh HD", "bsd_name": "disk3s1s1", "mount_point": "/", "size_in_bytes": 107374182400,
+             "physical_drive": {"device_name": "Apple Virtual Disk", "is_internal_disk": "yes", "medium_type": "ssd",
+                                "protocol": "VirtIO"}}]}
+        q = mhw.build(data)
+        self.assertEqual(q["disks"], [{"id": "disk3", "name": "Apple Virtual Disk", "media": "SSD", "bus": "VirtIO",
+                                       "size": 107374182400, "health": "Unknown"}])
+        self.assertEqual((q["sysDisk"], q["sysVol"]), ("disk3", "Macintosh HD"))
+        self.assertIsNone(mhw.build({})["sysVol"])
+        self.assertEqual(len(mhw.build(self.data)["disks"]), 1)                 # a real Mac: its NVMe drive, as before
+
     def test_missing_tools(self):
         with mock.patch("shutil.which", return_value=None):
             self.assertEqual(mhw.profiler(), {})
@@ -328,6 +344,20 @@ class MacSensors(unittest.TestCase):
         self.assertFalse(msn.NATIVE)
         for k in ("gpu", "batteryPower", "cpuTemp", "cpuFreq"):     # no CPU temperature or clock without root
             self.assertNotIn(k, got)
+
+
+@unittest.skipUnless(sys.platform == "darwin", "this Mac's own system_profiler and ioreg: macOS only")
+class ThisMac(unittest.TestCase):
+    def test_system_disk_and_sensors(self):
+        """The real reading (CI: a virtual Mac): the system disk has a name and a size, and the sensors never fail."""
+        q = mhw.build(mhw.profiler())
+        sysd = next((d for d in q["disks"] if d["id"] == q["sysDisk"]), None)
+        msn._cache.clear()
+        got = msn.read()
+        print(f"\n[macos] disks: {q['disks']}; startup volume: {q['sysVol']}; sensors: {got}", file=sys.stderr)
+        self.assertIsNotNone(sysd)
+        self.assertTrue(sysd["name"] and sysd["size"], sysd)
+        self.assertNotIn("cpuTemp", got)
 
 
 if __name__ == "__main__":

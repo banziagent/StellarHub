@@ -12,7 +12,7 @@ import shutil
 import subprocess
 
 PROFILER_TYPES = ("SPHardwareDataType", "SPDisplaysDataType", "SPMemoryDataType", "SPNVMeDataType",
-                  "SPSerialATADataType", "SPAudioDataType")
+                  "SPSerialATADataType", "SPAudioDataType", "SPStorageDataType")
 MEMORY_TYPES = {"DDR3": 24, "DDR4": 26, "LPDDR3": 29, "LPDDR4": 30, "LPDDR4X": 30, "DDR5": 34, "LPDDR5": 35, "LPDDR5X": 35}
 APPLE_PNP = {"610": "APP"}     # displays' vendor id -> PNP id (system.PNP_VENDORS names it)
 
@@ -166,12 +166,42 @@ def parse_disks(data):
                             "media": "HDD" if "rotational" in rot else "SSD", "bus": bus,
                             "size": _int(d.get("size_in_bytes")) or size_bytes(d.get("size")),
                             "health": _HEALTH.get(str(d.get("smart_status") or "").lower(), "Unknown")})
+    if not out:   # a virtual Mac (and some external boot drives) lists no NVMe / SATA drive: the startup volume's disk
+        out = [d for d in [_storage_disk(data)] if d]
     return out
+
+
+def _root_volume(data):
+    """SPStorageDataType's entry of the volume mounted at "/", or None."""
+    vols = [v for v in data.get("SPStorageDataType") or [] if isinstance(v, dict)]
+    return next((v for v in vols if v.get("mount_point") == "/"), None)
+
+
+def _storage_disk(data):
+    """query()'s disk entry for the startup volume's physical drive (SPStorageDataType), or None."""
+    v = _root_volume(data)
+    if not v:
+        return None
+    pd = v.get("physical_drive") if isinstance(v.get("physical_drive"), dict) else {}
+    bsd = str(v.get("bsd_name") or "")
+    m = re.match(r"^(disk\d+)", bsd)
+    media = str(pd.get("medium_type") or "").lower()
+    name = str(pd.get("device_name") or "").strip()
+    return {"id": m.group(1) if m else bsd, "name": name or str(v.get("_name") or ""),
+            "media": "HDD" if media in ("rotational", "hdd") else "SSD", "bus": str(pd.get("protocol") or ""),
+            "size": _int(v.get("size_in_bytes")), "health": _HEALTH.get(str(pd.get("smart_status") or "").lower(), "Unknown")}
+
+
+def sys_volume(data):
+    """The startup volume's name ("Macintosh HD"), or None."""
+    v = _root_volume(data)
+    name = str(v.get("_name") or "").strip() if v else ""
+    return name or None
 
 
 def disks():
     """The internal disks (query()'s format) alone, for Live Monitor."""
-    return parse_disks(profiler(("SPNVMeDataType", "SPSerialATADataType")))
+    return parse_disks(profiler(("SPNVMeDataType", "SPSerialATADataType", "SPStorageDataType")))
 
 
 def parse_audio(data):
@@ -221,7 +251,7 @@ def build(data):
     out = {k: v for k, v in hw.items() if not k.startswith("_")}
     out.update(gpus=gpus, monitors=mons, monSizes=sizes, monConn=conn, ram=parse_memory(data, hw.get("_mem")),
                slots=None, disks=disks, sysDisk=(disks[0]["id"] if disks else None), audio=parse_audio(data),
-               installDate=None)
+               installDate=None, sysVol=sys_volume(data))
     out["cpu"] = {"name": hw.get("_chip") or "", "cores": None, "threads": os.cpu_count(), "maxMhz": None,
                   "l2": None, "l3": None, "socket": None}
     return out

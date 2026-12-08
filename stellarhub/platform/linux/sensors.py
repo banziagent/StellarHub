@@ -2,24 +2,39 @@
 
   - CPU: the real average clock (psutil, from /proc/cpuinfo / cpufreq), the package temperature from hwmon (coretemp's
     "Package id 0", k10temp / zenpower's Tdie or Tctl, an ARM SoC's cpu_thermal; acpitz as the last resort), a CPU fan
-    from hwmon, and the package power from RAPL (/sys/class/powercap: root-only on kernels since 5.10, so usually None).
+    from hwmon, and the package power from RAPL (/sys/class/powercap: root-only on kernels since 5.10, so usually
+    None), else from a CPU chip's hwmon power (zenpower's SVI2 core + SoC).
   - Graphics (plan D5): AMD through amdgpu's sysfs (gpu_busy_percent, mem_info_vram_used/total, its hwmon: edge /
     junction temperature, power, sclk, pwm fan); Intel through i915 / xe's current clock (no usage without root);
-    NVIDIA through NVML (libnvidia-ml.so.1, the same calls telemetry.py makes on Windows) only while the card is awake
-    (runtime PM "active": a suspended card is never woken, as on Windows), else nouveau's hwmon.
+    NVIDIA through NVML (libnvidia-ml.so.1, the same calls telemetry.py makes on Windows), else `nvidia-smi`, only
+    while the card is awake (runtime PM "active": a suspended card is never woken, as on Windows), else nouveau's
+    hwmon.
+  - Disks: the NVMe drives' own temperature (hwmon "nvme": Composite, and its warning threshold) and SATA drives' when
+    the drivetemp module is loaded, for Live Monitor > Disks (disk_temps()).
   - Battery: /sys/class/power_supply/BAT*/ (power, design and full capacity, cycles).
   - Wi-Fi signal: /proc/net/wireless (link quality out of 70).
 
-SYS and PROC are the roots read, so the tests point them at tests/fixtures/platform/linux/. Every reading is cheap
-(small sysfs files): read() runs once per telemetry sample. Owner: WP-B."""
+Cheap: which file holds which reading is found once (discover(), again every DISCOVER_EVERY seconds, since drivers
+load and hwmon numbers change), and each sample then only reads those few small files. A dedicated card the kernel
+may power down (runtime PM "auto", a laptop's second GPU) is left alone while it sleeps, and while it is idle it is
+read only every IDLE_EVERY seconds: every read of amdgpu's files, and an open NVML session, keeps it awake.
+
+SYS and PROC are the roots read, so the tests point them at a fake tree (tests/fixtures/platform/linux/hwmon_*.json).
+Owner: WP-B; discovery cache, disks, nvidia-smi and the idle rule: 4.0.0 (v4-sensors)."""
 import os
 import re
+import shutil
+import subprocess
 import threading
 import time
 
 NATIVE = False
 SYS, PROC = "/sys", "/proc"
 GB = 1024 ** 3
+DISCOVER_EVERY = 60.0     # s between two looks for the sensor files
+IDLE_EVERY = 10.0         # s between two reads of an idle dedicated card the kernel may power down (it sleeps after ~5 s)
+BUSY = 10                 # % of use above which such a card counts as in use (read every sample)
+SMI_EVERY = 2.0           # s between two nvidia-smi runs (~100 ms each), only when NVML cannot be loaded
 
 
 def _read(*parts):
@@ -48,6 +63,32 @@ def _ls(*parts):
         return []
 
 
+# ---------------------------------------------------------------------------------------------- discovery cache
+_memo = {}
+_memo_lock = threading.Lock()
+
+
+def _cached(key, fn):
+    """fn()'s result, computed again only every DISCOVER_EVERY seconds (per key)."""
+    now = time.monotonic()
+    with _memo_lock:
+        hit = _memo.get(key)
+        if hit is not None and now - hit[0] < DISCOVER_EVERY:
+            return hit[1]
+    v = fn()
+    with _memo_lock:
+        _memo[key] = (now, v)
+    return v
+
+
+def forget():
+    """Look for the sensor files again at the next reading (and forget the cards' last values)."""
+    with _memo_lock:
+        _memo.clear()
+    with _card_lock:
+        _card_last.clear()
+
+
 # ---------------------------------------------------------------------------------------------- hwmon
 def hwmons(root=None):
     """[(chip name, folder, device folder or None)] of /sys/class/hwmon."""
@@ -60,67 +101,132 @@ def hwmons(root=None):
     return out
 
 
-def _temps(folder):
-    """{label (lower case) or "tempN": °C} of one hwmon chip."""
+def temp_files(folder):
+    """{label (lower case) or "tempN": temp*_input path} of one hwmon chip."""
     out = {}
     for f in _ls(folder):
         m = re.match(r"^temp(\d+)_input$", f)
-        if not m:
-            continue
-        v = _num(folder, f)
-        if v is None:
-            continue
-        label = (_read(folder, f"temp{m.group(1)}_label") or f"temp{m.group(1)}").lower()
-        out[label] = v / 1000
+        if m:
+            label = (_read(folder, f"temp{m.group(1)}_label") or f"temp{m.group(1)}").lower()
+            out.setdefault(label, os.path.join(folder, f))
+    return out
+
+
+def _celsius(path):
+    v = _num(path)
+    return v / 1000 if v is not None else None
+
+
+def _temps(folder, files=None):
+    """{label (lower case) or "tempN": °C} of one hwmon chip (its temp_files() when already known)."""
+    out = {}
+    for label, path in (files if files is not None else temp_files(folder)).items():
+        v = _celsius(path)
+        if v is not None:
+            out[label] = v
     return out
 
 
 CPU_CHIPS = ("coretemp", "k10temp", "zenpower", "cpu_thermal", "soc_thermal", "cpu-thermal", "apple_soc")
+GPU_CHIPS = ("amdgpu", "nouveau", "radeon", "i915", "xe", "nvidia")
+DISK_CHIPS = ("nvme", "drivetemp")
+CPU_LABELS = ("package id 0", "tdie", "tctl", "temp1")
 
 
-def cpu_temp(chips):
-    """(°C, source) of the processor from hwmon chips [(name, folder, dev)], or (None, None)."""
+def cpu_sensor(chips):
+    """Where the processor's temperature is: {"files": [paths], "lo", "hi", "src"} (the hottest valid one of the files
+    is the reading), or None. A file that reads nothing sensible now is passed over."""
+    def ok(path, lo, hi):
+        v = _celsius(path)
+        return v is not None and lo < v < hi
     for want in CPU_CHIPS:
         for name, folder, _dev in chips:
             if name != want:
                 continue
-            t = _temps(folder)
-            for key in ("package id 0", "tdie", "tctl", "temp1"):
-                if key in t and 0 < t[key] < 125:
-                    return round(t[key], 1), "hwmon"
-            vals = [v for v in t.values() if 0 < v < 125]
-            if vals:
-                return round(max(vals), 1), "hwmon"
+            files = temp_files(folder)
+            for key in CPU_LABELS:
+                if key in files and ok(files[key], 0, 125):
+                    return {"files": [files[key]], "lo": 0, "hi": 125, "src": "hwmon"}
+            good = [p for p in files.values() if ok(p, 0, 125)]
+            if good:
+                return {"files": good, "lo": 0, "hi": 125, "src": "hwmon"}
     for name, folder, _dev in chips:
-        if name == "acpitz":
-            vals = [v for v in _temps(folder).values() if 35 < v < 110]   # 27.8 °C placeholders are no reading
-            if vals:
-                return round(max(vals), 1), "acpi"
-    return None, None
+        if name == "acpitz":                          # 27.8 °C placeholders are no reading
+            good = [p for p in temp_files(folder).values() if ok(p, 35, 110)]
+            if good:
+                return {"files": good, "lo": 35, "hi": 110, "src": "acpi"}
+    return None
 
 
-GPU_CHIPS = ("amdgpu", "nouveau", "radeon", "i915", "xe", "nvidia")
+def read_sensor(s):
+    """(°C, source) of a cpu_sensor(), or (None, None)."""
+    if not s:
+        return None, None
+    vals = [v for v in (_celsius(p) for p in s["files"]) if v is not None and s["lo"] < v < s["hi"]]
+    return (round(max(vals), 1), s["src"]) if vals else (None, None)
+
+
+def cpu_temp(chips):
+    """(°C, source) of the processor from hwmon chips [(name, folder, dev)], or (None, None)."""
+    return read_sensor(cpu_sensor(chips))
+
+
+def fan_files(chips):
+    """[(fan*_input path, labelled CPU)] of the chips that are not a graphics card or a disk."""
+    out = []
+    for name, folder, _dev in chips:
+        if name in GPU_CHIPS or name in DISK_CHIPS:
+            continue
+        for f in _ls(folder):
+            m = re.match(r"^fan(\d+)_input$", f)
+            if m:
+                label = (_read(folder, f"fan{m.group(1)}_label") or "").lower()
+                out.append((os.path.join(folder, f), "cpu" in label or "processor" in label))
+    return out
+
+
+def read_fan(files):
+    """rpm of the processor fan (a spinning fan labelled CPU, else the first spinning one), or None."""
+    first = None
+    for path, is_cpu in files:
+        v = _num(path)
+        if not v or v <= 0:
+            continue
+        if is_cpu:
+            return int(v)
+        if first is None:
+            first = int(v)
+    return first
 
 
 def cpu_fan(chips):
     """rpm of the processor fan (a fan labelled CPU, else the first spinning fan of a non-graphics chip), or None."""
-    first = None
-    for name, folder, _dev in chips:
-        if name in GPU_CHIPS:
-            continue
-        for f in _ls(folder):
-            m = re.match(r"^fan(\d+)_input$", f)
-            if not m:
+    return read_fan(fan_files(chips))
+
+
+def power_files(chips):
+    """[power*_average / power*_input path] of the processor's hwmon chip (zenpower: SVI2 core + SoC), µW each."""
+    for want in CPU_CHIPS:
+        for name, folder, _dev in chips:
+            if name != want:
                 continue
-            v = _num(folder, f)
-            if not v or v <= 0:
-                continue
-            label = (_read(folder, f"fan{m.group(1)}_label") or "").lower()
-            if "cpu" in label or "processor" in label:
-                return int(v)
-            if first is None:
-                first = int(v)
-    return first
+            got = {}
+            for f in _ls(folder):
+                m = re.match(r"^power(\d+)_(average|input)$", f)
+                if m:
+                    got.setdefault(m.group(1), os.path.join(folder, f))   # average before input (sorted)
+            if got:
+                return [got[k] for k in sorted(got)]
+    return []
+
+
+def read_power(files):
+    """W: the sum of power_files(), or None."""
+    vals = [v for v in (_num(p) for p in files) if v is not None and v >= 0]
+    if not vals:
+        return None
+    w = sum(vals) / 1e6
+    return round(w, 1) if 0.1 < w < 1000 else None
 
 
 # ---------------------------------------------------------------------------------------------- RAPL
@@ -153,6 +259,7 @@ def cpu_power(root=None):
 # ---------------------------------------------------------------------------------------------- graphics
 _nvml = []
 _nvml_lock = threading.Lock()
+_gpu_on = [True]          # gpu_wanted(): may NVML / nvidia-smi be asked at all
 
 
 def _nv():
@@ -172,8 +279,31 @@ def _nv():
         return _nvml[0]
 
 
+def _nv_close():
+    with _nvml_lock:
+        nv = _nvml[0] if _nvml else None
+    if nv is not None:
+        try:
+            nv.shutdown()
+        except Exception:  # noqa: BLE001
+            pass
+
+
+def gpu_wanted(on):
+    """base.sensors.gpu_wanted: False lets go of NVML (an open session keeps an NVIDIA card awake) and leaves the
+    cards the kernel may power down alone until True again."""
+    _gpu_on[0] = bool(on)
+    if not on:
+        _nv_close()
+
+
+# a virtual machine's display adapter has no sensors: Hyper-V, QEMU's VGA, VMware, virtio-gpu, VirtualBox, QXL
+VIRTUAL_VENDORS = ("1414", "1234", "15ad", "1af4", "80ee", "1b36")
+
+
 def cards(root=None):
-    """[{slot, vendor, dev (device folder), kind ("discrete" | "integrated"), driver}] of /sys/class/drm/card<N>."""
+    """[{slot, vendor, dev (device folder), kind ("discrete" | "integrated"), driver, folder (card<N>), pm}] of
+    /sys/class/drm/card<N>; pm: the kernel powers the card down when idle (runtime PM "auto")."""
     root = root or os.path.join(SYS, "class", "drm")
     out, seen = [], set()
     for c in _ls(root):
@@ -184,7 +314,7 @@ def cards(root=None):
             continue
         seen.add(dev)
         ven = (_read(dev, "vendor") or "").lower().replace("0x", "")
-        if not ven:
+        if not ven or ven in VIRTUAL_VENDORS:
             continue
         drv = os.path.basename(os.path.realpath(os.path.join(dev, "driver"))) if os.path.exists(os.path.join(dev, "driver")) else ""
         vram = _num(dev, "mem_info_vram_total") or 0
@@ -196,7 +326,8 @@ def cards(root=None):
             kind = "discrete" if vram > 2 * GB else "integrated"     # Arc cards report their memory through xe
         else:
             kind = "integrated"
-        out.append({"slot": os.path.basename(dev), "vendor": ven, "dev": dev, "kind": kind, "driver": drv})
+        out.append({"slot": os.path.basename(dev), "vendor": ven, "dev": dev, "kind": kind, "driver": drv,
+                    "folder": os.path.join(root, c), "pm": _read(dev, "power", "control") == "auto"})
     return out
 
 
@@ -211,10 +342,11 @@ def _asleep(dev):
     return st in ("suspended", "suspending")
 
 
-def amd_card(dev):
-    """{gpu, vram, vramTotal, temp, power, clock (GHz), fan (%)} of an amdgpu card, each None when missing."""
-    hw = _hwmon_of(dev)
-    t = _temps(hw) if hw else {}
+def amd_card(dev, hw=None, files=None):
+    """{gpu, vram, vramTotal, temp, hotspot, power, clock (GHz), fan (%)} of an amdgpu card, each None when missing
+    (hw / files: its hwmon folder and temp_files(), when already known)."""
+    hw = hw or _hwmon_of(dev)
+    t = _temps(hw, files) if hw else {}
     temp = t.get("edge") or t.get("temp1")
     hot = t.get("junction")
     power = (_num(hw, "power1_average") or _num(hw, "power1_input")) if hw else None
@@ -238,52 +370,155 @@ def intel_card(dev, card_folder=None):
     return {}
 
 
-def nvidia_card(dev):
-    """NVML's readings while the card is awake; nouveau's hwmon temperature otherwise. "asleep" when suspended."""
+def _loc(dev):
+    """(bus, device, function) of a PCI folder name "0000:01:00.0", or None."""
+    parts = os.path.basename(dev).split(":")
+    try:
+        return int(parts[1], 16), int(parts[2].split(".")[0], 16), int(parts[2].split(".")[1], 16)
+    except (IndexError, ValueError):
+        return None
+
+
+def _smi_num(v):
+    v = (v or "").strip()
+    try:
+        return float(v)
+    except ValueError:
+        return None                                   # "[N/A]", "[Not Supported]"
+
+
+def parse_smi(text):
+    """{(bus, device, function): readings} from `nvidia-smi --query-gpu=` SMI_FIELDS (csv, noheader, nounits)."""
+    out = {}
+    for line in (text or "").splitlines():
+        p = [x.strip() for x in line.split(",")]
+        if len(p) < 9:
+            continue
+        m = re.match(r"^[0-9a-fA-F]+:([0-9a-fA-F]+):([0-9a-fA-F]+)\.([0-7])$", p[0])
+        if not m:
+            continue
+        util, used, total, temp, power, clock, mclock, fan = (_smi_num(x) for x in p[1:9])
+        out[(int(m.group(1), 16), int(m.group(2), 16), int(m.group(3), 16))] = {
+            "gpu": util, "vramUsed": round(used / 1024, 2) if used is not None else None,
+            "vramTotal": round(total / 1024) if total else None, "temp": round(temp) if temp is not None else None,
+            "power": round(power) if power is not None else None,
+            "clock": round(clock / 1000, 2) if clock else None, "memClock": round(mclock / 1000, 2) if mclock else None,
+            "fan": round(fan) if fan is not None else None}
+    return out
+
+
+SMI_FIELDS = "pci.bus_id,utilization.gpu,memory.used,memory.total,temperature.gpu,power.draw,clocks.gr,clocks.mem,fan.speed"
+_smi = {"at": None, "v": {}}
+_smi_lock = threading.Lock()
+
+
+def _smi_read(loc):
+    """nvidia-smi's readings of the card at `loc` (run at most every SMI_EVERY s), or None."""
+    with _smi_lock:
+        now = time.monotonic()
+        if _smi["at"] is None or now - _smi["at"] >= SMI_EVERY:
+            _smi["at"] = now
+            exe = shutil.which("nvidia-smi")
+            text = ""
+            if exe:
+                try:
+                    r = subprocess.run([exe, f"--query-gpu={SMI_FIELDS}", "--format=csv,noheader,nounits"],
+                                       capture_output=True, text=True, timeout=5, stdin=subprocess.DEVNULL)
+                    text = r.stdout if r.returncode == 0 else ""
+                except (OSError, subprocess.SubprocessError):
+                    text = ""
+            _smi["v"] = parse_smi(text)
+        v = _smi["v"]
+    if loc in v:
+        return v[loc]
+    return next(iter(v.values())) if len(v) == 1 else None
+
+
+def nvidia_card(dev, hw=None, files=None):
+    """NVML's readings (else nvidia-smi's) while the card is awake and GPU data is wanted; nouveau's hwmon
+    temperature otherwise. "asleep" when suspended."""
     if _asleep(dev):
         return {"state": "asleep"}
     if os.path.basename(os.path.realpath(os.path.join(dev, "driver"))) == "nvidia":
-        nv = _nv()
+        if not _gpu_on[0]:
+            return {"state": "idle"}
+        r, nv = None, _nv()
         if nv is not None:
-            parts = os.path.basename(dev).split(":")      # 0000:01:00.0 -> bus 1, device 0
-            loc = None
             try:
-                loc = (int(parts[1], 16), int(parts[2].split(".")[0], 16), int(parts[2].split(".")[1], 16))
-            except (IndexError, ValueError):
-                pass
-            try:
-                r = nv.read(loc)
+                r = nv.read(_loc(dev))
             except Exception:  # noqa: BLE001
                 r = None
-            if r:
-                return {"gpu": r.get("gpu"), "vram": r.get("vramUsed"), "vramTotal": r.get("vramTotal"),
-                        "temp": r.get("temp"), "power": r.get("power"), "clock": r.get("clock"), "fan": r.get("fan"),
-                        "memClock": r.get("memClock")}
-    hw = _hwmon_of(dev)
-    t = _temps(hw) if hw else {}
+        if r is None and (nv is None or nv.missing):
+            r = _smi_read(_loc(dev))
+        if r:
+            return {"gpu": r.get("gpu"), "vram": r.get("vramUsed"), "vramTotal": r.get("vramTotal"),
+                    "temp": r.get("temp"), "power": r.get("power"), "clock": r.get("clock"), "fan": r.get("fan"),
+                    "memClock": r.get("memClock")}
+    hw = hw or _hwmon_of(dev)
+    t = _temps(hw, files) if hw else {}
     temp = t.get("temp1")
     return {"temp": round(temp) if temp else None}
+
+
+def card_plan(root=None):
+    """cards() with each card's hwmon folder and temp_files(), found once per DISCOVER_EVERY."""
+    def find():
+        out = []
+        for c in cards(root):
+            hw = _hwmon_of(c["dev"])
+            out.append(dict(c, hwmon=hw, temps=temp_files(hw) if hw else {}))
+        return out
+    return _cached(("cards", root or SYS), find)
+
+
+_card_last = {}           # slot -> (monotonic time of the last read, its values)
+_card_lock = threading.Lock()
+
+
+def _read_card(c):
+    if c["vendor"] in ("1002", "1022"):
+        return amd_card(c["dev"], c.get("hwmon"), c.get("temps"))
+    if c["vendor"] == "8086":
+        return intel_card(c["dev"], c.get("folder"))
+    if c["vendor"] == "10de":
+        return nvidia_card(c["dev"], c.get("hwmon"), c.get("temps"))
+    return {}
+
+
+def _card_values(c):
+    """One card's readings. A dedicated card the kernel may power down (pm) is never read while it sleeps, nor while
+    nobody wants GPU data; while it is idle (under BUSY %), only every IDLE_EVERY s and without keeping the NVML
+    session open, so it can fall asleep."""
+    if c["kind"] != "discrete" or not c.get("pm"):
+        return _read_card(c)
+    if _asleep(c["dev"]):
+        return {"state": "asleep"}
+    if not _gpu_on[0]:
+        return {"state": "idle"}
+    now = time.monotonic()
+    with _card_lock:
+        last = _card_last.get(c["slot"])
+    if last is not None and now - last[0] < IDLE_EVERY and (last[1].get("gpu") or 0) < BUSY:
+        return dict(last[1])
+    v = _read_card(c)
+    if c["vendor"] == "10de" and (v.get("gpu") or 0) < BUSY:
+        _nv_close()
+    if v.get("state") in ("asleep", "idle"):
+        return v
+    with _card_lock:
+        _card_last[c["slot"]] = (now, dict(v))
+    return v
 
 
 def gpu_read(root=None):
     """The graphics part of read(): the main dedicated card's values, the integrated one's usage, every dedicated card
     when there are several."""
-    root = root or os.path.join(SYS, "class", "drm")
     out = {}
-    cs = cards(root)
+    cs = card_plan(root)
     per = []
     igpu = None
     for c in cs:
-        folder = next((os.path.join(root, n) for n in _ls(root)
-                       if re.match(r"^card\d+$", n) and os.path.realpath(os.path.join(root, n, "device")) == c["dev"]), None)
-        if c["vendor"] in ("1002", "1022"):
-            v = amd_card(c["dev"])
-        elif c["vendor"] == "8086":
-            v = intel_card(c["dev"], folder)
-        elif c["vendor"] == "10de":
-            v = nvidia_card(c["dev"])
-        else:
-            v = {}
+        v = _card_values(c)
         if c["kind"] == "integrated":
             if igpu is None:
                 igpu = v
@@ -310,14 +545,63 @@ def gpu_read(root=None):
     return {k: v for k, v in out.items() if v is not None}
 
 
+# ---------------------------------------------------------------------------------------------- disks
+def disk_sensors(chips):
+    """[(block device names, temperature file, warning threshold file or None)] of the drives' hwmon chips: "nvme"
+    (its Composite temperature; the device is the controller nvme0, its namespaces nvme0n1... are the disks) and
+    "drivetemp" (SATA; the device is the SCSI device, its block/ folder names the disk)."""
+    out = []
+    for name, folder, dev in chips:
+        if name not in DISK_CHIPS or not dev:
+            continue
+        files = temp_files(folder)
+        path = files.get("composite") or files.get("temp1") or next(iter(files.values()), None)
+        if not path:
+            continue
+        if name == "nvme":
+            ctrl = os.path.basename(dev)
+            names = [n for n in _ls(dev) if re.match(r"^nvme\d+n\d+$", n)] or ([ctrl + "n1"] if re.match(r"^nvme\d+$", ctrl) else [])
+        else:
+            names = _ls(dev, "block")
+        limit = path[: -len("_input")] + "_max"
+        out.append((names, path, limit))
+    return out
+
+
+def disk_temps(ids=None):
+    """base.sensors.disk_temps: {disk id ("nvme0n1", "sda"): {"temp": °C, "tempLimit": °C or None}} of the drives
+    that report one; `ids` limits it to those disks."""
+    out = {}
+    try:
+        for names, path, limit in disk_sensors(hwmons()):
+            t = _celsius(path)
+            if t is None or not 0 < t < 125:
+                continue
+            lim = _celsius(limit)
+            for n in names:
+                if ids is None or n in ids:
+                    out[n] = {"temp": round(t), "tempLimit": round(lim) if lim and 40 < lim <= 110 else None}
+    except Exception:  # noqa: BLE001  a drive that can't be read has no temperature, nothing more
+        pass
+    return out
+
+
 # ---------------------------------------------------------------------------------------------- battery, Wi-Fi
-def battery(root=None):
-    """{batteryPower (W, negative while discharging), batteryHealth, batteryCycles, batteryDesignWh, batteryFullWh}
-    of the first BAT* of /sys/class/power_supply."""
+def battery_folder(root=None):
+    """The first system battery's folder in /sys/class/power_supply (not a mouse's: scope "Device"), or None."""
     root = root or os.path.join(SYS, "class", "power_supply")
     for b in _ls(root):
         f = os.path.join(root, b)
-        if (_read(f, "type") or "").lower() != "battery" or (_read(f, "scope") or "").lower() == "device":
+        if (_read(f, "type") or "").lower() == "battery" and (_read(f, "scope") or "").lower() != "device":
+            return f
+    return None
+
+
+def battery(root=None, folder=None):
+    """{batteryPower (W, negative while discharging), batteryHealth, batteryCycles, batteryDesignWh, batteryFullWh}
+    of the first BAT* of /sys/class/power_supply (or of `folder`)."""
+    for f in [folder or battery_folder(root)]:
+        if not f:
             continue
         volt = _num(f, "voltage_now")
         vmin = _num(f, "voltage_min_design") or volt
@@ -358,6 +642,17 @@ def wifi_signal(text):
 
 
 # ---------------------------------------------------------------------------------------------- the interface
+def discover():
+    """{cpu: cpu_sensor(), fans: fan_files(), power: power_files(), rapl: RAPL folder when its counter is readable}:
+    the CPU's sensor files, found once per DISCOVER_EVERY."""
+    def find():
+        chips = hwmons()
+        rapl = os.path.join(SYS, "class", "powercap", "intel-rapl:0")
+        return {"cpu": cpu_sensor(chips), "fans": fan_files(chips), "power": power_files(chips),
+                "rapl": rapl if _num(rapl, "energy_uj") is not None else None}
+    return _cached(("cpu", SYS), find)
+
+
 def read():
     """base.sensors.read."""
     out = {}
@@ -368,7 +663,7 @@ def read():
             out["cpuFreq"] = round(f.current / 1000, 2)
     except Exception:  # noqa: BLE001
         pass
-    for what, fn in (("cpu", _cpu_part), ("gpu", gpu_read), ("battery", battery),
+    for what, fn in (("cpu", _cpu_part), ("gpu", gpu_read), ("battery", _battery_part),
                      ("wifi", lambda: {"wifiSignal": wifi_signal(_read(PROC, "net", "wireless"))})):
         try:
             out.update({k: v for k, v in fn().items() if v is not None})
@@ -377,7 +672,15 @@ def read():
     return out
 
 
+def _battery_part():
+    f = _cached(("battery", SYS), battery_folder)
+    return battery(folder=f) if f else {}
+
+
 def _cpu_part():
-    chips = hwmons()
-    t, src = cpu_temp(chips)
-    return {"cpuTemp": t, "cpuTempSrc": src, "fanCpu": cpu_fan(chips), "cpuPower": cpu_power()}
+    p = discover()
+    t, src = read_sensor(p["cpu"])
+    power = cpu_power(p["rapl"]) if p["rapl"] else None
+    if power is None and p["power"]:
+        power = read_power(p["power"])
+    return {"cpuTemp": t, "cpuTempSrc": src, "fanCpu": read_fan(p["fans"]), "cpuPower": power}

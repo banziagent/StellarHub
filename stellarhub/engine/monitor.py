@@ -646,6 +646,12 @@ def _disks_posix():
     except Exception:  # noqa: BLE001
         phys = []
     phys = [dict(x, op="OK", fw=None, spindle=None, smart=False, noSmart=True) for x in phys or [] if isinstance(x, dict)]
+    try:  # the drives that tell their temperature without administrator rights (Linux: NVMe, SATA with drivetemp)
+        temps = _platform.get("sensors").disk_temps([str(x.get("id")) for x in phys])
+    except Exception:  # noqa: BLE001
+        temps = {}
+    for x in phys:
+        x.update(temps.get(str(x.get("id"))) or {})
     vols = []
     try:
         for d in _platform.get("fs").drives():

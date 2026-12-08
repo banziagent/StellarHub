@@ -767,7 +767,8 @@ def _build():
                             _T("{n} of {slots} slots, free slots available" if slots > len(rams) else "{n} of {slots} slots",
                                n=len(rams), slots=slots)]],
                   "slots": slots, "modules": len(rams)})
-    cap = _cap(sysd.get("size"))
+    # macOS / Linux: a disk the platform layer could not size (a virtual Mac's drive) is as big as its system volume
+    cap = _cap(sysd.get("size") or (du.total if _POSIX else None))
     comps.append({"id": "ssd", "name": "Storage", "title": f"{sysd['name']} {cap}" if sysd.get("name") else _T("Disk {size}", size=cap),
                   "rows": [[N_("Type"), f"{sysd.get('media', '')} {sysd.get('bus', '')}".strip() or "–"],
                            # the interface finds these rows by their English labels: Windows keeps "Used on C:" /
@@ -797,7 +798,9 @@ def _build():
     return {"model": nice or model or _T("This PC"), "code": code, "type": ptype, "typeName": pname, "maker": maker,
             "os": os_full, "build": str(r.get("build", "")), "bios": r.get("bios", ""), "components": comps,
             "facts": {"drivers": None, "programs": _programs_count() if _has("remover") else None, "freeC": round(du.free / GB)},
-            "ts": time.time(), "v": CACHE_VERSION}
+            "ts": time.time(), "v": CACHE_VERSION,
+            # macOS / Linux: the system volume's name for Home ("Macintosh HD"; else its mount point "/")
+            **({"sysVol": r.get("sysVol") or "/"} if _POSIX else {})}
 
 
 def _save(info):

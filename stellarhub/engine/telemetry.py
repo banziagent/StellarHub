@@ -632,6 +632,7 @@ class Sampler:
         self._wake.set()
         self._wake_slow.set()
         self._release_gpu()
+        self._posix_gpu(False)
         try:  # LibreHardwareMonitorLib's Computer, if PawnIO was read (engine/lhm.py)
             from . import sensors
             sensors.close()
@@ -669,6 +670,16 @@ class Sampler:
             self._wake_slow.set()
         if not (active and gpu):
             self._release_gpu()  # release the GPU so it can power down
+        self._posix_gpu(self.active and self.gpu_wanted)
+
+    def _posix_gpu(self, on):
+        """macOS / Linux: the same rule for the platform layer's readers (NVML on Linux; base.sensors.gpu_wanted)."""
+        if getattr(self, "_native", True):
+            return
+        try:
+            self._sensors.gpu_wanted(on)
+        except Exception:  # noqa: BLE001
+            pass
 
     # ---------- main loop ----------
     def _loop(self):

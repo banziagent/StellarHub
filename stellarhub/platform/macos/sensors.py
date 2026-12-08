@@ -127,6 +127,15 @@ def _every(key, secs, fn):
     return v
 
 
+def gpu_wanted(on):
+    """base.sensors.gpu_wanted: ioreg never wakes a GPU, so nothing to let go of."""
+
+
+def disk_temps(ids=None):
+    """base.sensors.disk_temps: a drive's temperature needs SMART tools and administrator rights on macOS."""
+    return {}
+
+
 def read():
     """base.sensors.read."""
     out = {}

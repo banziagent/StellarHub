@@ -314,6 +314,8 @@ class MainWindowApi:
         """The aggregate of the user's running activities on StellarHub's taskbar button: state "none",
         "indeterminate", "normal" (value 0..1) or "error". Returns at once; a worker thread talks to the taskbar."""
         self._tb_state = str(state)
+        if platform.POSIX:   # macOS / Linux: no taskbar button to draw on (caps taskbarProgress), nothing to report
+            return False
         try:
             tb = getattr(self, "_taskbar", None)
             if tb is None:
