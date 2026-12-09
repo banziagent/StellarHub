@@ -1535,11 +1535,14 @@ SH.modulesReady = () => modulesP || (modulesP = !modMeta ? Promise.resolve() : n
   let left = ids.length * 2;
   if (!left) { SH.modulesPending = false; SH.emit('modules:loaded'); done(); return; }
   const one = () => { if (--left) return; SH.modulesPending = false; SH.emit('modules:loaded'); done(); };
+  /* 4.0.1: a file that failed to load is asked for again (up to 3 more times, a little later each): on a slow start the
+     local server could refuse some of them, and a module without its file showed "Sample data" for the whole session */
+  const again = (make, n) => e => { const old = e.target; if (n >= 3) { one(); return; } setTimeout(() => { const x = make(n + 1); old.replaceWith(x); }, 250 * (n + 1)); };
+  const css = (id, n = 0) => { const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = `css/modules/${id}.css${n ? '?r=' + n : ''}`; l.onload = one; l.onerror = again(k => css(id, k), n); return l; };
+  const js = (id, n = 0) => { const sc = document.createElement('script'); sc.src = `js/modules/${id}.js${n ? '?r=' + n : ''}`; sc.async = false; sc.onload = one; sc.onerror = again(k => js(id, k), n); return sc; }; /* in order, as before */
   for (const id of ids) {
-    const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = `css/modules/${id}.css`; l.onload = l.onerror = one;
-    modMeta.parentNode.insertBefore(l, modMeta);
-    const sc = document.createElement('script'); sc.src = `js/modules/${id}.js`; sc.async = false; sc.onload = sc.onerror = one; /* in order, as before */
-    document.body.appendChild(sc);
+    modMeta.parentNode.insertBefore(css(id), modMeta);
+    document.body.appendChild(js(id));
   }
 }));
 SH.boot = async () => {

@@ -281,6 +281,7 @@ def main():
     startup.let_windows_shut_down(api)
     startup.watch_system_theme(api)  # Match Windows (light mode): Windows switching light/dark reaches every window
     startup.set_browser_args()  # sounds may play without a click (the start sound)
+    startup.widen_ui_server()   # 4.0.1: the page's ~25 files at once must not be refused on a slow start
     if defer and not lazypage.install():  # (it imports pywebview's WebView2 module: here, not on the tray's path)
         api._page = None   # the page loads now, as at any other start
     _phase("window created, starting webview")

@@ -45,7 +45,7 @@ class Page(unittest.TestCase):
         self.assertLess(html.index('href="css/home/model3d.css"'), meta)
         self.assertLess(meta, html.index('href="css/backups.css"'))
         shell = read("js", "shell.js")
-        self.assertIn("modMeta.parentNode.insertBefore(l, modMeta)", shell)
+        self.assertIn("modMeta.parentNode.insertBefore(css(id), modMeta)", shell)  # 4.0.1: made by css(), which retries
         self.assertIn("sc.async = false", shell)  # run in the listed order, as the <script> tags did
 
 

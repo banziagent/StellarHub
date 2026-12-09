@@ -471,6 +471,23 @@ def merge_browser_args(existing, extra=BROWSER_ARGS):
     return " ".join(parts)
 
 
+UI_SERVER_BACKLOG = 128
+
+
+def widen_ui_server():
+    """pywebview serves the page from a small local server (wsgiref's WSGIServer, threaded) that keeps only 5 connections
+    waiting to be accepted. The page asks for ~25 files at once (its scripts, the modules' files, the sounds); when the
+    PC is slow (the first start after an update, with the antivirus going through every new file) the server accepts
+    them slower than they come, and Windows refuses the rest: those files never load. 4.0.0 showed an empty Home and
+    "Sample data" in every module on that first start, fine on the next. A deeper queue lets them wait instead."""
+    try:
+        from wsgiref.simple_server import WSGIServer
+        if WSGIServer.request_queue_size < UI_SERVER_BACKLOG:
+            WSGIServer.request_queue_size = UI_SERVER_BACKLOG
+    except Exception as e:
+        print("ui server:", e)
+
+
 def set_browser_args():
     """Before webview.start: merged into whatever the variable already holds (never dropped). With Qt (Linux), its
     Chromium gets the same switches."""

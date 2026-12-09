@@ -1145,7 +1145,7 @@ SH.module({
   actions(el, ctx) {
     mctx = ctx; el.innerHTML = `<button class="btn sec pw-btn" id="apPower"></button><button class="btn pri" id="apNew">${ic('plus')}${tr('New routine')}</button>`;
     $('#apNew', el).addEventListener('click', newRoutine);
-    if (SH.power) SH.power.button($('#apPower', el)); else $('#apPower', el).remove();   /* 3.4: Shut down or restart at a time (js/power.js) */
+    if (SH.power && SH.power.button) SH.power.button($('#apPower', el)); else $('#apPower', el).remove();   /* 3.4: Shut down or restart at a time (js/power.js) */
   },
   renderTab(tab, el) { ({ routines: renderRoutines, calendar: renderCalendar, notify: renderNotify, log: renderLog })[tab](el); },
   enterTab(tab) {
