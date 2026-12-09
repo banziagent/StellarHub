@@ -941,6 +941,10 @@
  "Analyze reads the Windows services and which ones you could set to manual. Nothing changes.": "Verificar lê os serviços do Windows e quais você poderia colocar como manual. Nada muda.",
  "Analyze looks for entries that point to programs and files that are gone. Nothing is fixed until you choose to.": "Verificar procura entradas que apontam para programas e arquivos que não existem mais. Nada é corrigido até você escolher.",
  "These results are from then. Analyze to read them again.": "Estes resultados são daquele momento. Verifique para lê-los de novo.",
-  "It works again, so it was left as it is.": "Voltou a funcionar, então foi deixado como estava.",
- "Super Optimizer is busy. Try again when it finishes.": "O Super Optimizer está ocupado. Tente de novo quando terminar."
+ "It works again, so it was left as it is.": "Voltou a funcionar, então foi deixado como estava.",
+ "Super Optimizer is busy. Try again when it finishes.": "O Super Optimizer está ocupado. Tente de novo quando terminar.",
+ "A service: it starts by itself with Windows, even when the program's own startup entry is off.": "Um serviço: inicia sozinho com o Windows, mesmo com a entrada de inicialização do próprio programa desativada.",
+ "Security software or an anti-cheat: turning it off from here could leave your PC unprotected or stop a game. Use the program's own settings.": "Software de segurança ou um anti-cheat: desativá-lo daqui pode deixar seu PC desprotegido ou impedir um jogo. Use as configurações do próprio programa.",
+ "Part of Windows or a driver: it can't be changed from here.": "Faz parte do Windows ou de um driver: não pode ser alterado daqui.",
+ "A scheduled task that runs when you sign in or when Windows starts.": "Uma tarefa agendada que é executada quando você entra ou quando o Windows inicia."
 }

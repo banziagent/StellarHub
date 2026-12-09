@@ -378,8 +378,13 @@ def _resource(p, ref):
     res = ref[len("ms-resource:"):]
     if not res.startswith("//"):
         res = f"//{name}/{res if '/' in res else 'Resources/' + res}"
-    buf = ctypes.create_unicode_buffer(512)
     src = f"@{{{p.get('PackageFullName')}? ms-resource:{res}}}".replace("? ", "?")
+    return _load_indirect(src)
+
+
+def _load_indirect(src):
+    """Windows' text for an indirect string ("@file,-id" or "@{package? ms-resource:...}"); None if it has none."""
+    buf = ctypes.create_unicode_buffer(512)
     try:
         if ctypes.windll.shlwapi.SHLoadIndirectString(src, buf, 512, None) == 0 and buf.value:
             return buf.value
@@ -432,8 +437,39 @@ _REC = ("steam", "discord", "spotify", "epicgames", "onedrive", "teams", "skype"
 _REVIEW = ("wscript.exe", "cscript.exe", "powershell.exe", "pwsh.exe", "cmd.exe", "mshta.exe", "rundll32.exe")
 
 
+# 4.0.1: security software and anti-cheats keep their services; turning one off from here could leave the PC unprotected
+# or a game unplayable (and their self-protection usually refuses anyway)
+_SECURITY_SVC = ("avp", "windefend", "wdnissvc", "mpssvc", "ekrn", "bdservicehost", "vsserv", "avast", "avg", "norton",
+                 "mcafee", "mbamservice", "sophos", "vgc", "vgk", "easyanticheat", "beservice", "battleye", "faceit")
+_SECURITY_WORDS = ("antivirus", "anti-virus", "anticheat", "anti-cheat", "defender", "endpoint protection")
+
+
+def _indirect(text):
+    """A service's display name can be a reference into a file ("@C:/.../x.dll,-101"): Windows' own text for it."""
+    if not text or not text.startswith("@"):
+        return text
+    return _load_indirect(text) or ""
+
+
+def _windows_part(e):
+    """A task or service that is Windows' own (its program lives in the Windows folder), except a script host: a task
+    that runs PowerShell, cmd or wscript is usually someone's own script and stays listed."""
+    exe = e.get("exe") or ""
+    win = os.environ.get("SystemRoot") or r"C:\Windows"
+    if not exe or os.path.basename(exe).lower() in _REVIEW:
+        return False
+    return os.path.normcase(os.path.abspath(os.path.expandvars(exe))).startswith(os.path.normcase(win.rstrip("\\") + "\\"))
+
+
+def _security_service(e):
+    name, disp = e["id"].split("|", 1)[1].lower(), (e.get("name") or "").lower()
+    return name.startswith(_SECURITY_SVC) or any(w in disp for w in _SECURITY_WORDS)
+
+
 def startup_list(job):
-    """The same as Task Manager > Startup apps: registry (Run), Startup folder and Store apps."""
+    """The same as Task Manager > Startup apps: registry (Run), Startup folder and Store apps. Since 4.0.1 also what
+    starts by other ways and Task Manager doesn't show: programs' scheduled tasks that run at sign-in or at boot, and
+    their automatic services (Windows' own are left out). Many apps start that way even with their Run entry off."""
     job.progress(.1, tr("Registry and Startup folder"))
 
     def packaged():
@@ -443,7 +479,9 @@ def startup_list(job):
             return []
     with ThreadPoolExecutor(max_workers=3) as ex:  # the three sources at once
         f_base, f_pk, f_imp = ex.submit(startup.list_entries), ex.submit(packaged), ex.submit(_impacts)
-        base = [e for e in f_base.result() if e["type"] in ("run", "folder")]
+        every = f_base.result()
+        base = [e for e in every if e["type"] in ("run", "folder")]
+        others = [e for e in every if e["type"] in ("task", "service") and not _windows_part(e)]
         job.progress(.4, tr("Store apps"))
         pk = f_pk.result()
         job.progress(.85, tr("Startup impact"))
@@ -477,6 +515,30 @@ def startup_list(job):
             it["rec"] = True
         if exe_name.lower() == "securityhealthsystray.exe":
             it["note"] = tr("The Windows Security icon in the system tray. Best left on.")
+        items.append(it)
+    for e in others:   # one row each: services and tasks are not grouped by program
+        kind = e["type"]
+        exe_name = os.path.basename(e.get("exe") or "") or e["name"]
+        on = bool(e["enabled"])
+        name = _indirect(e["name"]) or e["id"].split("|", 1)[1].strip("\\").split("\\")[-1]
+        if kind == "task" and re.fullmatch(r"S-1-[\d-]+", name or ""):   # a task named after the user: its folder says more
+            parts = e["id"].split("|", 1)[1].strip("\\").split("\\")
+            name = parts[-2] if len(parts) > 1 else name
+        it = {"id": e["id"], "ids": [e["id"]], "onIds": [e["id"]] if on else [], "name": name,
+              "pub": e.get("company") or "", "on": on,
+              "impact": "none" if not on else imp.get(exe_name.lower(), "unmeasured" if not measured else "low"),
+              "origin": kind, "path": f"{e['where']}: {e['id'].split('|', 1)[1]}", "target": e.get("exe") or "",
+              "hklm": True, "missing": bool(e.get("missing")), "children": [], "count": 0}
+        it["isrc"] = icon_src(e.get("exe") or "", "registry")
+        if kind == "service":
+            it["note"] = tr("A service: it starts by itself with Windows, even when the program's own startup entry is off.")
+            if e.get("locked") or _security_service(e):
+                it["locked"] = True
+                it["lockText"] = tr("Security software or an anti-cheat: turning it off from here could leave your PC unprotected or stop a game. Use the program's own settings.") if _security_service(e) else tr("Part of Windows or a driver: it can't be changed from here.")
+        else:
+            it["note"] = tr("A scheduled task that runs when you sign in or when Windows starts.")
+            if exe_name.lower() in _REVIEW:
+                it["review"] = True
         items.append(it)
     for p in pk:
         p["ids"] = [p["id"]]

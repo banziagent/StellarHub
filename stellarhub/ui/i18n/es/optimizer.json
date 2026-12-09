@@ -942,5 +942,9 @@
   "Analyze looks for entries that point to programs and files that are gone. Nothing is fixed until you choose to.": "Analizar busca entradas que apuntan a programas y archivos que ya no existen. No se corrige nada hasta que lo elijas.",
   "These results are from then. Analyze to read them again.": "Estos resultados son de entonces. Analiza para volver a leerlos.",
   "It works again, so it was left as it is.": "Vuelve a funcionar, así que se dejó como estaba.",
-  "Super Optimizer is busy. Try again when it finishes.": "Super Optimizer está ocupado. Vuelve a intentarlo cuando termine."
+  "Super Optimizer is busy. Try again when it finishes.": "Super Optimizer está ocupado. Vuelve a intentarlo cuando termine.",
+  "A service: it starts by itself with Windows, even when the program's own startup entry is off.": "Un servicio: se inicia solo con Windows, aunque la entrada de inicio del propio programa esté desactivada.",
+  "Security software or an anti-cheat: turning it off from here could leave your PC unprotected or stop a game. Use the program's own settings.": "Software de seguridad o un anti-trampas: desactivarlo desde aquí podría dejar tu PC sin protección o impedir jugar. Usa los ajustes del propio programa.",
+  "Part of Windows or a driver: it can't be changed from here.": "Forma parte de Windows o de un controlador: no se puede cambiar desde aquí.",
+  "A scheduled task that runs when you sign in or when Windows starts.": "Una tarea programada que se ejecuta al iniciar sesión o al arrancar Windows."
 }

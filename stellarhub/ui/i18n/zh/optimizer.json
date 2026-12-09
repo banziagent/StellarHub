@@ -941,6 +941,10 @@
  "Analyze reads the Windows services and which ones you could set to manual. Nothing changes.": "“扫描”会读取 Windows 服务，以及哪些可以设为手动。不会更改任何内容。",
  "Analyze looks for entries that point to programs and files that are gone. Nothing is fixed until you choose to.": "“扫描”会查找指向已不存在的程序和文件的项。在你选择之前，不会修复任何内容。",
  "These results are from then. Analyze to read them again.": "这些是当时的结果。点击“扫描”重新读取。",
-  "It works again, so it was left as it is.": "它已恢复正常，因此保持原样。",
- "Super Optimizer is busy. Try again when it finishes.": "Super Optimizer 正忙。请在它完成后重试。"
+ "It works again, so it was left as it is.": "它已恢复正常，因此保持原样。",
+ "Super Optimizer is busy. Try again when it finishes.": "Super Optimizer 正忙。请在它完成后重试。",
+ "A service: it starts by itself with Windows, even when the program's own startup entry is off.": "服务：即使程序自身的启动项已关闭，它也会随 Windows 自动启动。",
+ "Security software or an anti-cheat: turning it off from here could leave your PC unprotected or stop a game. Use the program's own settings.": "安全软件或反作弊程序：在这里关闭它可能会让电脑失去保护或导致游戏无法运行。请使用该程序自己的设置。",
+ "Part of Windows or a driver: it can't be changed from here.": "属于 Windows 或驱动程序的一部分：无法在这里更改。",
+ "A scheduled task that runs when you sign in or when Windows starts.": "在登录或 Windows 启动时运行的计划任务。"
 }

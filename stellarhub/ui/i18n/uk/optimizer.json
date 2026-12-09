@@ -942,5 +942,9 @@
   "Analyze looks for entries that point to programs and files that are gone. Nothing is fixed until you choose to.": "Аналіз шукає записи, що вказують на видалені програми та файли. Нічого не виправляється, поки ви не вирішите.",
   "These results are from then. Analyze to read them again.": "Ці результати отримано тоді. Виконайте аналіз, щоб прочитати їх знову.",
   "It works again, so it was left as it is.": "Знову працює, тому залишено як є.",
-  "Super Optimizer is busy. Try again when it finishes.": "Super Optimizer зайнятий. Спробуйте, коли він закінчить."
+  "Super Optimizer is busy. Try again when it finishes.": "Super Optimizer зайнятий. Спробуйте, коли він закінчить.",
+  "A service: it starts by itself with Windows, even when the program's own startup entry is off.": "Служба: запускається разом із Windows сама, навіть якщо власний пункт автозавантаження програми вимкнено.",
+  "Security software or an anti-cheat: turning it off from here could leave your PC unprotected or stop a game. Use the program's own settings.": "Захисне ПЗ або античит: вимкнення звідси може залишити ПК без захисту або завадити запуску гри. Використовуйте налаштування самої програми.",
+  "Part of Windows or a driver: it can't be changed from here.": "Частина Windows або драйвера: змінити звідси не можна.",
+  "A scheduled task that runs when you sign in or when Windows starts.": "Запланована задача, яка виконується під час входу в систему або запуску Windows."
 }

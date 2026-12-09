@@ -1021,7 +1021,7 @@ function renderStartup(el) {
     const tg = e.target.closest('.toggle');
     if (!tg) { if (e.target.closest('.st-r')) { row.classList.toggle('open'); open.has(s.id) ? open.delete(s.id) : open.add(s.id); } return; }
     if ((s.origin === 'service' || s.hklm || s.path.startsWith('HKLM')) && !state.admin && !SH.requireAdmin(t('to change what starts for all users.'), { resume: { action: 'optimizer.startup', args: { id: s.id, on: !s.on } } })) return;
-    if (s.locked) { SH.toast(t("A Windows policy controls this app; it can't be changed from here."), { kind: 'unavailable' }); return; }
+    if (s.locked) { SH.toast(s.lockText || t("A Windows policy controls this app; it can't be changed from here."), { kind: 'unavailable' }); return; }
     /* one change per app at a time: a second click while Windows is still answering would send the same change
        again (s.on only flips when it answers) and say it twice */
     const flip = async want => {
