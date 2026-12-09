@@ -1,4 +1,4 @@
-"""4.0.2: Super Optimizer > Startup also lists what starts by other ways than Task Manager shows.
+"""4.1.0: Super Optimizer > Startup also lists what starts by other ways than Task Manager shows.
 
 Many programs start with Windows even with their Run entry off: through their own automatic service (Kaspersky's
 VPN and Password Manager, NVIDIA, ASUS) or a scheduled task at sign-in (OneDrive, someone's own scripts). The list
